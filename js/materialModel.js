@@ -23,9 +23,10 @@ export function changeMaterial(data,input,{manager=false,owner=false,actor='',no
   const count=quantity(input.quantity);if(count>materialTotals(data).available)throw Error('Số hoàn ứng vượt số còn có thể phân bổ.');
   if(!validDay(input.date)||input.date>reportDay(now)||input.date<reportDay(new Date(data.issuedAt)))throw Error('Ngày tặng phải từ ngày xuất đến hôm nay.');
   const contract=text(input.contract,'mã HĐ',60).toUpperCase();if(!/^[A-Z0-9_-]+$/.test(contract))throw Error('Mã HĐ không hợp lệ.');
+  const cccd=String(input.cccd??'').trim();if(cccd&&!/^\d{12}$/.test(cccd))throw Error('CCCD KH phải gồm đúng 12 chữ số.');
   if(!Array.isArray(input.photoIds)||input.photoIds.length<1||input.photoIds.length>5||new Set(input.photoIds).size!==input.photoIds.length||input.photoIds.some(id=>!data.photos.some(p=>p.id===id&&p.status==='ready')))throw Error('Cần 1–5 ảnh minh chứng đã tải thành công.');
   const allocated=new Set(result.receipts.filter(r=>r.status!=='rejected').map(r=>r.contract));if(allocated.has(contract))throw Error('HĐ này đã được ghi nhận trong phiếu.');
-  result.receipts.push({id:input.receiptId,contract,customer:text(input.customer,'tên KH',180),phone:text(input.phone,'SĐT',30),address:text(input.address,'địa chỉ',500),quantity:count,date:input.date,photoIds:input.photoIds,note:String(input.note||'').slice(0,1500),status:'pending',submittedAt:stamp,submittedBy:actor});
+  result.receipts.push({id:input.receiptId,contract,customer:text(input.customer,'Họ Và Tên',180),cccd,phone:text(input.phone,'SĐT',30),address:text(input.address,'địa chỉ',500),quantity:count,date:input.date,photoIds:input.photoIds,note:String(input.note||'').slice(0,1500),status:'pending',submittedAt:stamp,submittedBy:actor});
  }else if(['approve','reject'].includes(input.action)){
   if(!manager)throw Error('Chỉ Trưởng phòng được duyệt hoàn ứng.');const receipt=result.receipts.find(r=>r.id===input.receiptId);if(!receipt||receipt.status!=='pending')throw Error('Hoàn ứng không còn chờ duyệt.');
   receipt.status=input.action==='approve'?'approved':'rejected';receipt.reviewNote=input.action==='reject'?text(input.note,'lý do yêu cầu bổ sung',1000):'';receipt.reviewedAt=stamp;receipt.reviewedBy=actor;

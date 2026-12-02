@@ -47,3 +47,9 @@ test('TP and team lead can archive/restore, staff and outside team cannot; recei
  assert.equal((await f.invoke(owner,'POST',{...receipt,id,revision:2})).code,409);
  assert.equal((await f.invoke(manager,'POST',{action:'restore',id,revision:2})).code,200);assert.equal((await f.invoke(owner)).body.records.length,1);
 });
+
+test('CCCD preserves leading zero, accepts old records without CCCD and rejects invalid numbers',()=>{
+ const data=changeMaterial(issued(),{...receipt,cccd:'012345678901'},{owner:true,now});assert.equal(data.receipts[0].cccd,'012345678901');
+ assert.equal(changeMaterial(issued(),receipt,{owner:true,now}).receipts[0].cccd,'');
+ for(const cccd of ['123','0123456789012','01234567890X'])assert.throws(()=>changeMaterial(issued(),{...receipt,cccd},{owner:true,now}),/12 chữ số/);
+});
