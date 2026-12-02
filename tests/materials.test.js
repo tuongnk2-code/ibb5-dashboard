@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {materialRequest,changeMaterial,materialTotals} from '../js/materialModel.js';
 import {handleMaterials} from '../api/_materials.js';
 const now=new Date('2026-12-02T10:00:00+07:00'),owner={id:'11111111-1111-4111-8111-111111111111',role:'staff',acc:'DNG.ChuongHM'},manager={id:'22222222-2222-4222-8222-222222222222',role:'manager',acc:''},other={id:'33333333-3333-4333-8333-333333333333',role:'staff',acc:'DNG.ManLM3'},lead={id:'44444444-4444-4444-8444-444444444444',role:'lead',acc:'DNG.Vypv'};
-const request=()=>materialRequest({item:'Mũ bảo hiểm',quantity:5,due:'2026-12-10'},now);
+const request=()=>({...materialRequest({item:'Mũ bảo hiểm',quantity:5,due:'2026-12-10'},now),status:'requested',issuedQuantity:0});
 const issued=()=>({...changeMaterial(request(),{action:'issue',quantity:5},{manager:true,actor:'TP',now}),photos:[{id:'photo',status:'ready',path:'private/path.jpg'}]});
 const receipt={action:'receipt',receiptId:'55555555-5555-4555-8555-555555555555',contract:'DAAAR123',customer:'Khách thử',phone:'0900000000',address:'Đà Nẵng',date:'2026-12-02',quantity:2,photoIds:['photo']};
 test('partial reconciliation reserves pending quantities and only approval completes an advance',()=>{
@@ -27,12 +27,23 @@ function fixture(){const records=new Map(),people=[owner,other,manager,lead];let
 }
 test('API scopes staff, lead and manager, blocks CTV and forged owners',async()=>{const f=fixture(),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  assert.equal((await f.invoke(owner,'POST',{action:'create',id,item:'Mũ',quantity:5})).code,200);
+ assert.equal(f.records.get(id).data.status,'issued');assert.equal(f.records.get(id).data.issuedQuantity,5);
  assert.equal((await f.invoke(other,'POST',{action:'create',id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',ownerId:owner.id,item:'Mũ',quantity:1})).code,403);
  assert.equal((await f.invoke(other)).body.records.length,0);assert.equal((await f.invoke(lead)).body.records.length,1);assert.equal((await f.invoke(manager)).body.records.length,1);
  assert.equal((await f.invoke({...owner,role:'ctv'})).code,403);
  assert.equal((await f.invoke(other,'GET',{}, {id,photo:'photo'})).code,403);
  assert.equal((await f.invoke(manager,'POST',{action:'issue',id,revision:99,quantity:5})).code,409);
- assert.equal((await f.invoke(manager,'POST',{action:'issue',id,revision:1,quantity:5})).code,200);
+ f.records.get(id).data.status='requested';f.records.get(id).data.issuedQuantity=0;assert.equal((await f.invoke(manager,'POST',{action:'issue',id,revision:1,quantity:5})).code,200);
  f.setRace();assert.equal((await f.invoke(owner,'POST',{...receipt,id,revision:2,photoIds:['photo']})).code,400); // missing proof must fail before a write
  f.records.get(id).data.photos=[{id:'photo',status:'ready'}];assert.equal((await f.invoke(owner,'POST',{...receipt,id,revision:2})).code,409);
+});
+
+test('TP and team lead can archive/restore, staff and outside team cannot; receipts remain intact',async()=>{
+ const f=fixture(),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';await f.invoke(owner,'POST',{action:'create',id,item:'Áo mưa',quantity:3});
+ assert.equal((await f.invoke(owner,'POST',{action:'delete',id,revision:1})).code,403);
+ assert.equal((await f.invoke({...lead,acc:'DNG.HoaNTB6'},'POST',{action:'delete',id,revision:1})).code,403);
+ assert.equal((await f.invoke(lead,'POST',{action:'delete',id,revision:1})).code,200);
+ assert.equal((await f.invoke(owner)).body.records.length,0);assert.equal((await f.invoke(lead)).body.records.length,1);assert.equal(f.records.get(id).data.issuedQuantity,3);
+ assert.equal((await f.invoke(owner,'POST',{...receipt,id,revision:2})).code,409);
+ assert.equal((await f.invoke(manager,'POST',{action:'restore',id,revision:2})).code,200);assert.equal((await f.invoke(owner)).body.records.length,1);
 });

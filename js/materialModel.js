@@ -8,7 +8,7 @@ const text=(value,label,max=500)=>{if(typeof value!=='string'||value.trim().leng
 const quantity=v=>{const n=Number(v);if(!Number.isInteger(n)||n<1||n>10000)throw Error('Số lượng phải từ 1 đến 10.000.');return n;};
 export function materialRequest(input,now=new Date()){
  const due=input.due||'';if(due&&(!validDay(due)||due<reportDay(now)))throw Error('Hạn hoàn ứng phải từ hôm nay.');
- return {item:text(input.item,'vật phẩm',180),quantity:quantity(input.quantity),due,note:String(input.note||'').slice(0,1500),status:'requested',issuedQuantity:0,receipts:[],photos:[],createdAt:now.toISOString()};
+ const count=quantity(input.quantity);return {item:text(input.item,'vật phẩm',180),quantity:count,due,note:String(input.note||'').slice(0,1500),status:'issued',issuedQuantity:count,issuedAt:now.toISOString(),receipts:[],photos:[],createdAt:now.toISOString()};
 }
 export function changeMaterial(data,input,{manager=false,owner=false,actor='',now=new Date()}={}){
  const result=structuredClone(data),stamp=now.toISOString();
