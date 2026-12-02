@@ -23,6 +23,7 @@ import { includeInDashboardReports } from './reportScope.js';
 import { scheduledOnlineContracts, scheduledAppointmentStatus, latestNetUpdate } from './pendingScheduleModel.js';
 import { dailyPerformanceContracts, dailySoldContracts, normalNetSales } from './dailyPerformanceModel.js';
 import { installAgedContractDetails } from './agedContractDetails.js';
+import { installCancelledContractDetails } from './cancelledContractDetails.js';
 import { performanceContractRows } from './performanceContractDetails.js';
 import { quotePolicies } from './quotePolicy.js';
 import { renderQuoteBuilder } from './quoteBuilder.js';
@@ -1092,6 +1093,7 @@ function build(){const year=Number($('ibbcYear').value),team=$('ibbcTeam').value
  return {year,team,month,months,annual:months.length===12,totalLabel:months.length===12?'Tổng năm':'Tổng các tháng chọn',columns:months.map(month=>month-1),rows,visible,notMapped,unmatched,invalidMonth,yearCancellations};
 }
 function aggregated(rs){return {sold:Array.from({length:12},(_,i)=>rs.reduce((s,x)=>s+x.sold[i],0)),cancel:Array.from({length:12},(_,i)=>rs.reduce((s,x)=>s+x.cancel[i],0))};}
+const cancelledDetails=installCancelledContractDetails({getRows:netRows,getPeople:roster,canView:row=>window.IBB5_ROLE?.canView(row)??false,getNotes:()=>window.IBB5_PENDING_NOTES||{}});
 const nsum=arr=>arr.reduce((s,x)=>s+x,0);
 const rate=(n,d)=>d>0?formatPercent(n/d*100):'—';
 const fmtValue=(r,i,kind)=>kind==='count'?whole(r.cancel[i]):rate(r.cancel[i],r.sold[i]);
@@ -1101,11 +1103,11 @@ function renderOne(kind,v){
   root.classList.toggle('ibbc-month-view',v.months.length<=3);root.style.setProperty('--ibbc-month-columns',v.columns.length);
   head.innerHTML='<tr><th class="ibbc-team-head" rowspan="2">Bầy</th><th class="ibbc-acc-head" rowspan="2">Mã Acc</th><th class="ibbc-superhead" colspan="'+v.columns.length+'">'+(kind==='count'?'Số lượng HĐ Hủy':'Tỷ lệ HĐ Hủy')+' · '+(!v.annual?'Tháng '+v.months.join(', ')+'/':'')+v.year+'</th>'+(v.columns.length>1?'<th rowspan="2" class="ibbc-total">'+v.totalLabel+'</th>':'')+'</tr><tr>'+v.columns.map(i=>`<th class="ibbc-month">Tháng ${i+1}</th>`).join('')+'</tr>';
   const groupNums=v.team?[v.team]:['1','2','3'];let html='',exportRows=[];
-  const vrow=(r)=>v.columns.map(i=>`<td class="ibbc-month ${kind==='count'&&r.cancel[i]?'ibbc-cancel-val':''}">${fmtValue(r,i,kind)}</td>`).join('')+(v.columns.length>1?`<td class="ibbc-total">${fmtTotal(r,kind)}</td>`:'');
+  const vrow=(r,scope={})=>{const value=(month,label)=>kind==='count'?`<button type="button" class="ibbc-count-link" data-ibbc-month="${month}" data-ibbc-acc="${safe(scope.acc||'')}" data-ibbc-team="${safe(scope.team||v.team||'')}" aria-label="Xem ${label} HĐ hủy">${label}</button>`:label;return v.columns.map(i=>`<td class="ibbc-month ${kind==='count'&&r.cancel[i]?'ibbc-cancel-val':''}">${value(i+1,fmtValue(r,i,kind))}</td>`).join('')+(v.columns.length>1?`<td class="ibbc-total">${value('all',fmtTotal(r,kind))}</td>`:'');};
   const exportRow=(t,acc,r)=>{exportRows.push([t,acc,...v.columns.map(i=>fmtValue(r,i,kind)),...(v.columns.length>1?[fmtTotal(r,kind)]:[])]);};
   for(const t of groupNums){const people=v.visible.filter(p=>String(p.team)===t),rr=people.map(p=>v.rows.get(norm(p.acc))).filter(Boolean),sum=aggregated(rr);
-    people.forEach((p,i)=>{const r=v.rows.get(norm(p.acc));html+=`<tr>${i===0?`<td class="ibbc-team" rowspan="${people.length}">Bầy ${safe(t)}</td>`:''}<td class="ibbc-acc">${safe(p.acc)}</td>${vrow(r)}</tr>`;exportRow('Bầy '+t,p.acc,r)});
-    html+=`<tr class="ibbc-subtotal"><td class="ibbc-merged" colspan="2">TỔNG BẦY ${safe(t)}</td>${vrow(sum)}</tr>`;exportRow('Bầy '+t,'TỔNG BẦY '+t,sum);
+    people.forEach((p,i)=>{const r=v.rows.get(norm(p.acc));html+=`<tr>${i===0?`<td class="ibbc-team" rowspan="${people.length}">Bầy ${safe(t)}</td>`:''}<td class="ibbc-acc">${safe(p.acc)}</td>${vrow(r,{acc:p.acc})}</tr>`;exportRow('Bầy '+t,p.acc,r)});
+    html+=`<tr class="ibbc-subtotal"><td class="ibbc-merged" colspan="2">TỔNG BẦY ${safe(t)}</td>${vrow(sum,{team:t})}</tr>`;exportRow('Bầy '+t,'TỔNG BẦY '+t,sum);
   }
   // Bỏ dòng "CHƯA KHỚP ACC" ở cả 2 bảng và file CSV.
   // Vẫn giữ bản ghi chưa khớp trong tổng phòng để không thay đổi số liệu/công thức.
@@ -1124,6 +1126,7 @@ function render(){if(!$('ibbcYear')?.value)return;const v=build();
   if(v.unmatched&&!v.team)warning.push(whole(v.unmatched)+' HĐ NET có mã Acc chưa nằm trong danh sách nhân sự; vẫn được tính vào TỔNG PHÒNG nhưng không hiển thị thành dòng riêng');
   $('ibbcMissing').hidden=!warning.length;$('ibbcMissing').textContent=warning.join(' · ');
   current={...v,countRows:count.exportRows,rateRows:rateTab.exportRows};
+  cancelledDetails.refresh();
 }
 function exportFile(kind){if(!current)return;const rows=kind==='count'?current.countRows:current.rateRows,heading=['Bầy','Mã Acc',...current.columns.map(i=>'Tháng '+(i+1)),...(current.columns.length>1?[current.totalLabel]:[])];
 const csv='\ufeff'+[heading,...rows].map(arr=>arr.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
@@ -1137,6 +1140,8 @@ document.addEventListener('click',event=>{if(!$('ibbcMonth').contains(event.targ
 ['ibbcYear','ibbcTeam'].forEach(id=>$(id).addEventListener('change',render));
 $('ibbcRefresh').addEventListener('click',render);
 root.querySelectorAll('[data-ibbc-export]').forEach(b=>b.addEventListener('click',()=>exportFile(b.dataset.ibbcExport)));
+root.addEventListener('click',event=>{const button=event.target.closest('[data-ibbc-month]');if(!button||!current)return;cancelledDetails.open({year:current.year,months:button.dataset.ibbcMonth==='all'?current.months:[Number(button.dataset.ibbcMonth)],acc:button.dataset.ibbcAcc,team:button.dataset.ibbcTeam});});
+document.addEventListener('ibb5-shared-updated',render);
 // Same-page save in HD Ton updates localStorage before this document-level click listener runs.
 document.addEventListener('click',e=>{if(e.target.closest('#pendRows .p-save'))render()});
 window.addEventListener('storage',e=>{if(!e.key||e.key===storeKey||e.key==='ibb5_three_source_snapshot_v1')render()});
