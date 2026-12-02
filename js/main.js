@@ -295,7 +295,7 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');
-const names={prospects:'Khách hàng tiềm năng riêng',digitalWorker:'Nhân sự số',customerCare:'Chăm sóc khách hàng',overview:'Tổng quan kinh doanh',performance:'Hiệu suất nhân sự',lcb:'LCB',commitments:'Cam kết tháng',details:'Chi tiết hợp đồng',dispatch:'Điều phối Online',tasks:'Việc hôm nay',pendingContracts:'Hợp đồng tồn',cancelled:'Hợp đồng hủy',channels:'Kênh khai thác',mail:'Mẫu email',contacts:'Danh bạ hỗ trợ',scripts:'Kịch bản gợi ý',channelDocuments:'Tài liệu kênh bán',regulations:'Quy trình quy định',pricing:'Tạo báo giá',lookup:'Tra cứu giá FPT',datahub:'Trung tâm dữ liệu',dailyReports:'Báo cáo ngày',weeklyReports:'Báo cáo tuần',marketReports:'Triển khai thị trường',account:'Tài khoản'};
+const names={prospects:'Khách hàng tiềm năng riêng',digitalWorker:'Nhân sự số',customerCare:'Chăm sóc khách hàng',overview:'Tổng quan kinh doanh',performance:'Hiệu suất nhân sự',lcb:'LCB',commitments:'Cam kết tháng',details:'Chi tiết hợp đồng',dispatch:'Điều phối Online',tasks:'Việc hôm nay',pendingContracts:'Hợp đồng tồn',cancelled:'Hợp đồng hủy',channels:'Kênh khai thác',materials:'Vật Phẩm',mail:'Mẫu email',contacts:'Danh bạ hỗ trợ',scripts:'Kịch bản gợi ý',channelDocuments:'Tài liệu kênh bán',regulations:'Quy trình quy định',pricing:'Tạo báo giá',lookup:'Tra cứu giá FPT',datahub:'Trung tâm dữ liệu',dailyReports:'Báo cáo ngày',weeklyReports:'Báo cáo tuần',marketReports:'Triển khai thị trường',account:'Tài khoản'};
 function activate(id){if(id==='dailyCommitments'){id='dailyReports';history.replaceState(null,'','#dailyReports');}if(!sections.some(s=>s.id===id))id='overview';sections.forEach(s=>s.classList.toggle('page-active',s.id===id));links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));sidebarGroups.sync(id);if(title)title.textContent=names[id]||'Tổng quan kinh doanh';window.scrollTo(0,0);}
 links.forEach(a=>a.addEventListener('click',function(e){e.preventDefault();const id=this.getAttribute('href').slice(1);if(location.hash!=='#'+id)history.pushState(null,'','#'+id);activate(id)}));
 window.addEventListener('popstate',()=>activate(location.hash.slice(1)));
@@ -1223,3 +1223,13 @@ function loadMailTemplates(){
 window.addEventListener('hashchange',loadMailTemplates);window.addEventListener('popstate',loadMailTemplates);
 document.querySelectorAll('.sidebar .nav a[href="#mail"]').forEach(link=>link.addEventListener('click',()=>queueMicrotask(loadMailTemplates)));
 loadMailTemplates();
+
+let materialsLoading;
+function loadMaterials(){
+ if(location.hash!=='#materials'||materialsLoading)return;
+ const root=document.getElementById('materials');
+ materialsLoading=import('./materials.js').then(({renderMaterials})=>renderMaterials(root,window.IBB5_CURRENT_PROFILE||{})).catch(()=>{materialsLoading=null;root.textContent='Chưa mở được vật phẩm. Anh/chị tải lại trang để thử lại.';});
+}
+window.addEventListener('hashchange',loadMaterials);window.addEventListener('popstate',loadMaterials);
+document.querySelectorAll('.sidebar .nav a[href="#materials"]').forEach(link=>link.addEventListener('click',()=>queueMicrotask(loadMaterials)));
+loadMaterials();
