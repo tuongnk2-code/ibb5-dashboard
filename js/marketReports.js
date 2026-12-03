@@ -18,6 +18,20 @@ export function renderMarketReports(root, me) {
   <article class="mk-card"><div class="mk-head"><div><h3>Theo dõi gửi báo cáo ngày</h3><p id="mkScope"></p></div><div class="mk-tools"><label>Bầy<select id="mkTeam"><option value="">Tất cả Bầy</option><option value="1">Bầy 1</option><option value="2">Bầy 2</option><option value="3">Bầy 3</option></select></label><label>Tìm nhân sự<input id="mkSearch" type="search" placeholder="Nhập Acc…"></label><label>Trạng thái<select id="mkFilter"><option value="all">Tất cả</option><option value="pending">Chưa gửi</option><option value="overdue">Quá hạn</option><option value="sent">Đã gửi</option><option value="exempt">Nghỉ / Miễn báo cáo</option></select></label></div></div><div class="mk-scroll"><table class="mk-monitor"><thead><tr><th>Mã Acc</th><th>Bầy</th><th>Tham gia</th><th>Demo</th><th>PTTB</th><th>Trạng thái</th><th>Giờ gửi</th><th></th></tr></thead><tbody id="mkRows"></tbody></table></div></article>
   <article class="mk-card"><div class="mk-head"><div><h3>Kết quả triển khai thị trường</h3><p>Tỷ lệ Demo = Demo / số buổi · Tỷ lệ PTTB = PTTB / số buổi</p></div><div class="mk-tools"><label>Hiển thị<select id="mkView"><option value="day">Ngày chọn</option><option value="month">Cả tháng</option></select></label><button id="mkShot" class="ibb-shot-btn" type="button" data-shot="marketCapture" data-file="IBB5_Trien_Khai_Thi_Truong">📸 Chụp ảnh bảng</button><button id="mkExport" type="button">↓ Xuất CSV</button></div></div><div id="marketCapture"><h3>THEO DÕI THỊ TRƯỜNG CỦA PHÒNG</h3><p id="mkMatrixScope"></p><div class="mk-scroll mk-matrix-scroll"><table class="mk-matrix"><thead id="mkHead"></thead><tbody id="mkMatrix"></tbody></table></div></div><p class="mk-hint">Tổng tháng chỉ cộng báo cáo đã gửi, bao gồm gửi muộn. Bấm ô ngày để xem báo cáo. Ô đỏ: đã tham gia nhưng Demo hoặc PTTB bằng 0.</p></article>
   <dialog id="mkDetail"><div class="mk-head"><h3 id="mkDetailTitle"></h3><button type="button" id="mkClose">Đóng</button></div><div id="mkDetailBody"></div></dialog>`;
+  let selectedDays = new Set([date]);
+  const availableDays = () => monthDays(date.slice(0, 7)).filter(day => day <= reportDay());
+  $('#mkView').insertAdjacentHTML('beforeend', '<option value="multi">Chọn nhiều ngày</option>');
+  $('#marketCapture').insertAdjacentHTML('beforebegin', '<details id="mkDays" class="mk-day-picker" hidden><summary id="mkDaysLabel">Chọn ngày</summary><div class="mk-tools"><button type="button" id="mkDaysAll">Chọn tất cả</button><button type="button" id="mkDaysClear">Bỏ chọn tất cả</button></div><div id="mkDayOptions" class="mk-day-options"></div></details>');
+  function renderDayPicker() {
+    $('#mkDays').hidden = $('#mkView').value !== 'multi';
+    $('#mkDaysLabel').textContent = `Chọn ngày (${selectedDays.size})`;
+    const days = availableDays(), signature = days.join(',');
+    if ($('#mkDayOptions').dataset.days !== signature) {
+      $('#mkDayOptions').dataset.days = signature;
+      $('#mkDayOptions').innerHTML = days.map(day => `<label><input type="checkbox" value="${day}"><span>${dayLabel(day)}</span></label>`).join('');
+    }
+    for (const input of $('#mkDayOptions').querySelectorAll('input')) input.checked = selectedDays.has(input.value);
+  }
   const own = () => snapshot?.reports.find(r => r.user_id === me.id && r.report_date === date);
   const state = report => reportState(report, date, new Date(Date.now() + offset));
   const badge = report => `<span class="mk-badge mk-${state(report)}">${STATE_LABEL[state(report)]}</span>`;
@@ -72,9 +86,13 @@ export function renderMarketReports(root, me) {
     matrix(people);
   }
   function matrix(people) {
-    $('#marketCapture').classList.toggle('mk-month', $('#mkView').value === 'month');
-    const days = $('#mkView').value === 'month' ? monthDays(date.slice(0, 7)) : [date];
-    $('#mkMatrixScope').textContent = 'Tháng ' + date.slice(0, 7) + ' · Ngày theo dõi ' + dayLabel(date) + ' · ' + ($('#mkTeam').value ? 'Bầy ' + $('#mkTeam').value : departmentViewer ? 'Toàn phòng' : 'Theo quyền tài khoản');
+    if (!snapshot) return;
+    renderDayPicker();
+    const mode = $('#mkView').value;
+    const days = mode === 'month' ? monthDays(date.slice(0, 7)) : mode === 'multi' ? [...selectedDays].sort() : [date];
+    $('#marketCapture').classList.toggle('mk-month', days.length > 1);
+    $('#mkShot').disabled = $('#mkExport').disabled = !days.length;
+    $('#mkMatrixScope').textContent = 'Tháng ' + date.slice(0, 7) + ' · ' + (mode === 'multi' ? (days.length ? 'Ngày đã chọn: ' + days.map(dayLabel).join(', ') : 'Chưa chọn ngày') : mode === 'month' ? 'Cả tháng' : 'Ngày theo dõi ' + dayLabel(date)) + ' · ' + ($('#mkTeam').value ? 'Bầy ' + $('#mkTeam').value : departmentViewer ? 'Toàn phòng' : 'Theo quyền tài khoản');
     $('#mkHead').innerHTML = `<tr><th rowspan="2">Mã Acc / Bầy</th><th colspan="5">TỔNG THÁNG ${date.slice(0, 7)}</th>${days.map(day => `<th colspan="3">${dayLabel(day)}</th>`).join('')}</tr><tr><th>Số buổi</th><th>Demo</th><th>PTTB</th><th>Tỷ lệ Demo</th><th>Tỷ lệ PTTB</th>${days.map(() => '<th>Tham gia</th><th>Demo</th><th>PTTB</th>').join('')}</tr>`;
     const cells = (members, aggregate = false) => {
       const ids = new Set(members.map(p => p.id)), reports = snapshot.reports.filter(r => ids.has(r.user_id)), total = marketTotals(reports);
@@ -96,7 +114,7 @@ export function renderMarketReports(root, me) {
     pinMonthSummary();
   }
   function pinMonthSummary() {
-    if ($('#mkView').value !== 'month') return;
+    if (!$('#marketCapture').classList.contains('mk-month')) return;
     const first = $('#mkMatrix').rows[0]; if (!first || !first.cells[0].getBoundingClientRect().width) return;
     const offsets = []; let left = 0;
     for (let i = 0; i < 6; i++) { offsets.push(left); left += first.cells[i].getBoundingClientRect().width; }
@@ -144,10 +162,18 @@ export function renderMarketReports(root, me) {
   $('#mkDate').onchange = () => {
     if (hasEdits() && !confirm('Đổi ngày sẽ bỏ nội dung chưa lưu. Tiếp tục?')) { $('#mkDate').value = date; return; }
     if (!$('#mkDate').value || $('#mkDate').value > reportDay()) { $('#mkDate').value = date; return; }
+    if ($('#mkDate').value.slice(0, 7) !== date.slice(0, 7)) selectedDays = new Set([$('#mkDate').value]);
     date = $('#mkDate').value; dirty = false; formBaseline = null; snapshot = null; $('#mkFields').disabled = true; message(''); load();
   };
   for (const id of ['mkTeam', 'mkFilter', 'mkView']) $('#' + id).onchange = board;
   $('#mkSearch').oninput = board;
+  $('#mkDayOptions').onchange = e => {
+    if (!e.target.matches('input[type=checkbox]')) return;
+    e.target.checked ? selectedDays.add(e.target.value) : selectedDays.delete(e.target.value);
+    matrix(profiles());
+  };
+  $('#mkDaysAll').onclick = () => { selectedDays = new Set(availableDays()); matrix(profiles()); };
+  $('#mkDaysClear').onclick = () => { selectedDays.clear(); matrix(profiles()); };
   root.addEventListener('click', e => {
     const view = e.target.closest('[data-mk-user]'); if (view) detail(view.dataset.mkUser, view.dataset.mkDay);
     const filter = e.target.closest('[data-mk-filter]'); if (filter) { $('#mkFilter').value = filter.dataset.mkFilter; board(); }

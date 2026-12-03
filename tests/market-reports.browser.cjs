@@ -38,6 +38,30 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    assert.equal(await page.locator('#marketReports').getByText('Số dán',{exact:true}).count(),0);
+   await page.locator('#mkView').selectOption('multi');
+   await page.locator('#mkDays summary').click();
+   await page.locator('#mkDaysClear').click();
+   assert.equal(await page.locator('#mkExport').isDisabled(),true);
+   await page.locator('#mkDayOptions input[value="2026-11-06"]').check();
+   await page.locator('#mkDayOptions input[value="2026-11-05"]').check();
+   assert.deepEqual(await page.locator('#mkHead tr').first().locator('th').allTextContents(),['Mã Acc / Bầy','TỔNG THÁNG 2026-11','05/11/2026','06/11/2026']);
+   assert.equal(await page.locator('#mkMatrix tr').first().locator('.mk-pinned').count(),6);
+   assert.equal(await page.locator('#mkDate').inputValue(),'2026-11-06');
+   if(role==='manager'){
+    const multiDownload=page.waitForEvent('download');await page.locator('#mkExport').click();
+    const multiCsv=fs.readFileSync(await (await multiDownload).path(),'utf8');
+    assert.match(multiCsv,/05\/11\/2026/);assert.match(multiCsv,/06\/11\/2026/);assert.doesNotMatch(multiCsv,/07\/11\/2026/);
+    const multiImage=page.waitForEvent('download');await page.locator('#mkShot').click();
+    assert.equal(fs.readFileSync(await (await multiImage).path()).subarray(1,4).toString(),'PNG');
+   }
+   await page.locator('#mkDaysAll').click();assert.equal(await page.locator('#mkDayOptions input:checked').count(),30);
+   await page.locator('#mkDate').fill('2026-10-20');await page.locator('#mkDate').dispatchEvent('change');
+   await page.locator('#mkScope').filter({hasText:'20/10/2026'}).waitFor();
+   assert.deepEqual(await page.locator('#mkDayOptions input:checked').evaluateAll(nodes=>nodes.map(n=>n.value)),['2026-10-20']);
+   assert.deepEqual(await page.locator('#mkHead tr').first().locator('th').allTextContents(),['Mã Acc / Bầy','TỔNG THÁNG 2026-10','20/10/2026']);
+   await page.locator('#mkDate').fill('2026-11-06');await page.locator('#mkDate').dispatchEvent('change');
+   await page.locator('#mkScope').filter({hasText:'06/11/2026'}).waitFor();
+   await page.locator('#mkView').selectOption('day');assert.equal(await page.locator('#mkDays').isVisible(),false);
    if(role==='manager'){
     const row=page.locator('#mkMatrix tr').filter({has:page.locator('th', {hasText:'DNG.ManLM3'})});
     assert.deepEqual((await row.locator('td').allTextContents()).slice(0,5),['3','5','2','167%','67%']);assert.equal(await row.locator('.mk-zero').count(),1);
