@@ -36,6 +36,7 @@ import { mergeNetSnapshot, isCancellationResult, skipsOnlineAppointment, require
 import { STAFF_ROSTER } from './staffRoster.js';
 import { managedShare } from './managedKpi.js';
 import { dailyPace } from './dailyPace.js';
+import { pendingNetContracts } from './pendingNetModel.js';
 import { periodGrowth } from './periodGrowth.js';
 import { reportDay, validDay } from './dailyReportModel.js';
 import { onlineCameraContracts, netWithOnlineCamera } from './cameraKpi.js';
@@ -130,7 +131,7 @@ function base(){return operationalData().filter(x=>(!$('from').value||day(x)>=$(
  $('forecast').textContent=forecast===null?'—':fmt(forecast)+' HĐ';$('forecastNote').textContent=target===null?'Chưa có cam kết để đối chiếu':forecast===null?'Chưa có ngày lịch':forecast<target?'Dự kiến thiếu '+fmt(target-forecast)+' HĐ':'Dự kiến đạt/vượt '+fmt(forecast-target)+' HĐ';$('forecastBar').style.width=target>0&&forecast!==null?Math.min(100,forecast/target*100)+'%':'0%';
  $('forecastRatio').textContent=target===null?'Tỷ lệ dự phóng: chưa ký cam kết':target===0?'Cam kết tháng bằng 0 — không tính tỷ lệ':forecast===null?'—':('Dự phóng đạt '+formatPercent(forecast/target*100)+' / '+fmt(target)+' HĐ cam kết');
  $('forecastPace7').textContent='Pace 7 ngày ('+windowStart.split('-').reverse().join('/')+' – '+asOf.split('-').reverse().join('/')+'): '+fmt(online7)+' HĐ / '+calendarDays7+' ngày lịch = '+show(pace7)+' HĐ/ngày · còn '+remaining+' ngày';
- const followupRows=dashboardData().filter(row=>row.type==='Internet'&&(!room||row.room===room)&&(includeInOperationalReports(row)||hasProcessingRequest(IBB_CALC.notes()[row.id])));const pend=pendingFollowupContracts(followupRows,IBB_CALC.notes(),asOf).filter(row=>window.IBB5_ROLE?.canView(row)??true);$('pending').textContent=fmt(pend.length);$('pending').closest('.mini').querySelector('.detail').textContent='HĐ cần theo dõi, gồm HĐ đã Online thiếu cập nhật · Theo danh sách hồ sơ HĐ tồn';agedContracts=agedFollowupContracts(pend,IBB_CALC.notes(),asOf);$('aged').textContent=fmt(agedContracts.length);agedDetails.refresh();
+ const followupRows=dashboardData().filter(row=>row.type==='Internet'&&(!room||row.room===room)&&(includeInOperationalReports(row)||hasProcessingRequest(IBB_CALC.notes()[row.id])));const pend=pendingNetContracts(followupRows,IBB_CALC.notes(),asOf).filter(row=>window.IBB5_ROLE?.canView(row)??true);$('pending').textContent=fmt(pend.length);$('pending').closest('.mini').querySelector('.detail').textContent='NET mới nhất · Bình thường · Chưa có ngày Online';agedContracts=agedFollowupContracts(followupRows,IBB_CALC.notes(),asOf).filter(row=>window.IBB5_ROLE?.canView(row)??true);$('aged').textContent=fmt(agedContracts.length);agedDetails.refresh();
  const tvOnline=dashboardData().filter(x=>x.type==='Truyền hình'&&(!room||x.room===room)&&x.id&&/^[A-Z0-9]+$/.test(x.id)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')&&x.date>=start&&x.date<=asOf);
  const tvVvipOnline=tvOnline.filter(x=>x.vvip===true||(x.vvip==null&&IBB_TV_META[x.id]?.vvip===true));
  const vvipCount=IBB_CALC.unique(tvVvipOnline);
@@ -237,7 +238,7 @@ function perfRender(){
  const soldRows=normalNetSales(all);
  const unique=IBB_CALC.unique,fmt=n=>n===null?'—':n.toLocaleString('vi-VN',{maximumFractionDigits:0}),num=n=>n===null?'—':n;
  const records=new Map(list.map(p=>{
-  const a=all.filter(x=>String(x.staff||'').trim().toLowerCase()===p.acc.trim().toLowerCase()),sold=soldRows.filter(x=>String(x.staff||'').trim().toLowerCase()===p.acc.trim().toLowerCase()&&x.created>=start&&x.created<=asof).length,online=unique(a.filter(x=>x.date>=start&&x.date<=asof)),prev=havePrev?unique(a.filter(x=>x.date?.slice(0,7)===pm&&x.date<=prevCut)):0,pending=pendingFollowupContracts(a,IBB_CALC.notes(),asof).length,aged=agedFollowupContracts(a,IBB_CALC.notes(),asof).length,goal=Number.isInteger(cm[p.acc])?cm[p.acc]:null,missing=goal===null?null:Math.max(0,goal-online);
+  const a=all.filter(x=>String(x.staff||'').trim().toLowerCase()===p.acc.trim().toLowerCase()),sold=soldRows.filter(x=>String(x.staff||'').trim().toLowerCase()===p.acc.trim().toLowerCase()&&x.created>=start&&x.created<=asof).length,online=unique(a.filter(x=>x.date>=start&&x.date<=asof)),prev=havePrev?unique(a.filter(x=>x.date?.slice(0,7)===pm&&x.date<=prevCut)):0,pending=pendingNetContracts(a,IBB_CALC.notes(),asof).length,aged=agedFollowupContracts(a,IBB_CALC.notes(),asof).length,goal=Number.isInteger(cm[p.acc])?cm[p.acc]:null,missing=goal===null?null:Math.max(0,goal-online);
   const values=[p.acc,p.tenure.replace(/\s*tháng$/iu,''),goal,sold,online,havePrev?prev:null,havePrev?online-prev:null,goal>0?online/goal*100:null,goal>0&&elapsed?online/elapsed*allDays/goal*100:null,missing,missing!==null&&calendarRemaining?missing/calendarRemaining:null,pending,aged];
   const fields=Object.fromEntries(PERF_FIELDS.map((field,index)=>[field,{raw:values[index],display:index===6?periodGrowth(online,havePrev?prev:null):[7,8].includes(index)?values[index]===null?'—':formatPercent(values[index]):typeof values[index]==='number'?fmt(values[index]):values[index]??'—'}]));
   return [p.acc,{sold,online,prev,pending,aged,goal,fields}];
@@ -348,7 +349,7 @@ const pendingDrafts=new Map(),draftFields={expected:'.p-date',timeSlot:'.p-time-
 
 function isFilled(id){return pendingFollowupFilled(notes[id]);}
 function isAutoHidden(row){const asof=el('pendAsOf').value;return !isCancelled(row.id)&&!hasProcessingRequest(notes[row.id])&&validDay(row.created)&&row.created<=asof&&validDay(row.date)&&row.date<=asof&&isFilled(row.id)&&!requiresCancellationReason(notes[row.id]?.result);}
-function unresolved(){const asof=el('pendAsOf').value;return distinct.filter(x=>!isCancelled(x.id)&&x.created&&x.created<=asof&&(!x.date||x.date>asof))}
+function unresolved(){const asof=el('pendAsOf').value;return pendingNetContracts(distinct,notes,asof)}
 function pending(){return pendingFollowupContracts(distinct,notes,el('pendAsOf').value);}
 function status(x){const d=(notes[x.id]||{}).expected,asof=el('pendAsOf').value;if(!d)return 'missing';return d===asof?'due':d<asof?'overdue':'waiting'}
 const RESULTS=['Chưa Online','Đã Online','Dự Kiến Hủy','Hủy'];
@@ -787,7 +788,7 @@ async function run(){const files=TYPES.map(([input,type])=>({type,file:$(input).
  const parsed=[];for(const x of files){const rows=transform(await parseXlsx(x.file),x.type,x.file.name);parsed.push({...x,rows})}
  const previous=Array.isArray(window.IBB5_IMPORTED_DATA)?window.IBB5_IMPORTED_DATA:DATA;
  const replaced=new Set(parsed.map(x=>x.type));const merged=mergeNetSnapshot({data:previous,cancelledNet:window.IBB5_CANCELLED_NET||[]},{data:[...previous.filter(x=>!replaced.has(x.type)),...parsed.flatMap(x=>x.rows)]}),combined=merged.data;
- const prior=window.IBB5_IMPORT_META||{};const stamp=new Date().toISOString();const meta={files:{...(prior.files||{})},updated:stamp,audit:{acc:authenticatedUploadAccount()||'Chưa xác thực đăng nhập',identityVerified:!!authenticatedUploadAccount(),updated:stamp,sources:parsed.map(x=>x.type)}};for(const x of parsed)meta.files[x.type]={name:x.file.name,count:x.rows.length,updated:meta.updated,acc:meta.audit.acc};
+ const prior=window.IBB5_IMPORT_META||{};const stamp=new Date().toISOString();const meta={files:{...(prior.files||{})},updated:stamp,audit:{acc:authenticatedUploadAccount()||'Chưa xác thực đăng nhập',identityVerified:!!authenticatedUploadAccount(),updated:stamp,sources:parsed.map(x=>x.type)}};for(const x of parsed)meta.files[x.type]={name:x.file.name,count:x.rows.length,updated:meta.updated,acc:meta.audit.acc,...(x.type==='Internet'?{ids:x.rows.map(row=>row.id)}:{})};
  if(window.IBB5_SYNC)await window.IBB5_SYNC.snapshot({data:combined,meta,cancelledNet:merged.cancelledNet},parsed.map(x=>x.type));else localStorage.setItem(STORAGE,JSON.stringify({data:combined,meta,cancelledNet:merged.cancelledNet}));msg.textContent='Đã cập nhật '+parsed.map(x=>x.type+': '+x.rows.length+' HĐ').join(' · ')+(window.IBB5_SYNC?' lên hệ thống dùng chung.':'')+(window.IBB5_SYNC?' Dashboard đã được đồng bộ.':' Đang làm mới Dashboard...');
  if(!window.IBB5_SYNC)location.reload();
  }catch(e){msg.textContent='Không thể cập nhật: '+e.message+' (dữ liệu cũ vẫn giữ nguyên)';console.error(e);}finally{btn.disabled=false;}}

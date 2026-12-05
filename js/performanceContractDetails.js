@@ -1,5 +1,6 @@
-import { pendingFollowupContracts, agedFollowupContracts } from './pendingInventory.js';
+import { agedFollowupContracts } from './pendingInventory.js';
 import { normalNetSales } from './dailyPerformanceModel.js';
+import { pendingNetContracts } from './pendingNetModel.js';
 
 export function performanceContractRows(data, selection, notes = {}) {
   if (!selection) return [];
@@ -7,7 +8,7 @@ export function performanceContractRows(data, selection, notes = {}) {
   const members = new Set(accs.map(acc=>acc.trim().toLowerCase()));
   if(kind==='sold')return normalNetSales(data).filter(row=>members.has(String(row.staff||'').trim().toLowerCase())&&(!room||row.room===room)&&row.created>=start&&row.created<=asOf);
   const scoped=data.filter(row=>row.type==='Internet'&&members.has(String(row.staff||'').trim().toLowerCase())&&(!room||row.room===room));
-  if(kind==='pending')return pendingFollowupContracts(scoped,notes,asOf);
+  if(kind==='pending')return pendingNetContracts(scoped,notes,asOf);
   if(kind==='aged')return agedFollowupContracts(scoped,notes,asOf);
   const rows=scoped.filter(row=>{
     if(kind==='online')return row.date>=start&&row.date<=asOf;

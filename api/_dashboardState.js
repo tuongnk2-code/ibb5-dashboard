@@ -9,6 +9,10 @@ export function importAudit(previous, incoming, types, caller, now, rows) {
       count: Number.isInteger(file.count) && file.count >= 0 && file.count <= 20000 ? file.count : rows.filter(row=>row.type===type).length,
       acc: caller.acc || caller.email || caller.id, updated: now, identityVerified: true,
     };
+    if (type === 'Internet' && Array.isArray(file.ids)) {
+      const available = new Set(rows.filter(row => row.type === 'Internet').map(row => row.id));
+      files[type].ids = [...new Set(file.ids.map(id => String(id).trim().toUpperCase()))].filter(id => available.has(id));
+    }
   }
   return { ...previous, ...incoming, files, updated: now, audit: { acc: caller.acc || caller.email || caller.id, identityVerified: true, updated: now, sources: [...new Set(types)] } };
 }
