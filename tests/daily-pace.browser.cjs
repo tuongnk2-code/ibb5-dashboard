@@ -22,16 +22,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.goto('http://127.0.0.1:5269/#overview');
       await page.waitForFunction(() => typeof window.IBB5_MONTHLY_TARGET === 'function');
       await page.locator('#to').evaluate(el => { el.value = '2026-12-05'; el.dispatchEvent(new Event('change')); });
-      await page.waitForFunction(() => document.querySelector('#dailyProgress .metric-progress-text')?.textContent === '100%');
+      await page.waitForFunction(() => document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent === '100%');
       assert.equal(await page.locator('#todayOnline').textContent(), '16 / 16 HĐ');
       assert.equal(await page.locator('#remainingDailyOnline').textContent(), '16');
       assert.equal(await page.locator('[data-pace-progress] .metric-progress-text').textContent(), '100%');
-      assert.equal(await page.locator('#dailyProgress .metric-progress-fill').evaluate(el => el.style.width), '100%');
+      assert.equal(await page.locator('[data-pace-progress] .metric-progress-fill').evaluate(el => el.style.width), '100%');
       await page.evaluate(() => {
         window.IBB5_IMPORTED_DATA.slice(8).forEach(row => { row.date = '2026-12-04'; });
         document.getElementById('to').dispatchEvent(new Event('change'));
       });
-      await page.waitForFunction(() => document.querySelector('#dailyProgress .metric-progress-text')?.textContent === '50%');
+      await page.waitForFunction(() => document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent === '50%');
       assert.equal(await page.locator('#todayOnline').textContent(), '8 / 16 HĐ');
       await page.evaluate(() => {
         window.IBB5_IMPORTED_DATA.forEach(row => { row.date = '2026-12-05'; });
@@ -39,9 +39,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager.value = 444;
         document.getElementById('to').dispatchEvent(new Event('change'));
       });
-      await page.waitForFunction(() => document.querySelector('#dailyProgress .metric-progress-text')?.textContent === '125%');
+      await page.waitForFunction(() => document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent === '125%');
       assert.equal(await page.locator('#todayOnline').textContent(), '20 / 16 HĐ');
-      assert.equal(await page.locator('#dailyProgress .metric-progress-fill').evaluate(el => el.style.width), '100%');
+      assert.equal(await page.locator('[data-pace-progress] .metric-progress-fill').evaluate(el => el.style.width), '100%');
       assert.deepEqual(errors, []);
       await page.close();
     }

@@ -252,3 +252,7 @@
   #overview #ibbQualitySummary>.kpi{min-height:0!important;padding:12px!important;gap:8px!important}
   #overview #ibbQualitySummary>.kpi>.name{min-height:28px!important}
 }
+
+@layer overview-card-layout {
+  #overview .dailygrid>.ov-metric>#dailyPaceDescription{display:block!important;font-size:12px!important;line-height:1.4!important;grid-area:3/1/4/3!important;margin:0!important}
+}

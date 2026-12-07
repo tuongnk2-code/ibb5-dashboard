@@ -36,6 +36,7 @@ import { mergeNetSnapshot, isCancellationResult, skipsOnlineAppointment, require
 import { STAFF_ROSTER } from './staffRoster.js';
 import { managedShare } from './managedKpi.js';
 import { dailyPace } from './dailyPace.js';
+import { monthlyStage } from './monthlyStage.js';
 import { pendingNetContracts } from './pendingNetModel.js';
 import { periodGrowth } from './periodGrowth.js';
 import { reportDay, validDay } from './dailyReportModel.js';
@@ -153,7 +154,15 @@ function base(){return operationalData().filter(x=>(!$('from').value||day(x)>=$(
  const growthChange=previous===null?null:totalOnline-previous,priorRange=('01/'+priorMonth.slice(5))+'–'+priorCut.slice(8)+'/'+priorMonth.slice(5);
  $('growthNote').textContent=previous===null?'Chưa có dữ liệu NET tháng '+priorMonth+' để đối chiếu.':'Cùng kỳ '+priorRange+': '+fmt(previous)+' HĐ · '+(growthChange===0?'Không đổi':(growthChange>0?'Tăng ':'Giảm ')+fmt(Math.abs(growthChange))+' HĐ')+(previous===0?' · Chưa tính tỷ lệ vì kỳ trước bằng 0.':'');
  $('dailyTitle').textContent='Kết quả kinh doanh ngày '+asOf.split('-').reverse().join('/');const sold=dailySoldContracts(netRows,IBB_CALC.notes(),PERSONNEL).filter(row=>row.created===asOf).length,today=IBB_CALC.unique(onlineRows.filter(x=>x.date===asOf)),paceDays=dailyPace(gap,asOf),dailyBenchmark=paceDays.pace,progress=dailyBenchmark===null?null:(dailyBenchmark===0?(target!==null&&totalOnline>=target?100:null):today/dailyBenchmark*100);
- $('soldToday').textContent=fmt(sold)+' HĐ';$('soldToday').title='NET tạo trong ngày, thuộc danh sách nhân sự; loại HĐ chấm dứt, kết quả Hủy hoặc đã được TP duyệt hủy — cùng công thức bảng theo dõi Bán/Online.';$('soldToday').closest('.mini').querySelector('.detail').textContent='NET tạo trong ngày, đã loại HĐ hủy';$('todayOnlineCount').textContent=fmt(today)+' HĐ';$('todayOnline').textContent=fmt(today)+' / '+(dailyBenchmark===null?'—':fmt(dailyBenchmark))+' HĐ';$('dailyProgress').textContent=progress===null?'—':formatPercent(progress);$('todayOnline').title='Pace = HĐ còn thiếu / số ngày còn lại trong tháng, gồm Chủ nhật. Còn '+paceDays.remaining+' ngày; mẫu số '+paceDays.days+' ngày.';$('dailyProgress').title=$('todayOnline').title;$('todayPaceDescription').textContent='Online NET / Pace (ngày còn lại, gồm CN)';$('dailyPaceDescription').textContent='Online ngày / Pace (ngày còn lại, gồm CN)';$('todayBar').style.width=(progress===null?0:Math.min(100,progress))+'%';$('dailyBar').style.width=(progress===null?0:Math.min(100,progress))+'%';
+ $('soldToday').textContent=fmt(sold)+' HĐ';$('soldToday').title='NET tạo trong ngày, thuộc danh sách nhân sự; loại HĐ chấm dứt, kết quả Hủy hoặc đã được TP duyệt hủy — cùng công thức bảng theo dõi Bán/Online.';$('soldToday').closest('.mini').querySelector('.detail').textContent='NET tạo trong ngày, đã loại HĐ hủy';$('todayOnlineCount').textContent=fmt(today)+' HĐ';$('todayOnline').textContent=fmt(today)+' / '+(dailyBenchmark===null?'—':fmt(dailyBenchmark))+' HĐ';$('todayBar').dataset.progress=progress===null?'':String(progress);$('todayOnline').title='Pace = HĐ còn thiếu / số ngày còn lại trong tháng, gồm Chủ nhật. Còn '+paceDays.remaining+' ngày; mẫu số '+paceDays.days+' ngày.';$('todayPaceDescription').textContent='Online NET / Pace (ngày còn lại, gồm CN)';$('todayBar').style.width=(progress===null?0:Math.min(100,progress))+'%';$('dailyBar').style.width=(progress===null?0:Math.min(100,progress))+'%';
+ const stage=monthlyStage(target,totalOnline,asOf),stageCard=$('dailyProgress').closest('.mini');
+ stageCard.querySelector('.name').textContent='Online còn thiếu · Chặng '+stage.stage+'/3';
+ $('dailyProgress').textContent=stage.missing===null?'—':fmt(stage.missing)+' HĐ';
+ $('dailyProgress').classList.toggle('red',stage.missing>0);$('dailyProgress').classList.toggle('green',stage.missing===0);
+ stageCard.dataset.tone=stage.missing>0?'amber':'green';
+ $('dailyPaceDescription').textContent='Đến '+stage.deadline.split('-').reverse().join('/')+' · '+stage.percent+'% kế hoạch'+(stage.required===null?' · Chưa có kế hoạch tháng đã ký':' · Cần '+fmt(stage.required)+' / Đã Online '+fmt(totalOnline)+' HĐ');
+ $('dailyProgress').title=$('dailyPaceDescription').textContent;
+ $('dailyBar').parentElement.hidden=true;
  // Additional display positions reuse the existing calculated values.
  $('remainingDailyOnline').textContent=show(dailyBenchmark);$('remainingDailyOnline').title=$('todayOnline').title;
  $('remainingDailyOnlineNote').textContent=gap===null?'Chưa có target tháng đã ký':paceDays.days===0?'Tháng đã hết ngày còn lại':fmt(gap)+' HĐ / '+paceDays.days+' ngày còn lại, gồm Chủ nhật';
