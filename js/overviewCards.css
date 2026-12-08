@@ -260,3 +260,17 @@
 @layer overview-card-layout {
   #overview .dailygrid>.ov-metric>#todayPaceDescription{grid-area:4/1/5/3!important}
 }
+
+@layer overview-card-layout {
+  #overview .mini.ov-metric[hidden]{display:none!important}
+  #overview .overview-five{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  #overview .dailygrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  #overview .dailygrid>.ov-metric:has(>#previousDayOnline)>.value{grid-area:2/1/3/3!important;justify-self:center!important}
+  #overview .dailygrid>.ov-metric>.previous-day-picker{grid-area:3/1/4/3!important;justify-self:center;flex-direction:row;align-items:center;gap:8px}
+  #overview .dailygrid>.ov-metric>.previous-day-picker input{width:138px;min-height:28px;padding:3px 5px}
+  @media(max-width:900px){#overview .overview-five{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+  @media(max-width:600px){
+    #overview .dailygrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    #overview .dailygrid>.ov-metric:has(>#previousDayOnline){grid-column:1/-1!important}
+  }
+}

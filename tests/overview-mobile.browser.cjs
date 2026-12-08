@@ -24,7 +24,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       };
       await assertHidden(['#appShell .top .ibb-top-subtitle','#appShell .footer','#rangeLabel','#overview .ibb-kpi-section-title:not(.ibb-kpi-quality-title)>small','#ibbCaptureOverview>p.note','#ibb5Analytics>.ana-muted','#ibb5Analytics .ana-card:has(>#anaTrend)>.ana-muted','#ibb5Analytics .trk-description','#ibb5Analytics .ana-overdue-card>.ana-muted','#anaOldScope','#anaShareScope','#ibb5Analytics .ana-card:has(>#anaChannelBars)>.ana-muted','#anaMonthlyScope']);
       assert.ok(await page.locator('#anaMonth').isVisible());
-      if(width===1440)assert.ok(await page.locator('#overview .ibb-kpi-quality-title>small').isVisible(),'unselected quality caption remains on desktop');
+      assert.equal(await page.locator('#overview .ibb-kpi-quality-title>small').isVisible(),false,'quality caption stays hidden');
       const layout = await page.evaluate(() => {
         const groups = ['.overview-five', '.overview-efficiency', '.dailygrid', '#ibbQualitySummary'].map(selector => {
           const el = document.querySelector('#overview ' + selector);
@@ -44,10 +44,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         assert.equal(layout.priority[1].width, layout.priority[2].width, `${width}: forecast and gap share a row`);
         assert.ok(layout.priority.every(card => card.height < 200 && !card.overflow), `${width}: compact priority cards without clipping`);
       } else {
-        assert.equal(layout.groups[0].columns, 5);
+        assert.equal(layout.groups[0].columns, 4);
         assert.equal(layout.groups[1].columns, 6);
-        assert.equal(layout.groups[2].columns, 4);
+        assert.equal(layout.groups[2].columns, 3);
       }
+      assert.equal(await page.locator('#todayOnline').isVisible(),false);
+      assert.equal(await page.locator('#dailyProgress').isVisible(),false);
+      assert.equal(await page.locator('.dailygrid #previousDayOnline').count(),1);
       await page.locator('#overview .overview-priority').scrollIntoViewIfNeeded();
       if (process.env.OVERVIEW_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.OVERVIEW_SCREENSHOT_DIR}/overview-compact-${width}.png` });
       console.log(JSON.stringify({ width, ...layout }));

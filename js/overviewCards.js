@@ -46,5 +46,13 @@ export function installOverviewCards() {
       row.append(...group.children);
       group.remove();
     }
+    row.setAttribute('aria-label','Bốn chỉ số theo dõi kinh doanh');
   }
+  for(const id of ['todayOnline','dailyProgress']){
+    const card=document.getElementById(id)?.closest('.mini');
+    if(card)card.hidden=true;
+  }
+  const daily=document.querySelector('#overview .dailygrid');
+  const previous=document.getElementById('previousDayOnline')?.closest('.mini');
+  if(daily&&previous)daily.append(previous);
 }
