@@ -254,5 +254,9 @@
 }
 
 @layer overview-card-layout {
-  #overview .dailygrid>.ov-metric>#dailyPaceDescription{display:block!important;font-size:12px!important;line-height:1.4!important;grid-area:3/1/4/3!important;margin:0!important}
+  #overview .dailygrid>.ov-metric>:is(#dailyPaceDescription,#todayPaceDescription){display:block!important;font-size:12px!important;line-height:1.4!important;grid-area:3/1/4/3!important;margin:0!important}
+}
+
+@layer overview-card-layout {
+  #overview .dailygrid>.ov-metric>#todayPaceDescription{grid-area:4/1/5/3!important}
 }

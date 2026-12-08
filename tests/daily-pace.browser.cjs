@@ -13,7 +13,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.addInitScript(() => {
         window.IBB5_IMPORTED_DATA = Array.from({ length: 16 }, (_, i) => ({ id: 'PACE' + i, type: 'Internet', staff: 'DNG.Vypv', room: 'IBB5', status: 'Bình thường', created: '2026-12-05', date: '2026-12-05' }));
         window.IBB5_PENDING_NOTES = {};
-        window.IBB5_SHARED_STATE = { notes: {}, revisions: {}, commitments: { '2026-12': { __ALL__: { manager: { status: 'signed', value: 440 }, staff: {} } } } };
+        window.IBB5_SHARED_STATE = { notes: {}, revisions: {}, commitments: { '2026-12': { __ALL__: { manager: { status: 'signed', value: 287 }, staff: {} } } } };
       });
       await page.route('**/js/auth.js', route => route.fulfill({ contentType: 'application/javascript', body: 'export async function getSession(){return {access_token:"test"}};export async function signOut(){};export async function callAdminUsersApi(){return {profiles:[]}}' }));
       await page.route('**/js/api.js', route => route.fulfill({ contentType: 'application/javascript', body: 'import * as data from "/js/mockData.sample.js";export async function fetchDashboardData(){return data}' }));
@@ -24,7 +24,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.locator('#to').evaluate(el => { el.value = '2026-12-05'; el.dispatchEvent(new Event('change')); });
       await page.waitForFunction(() => document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent === '100%');
       assert.equal(await page.locator('#todayOnline').textContent(), '16 / 16 HĐ');
-      assert.equal(await page.locator('#remainingDailyOnline').textContent(), '16');
+      assert.equal(await page.locator('#remainingDailyOnline').textContent(), '10');
       assert.equal(await page.locator('[data-pace-progress] .metric-progress-text').textContent(), '100%');
       assert.equal(await page.locator('[data-pace-progress] .metric-progress-fill').evaluate(el => el.style.width), '100%');
       await page.evaluate(() => {
@@ -36,7 +36,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.evaluate(() => {
         window.IBB5_IMPORTED_DATA.forEach(row => { row.date = '2026-12-05'; });
         for (let i = 16; i < 20; i++) window.IBB5_IMPORTED_DATA.push({ ...window.IBB5_IMPORTED_DATA[0], id: 'PACE' + i });
-        window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager.value = 444;
+        window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager.value = 299;
         document.getElementById('to').dispatchEvent(new Event('change'));
       });
       await page.waitForFunction(() => document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent === '125%');

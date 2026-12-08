@@ -42,8 +42,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.evaluate(()=>{window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager.status='pending';document.getElementById('to').dispatchEvent(new Event('change'));});
       assert.equal(await page.locator('#dailyProgress').textContent(),'—');
       assert.match(await page.locator('#dailyPaceDescription').textContent(),/Chưa có kế hoạch tháng đã ký/);
+      await page.evaluate(()=>{
+        window.IBB5_IMPORTED_DATA.splice(0,window.IBB5_IMPORTED_DATA.length,...Array.from({length:110},(_,i)=>({id:'STAGE'+i,type:'Internet',staff:'DNG.Vypv',room:'IBB5',status:'Bình thường',created:'2026-12-01',date:i<13?'2026-12-07':'2026-12-06'})));
+        window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager={status:'signed',value:500};
+        document.getElementById('to').value='2026-12-07';document.getElementById('to').dispatchEvent(new Event('change'));
+      });
+      assert.equal(await page.locator('#dailyProgress').textContent(),'55 HĐ');
+      assert.equal(await page.locator('#todayOnline').textContent(),'13 / 19 HĐ');
+      assert.equal(await page.locator('#todayPaceDescription').isVisible(),true);
+      await page.waitForFunction(()=>document.querySelector('[data-pace-progress] .metric-progress-text')?.textContent==='68,4%');
+      assert.match(await page.locator('#todayOnline').getAttribute('title'),/55 HĐ còn thiếu \/ 3 ngày/);
+      await page.evaluate(()=>{window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager.value=100;document.getElementById('to').dispatchEvent(new Event('change'));});
+      assert.equal(await page.locator('#dailyProgress').textContent(),'0 HĐ');
+      assert.equal(await page.locator('#todayOnline').textContent(),'13 HĐ · Đã đạt');
       if(process.env.STAGE_SCREENSHOT&&width===1440){
-        await page.evaluate(()=>{window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager={status:'signed',value:440};document.getElementById('to').value='2026-12-07';document.getElementById('to').dispatchEvent(new Event('change'));});
+        await page.evaluate(()=>{window.IBB5_SHARED_STATE.commitments['2026-12'].__ALL__.manager={status:'signed',value:500};document.getElementById('to').value='2026-12-07';document.getElementById('to').dispatchEvent(new Event('change'));});
         await page.locator('.daily').screenshot({path:process.env.STAGE_SCREENSHOT});
       }
       assert.deepEqual(errors, []);
