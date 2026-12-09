@@ -564,7 +564,7 @@ for(const row of subset.filter(row=>validDay(row.date)&&row.date.slice(0,7)===m)
  const createdMonth=validDay(row.created)?row.created.slice(0,7):'';
  onlineCreatedMonths.set(createdMonth,(onlineCreatedMonths.get(createdMonth)||0)+1);
 }
-const onlineCreatedDetail='<span class="trk-created-caption">Theo tháng tạo HĐ</span><span class="trk-created-breakdown">'+([...onlineCreatedMonths].sort(([a],[b])=>b.localeCompare(a)).map(([month,count])=>'<span data-online-created-month="'+month+'"><span>'+(month?'Tháng '+month.slice(5)+'/'+month.slice(0,4):'Chưa có ngày tạo')+'</span><b>'+fmt(count)+' HĐ</b></span>').join('')||'<span>Chưa phát sinh HĐ Online</span>')+'</span>';
+const onlineCreatedDetail='<span class="trk-created-caption">Theo tháng tạo HĐ</span><span class="trk-created-breakdown">'+([...onlineCreatedMonths].sort(([a],[b])=>b.localeCompare(a)).map(([month,count])=>'<span data-online-created-month="'+month+'"><span>'+(month?month.slice(5)+'/'+month.slice(0,4):'Chưa có ngày tạo')+'</span><b>'+fmt(count)+' HĐ</b></span>').join('')||'<span>Chưa phát sinh HĐ Online</span>')+'</span>';
 const highestOn=series.reduce((a,x)=>x.on>a.on?x:a,series[0]);
 const commonMax=Math.max(1,...series.map(x=>Math.max(x.on,x.sold)));
 const YMAX=Math.max(5,Math.ceil(commonMax/5)*5), W=1200,H=264,L=84,R=60,T=28,B=212;
@@ -580,10 +580,10 @@ function graph(){
  const hits=series.map((item,i)=>{const first=i===0?L:(xx(i-1)+xx(i))/2,last=i===series.length-1?W-R:(xx(i+1)+xx(i))/2;return '<rect data-trk-day="'+item.d+'" tabindex="0" role="button" aria-label="Ngày '+item.d+': Online '+item.on+' HĐ, Bán mới '+item.sold+' HĐ" x="'+first.toFixed(1)+'" width="'+(last-first).toFixed(1)+'" y="'+T+'" height="'+(B-T)+'" fill="transparent"><title>Ngày '+item.d+': Online '+item.on+' HĐ · Bán mới '+item.sold+' HĐ</title></rect>';}).join('');
  return '<svg class="trk-plot trk-combined-plot" viewBox="0 0 '+W+' '+H+'" role="group" aria-label="So sánh Online thực tế và HĐ bán mới theo ngày, cùng thang số hợp đồng"><text x="8" y="18" fill="#71859c" font-size="14">HĐ</text>'+grids+'<path d="'+areaPath('on')+'" fill="#1684e6" opacity=".08"/><path d="'+areaPath('sold')+'" fill="#f47721" opacity=".06"/>'+lines+'<line class="trk-focus-line" x1="0" x2="0" y1="'+T+'" y2="'+B+'" stroke="#7a91ab" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>'+points+labels+'<text x="'+(W/2)+'" y="260" text-anchor="middle" fill="#71859c" font-size="14">Ngày trong tháng</text>'+hits+'</svg>';
 }
-function tile(label,value,detail,style){return '<div class="trk-stat '+(style||'')+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small></div>'}
+function tile(label,value,detail,style,extra=''){return '<div class="trk-stat '+(style||'')+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small>'+extra+'</div>'}
 const delta=totalOn-totalSold,sign=delta>0?'+':'';
 const tiles='<div class="trk-stat-row">'+
- tile('Online thực tế',fmt(totalOn)+' HĐ','Trong tháng phân tích'+onlineCreatedDetail,'trk-blue')+
+ tile('Online thực tế',fmt(totalOn)+' HĐ','Trong tháng phân tích','trk-blue trk-online-summary','<div class="trk-created-side">'+onlineCreatedDetail+'</div>')+
  tile('HĐ bán mới',fmt(totalSold)+' HĐ','Tạo trong tháng, đã loại HĐ hủy','trk-orange')+
  tile('Chênh Online – Bán mới',sign+fmt(delta)+' HĐ','Chênh trong kỳ, không phải HĐ tồn',delta<0?'trk-orange':'trk-blue')+
  tile('Online cao nhất/ngày',highestOn.on+' HĐ','Ngày '+String(highestOn.d).padStart(2,'0')+'/'+m.slice(5,7),'trk-neutral')+'</div>';
