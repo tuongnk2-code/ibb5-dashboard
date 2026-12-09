@@ -559,6 +559,12 @@ $('anaOldReset').addEventListener('click',()=>{overdueFilters.forEach(select=>se
 function barRows(id,items,total,withPercent=false,denominator='HĐ NET Online'){$(id).innerHTML=items.length?items.map(([name,n])=>'<div class="ana-row"><span title="'+esc(name)+'">'+esc(name)+'</span>'+(withPercent?'<div class="ana-progress">'+metricProgressMarkup(total?100*n/total:null,{kind:'ratio',title:fmt(n)+' / '+fmt(total)+' '+denominator})+'</div>':'<div class="ana-track"><div class="ana-fill" style="width:'+((total?100*n/total:0).toFixed(2))+'%"></div></div>')+'<strong'+(withPercent?' class="ana-share-value" title="'+fmt(n)+' / '+fmt(total)+' '+esc(denominator)+'"':'')+'>'+fmt(n)+(withPercent?' HĐ':'')+'</strong></div>').join(''):'<div class="ana-empty">Chưa có dữ liệu phù hợp.</div>'}
 function render(){const m=$('anaMonth').value,staff=$('anaStaff').value,day=$('anaDay').value,ns=notes(),all=unique(data()),subset=all.filter(x=>!staff||x.staff===staff),monthRows=subset.filter(x=>x.created?.slice(0,7)===m||x.date?.slice(0,7)===m);const soldRows=dailySoldContracts(subset,ns,PERSONNEL);const days=new Date(+m.slice(0,4),+m.slice(5),0).getDate();let series=[];for(let d=1;d<=days;d++){const date=m+'-'+String(d).padStart(2,'0');series.push({d,sold:soldRows.filter(x=>x.created===date).length,on:subset.filter(x=>x.date===date).length})}const max=Math.max(1,...series.flatMap(x=>[x.sold,x.on]));
 const totalOn=series.reduce((a,x)=>a+x.on,0),totalSold=series.reduce((a,x)=>a+x.sold,0);
+const onlineCreatedMonths=new Map();
+for(const row of subset.filter(row=>validDay(row.date)&&row.date.slice(0,7)===m)){
+ const createdMonth=validDay(row.created)?row.created.slice(0,7):'';
+ onlineCreatedMonths.set(createdMonth,(onlineCreatedMonths.get(createdMonth)||0)+1);
+}
+const onlineCreatedDetail='<span class="trk-created-caption">Theo tháng tạo HĐ</span><span class="trk-created-breakdown">'+([...onlineCreatedMonths].sort(([a],[b])=>b.localeCompare(a)).map(([month,count])=>'<span data-online-created-month="'+month+'"><span>'+(month?'Tháng '+month.slice(5)+'/'+month.slice(0,4):'Chưa có ngày tạo')+'</span><b>'+fmt(count)+' HĐ</b></span>').join('')||'<span>Chưa phát sinh HĐ Online</span>')+'</span>';
 const highestOn=series.reduce((a,x)=>x.on>a.on?x:a,series[0]);
 const commonMax=Math.max(1,...series.map(x=>Math.max(x.on,x.sold)));
 const YMAX=Math.max(5,Math.ceil(commonMax/5)*5), W=1200,H=264,L=84,R=60,T=28,B=212;
@@ -577,7 +583,7 @@ function graph(){
 function tile(label,value,detail,style){return '<div class="trk-stat '+(style||'')+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small></div>'}
 const delta=totalOn-totalSold,sign=delta>0?'+':'';
 const tiles='<div class="trk-stat-row">'+
- tile('Online thực tế',fmt(totalOn)+' HĐ','Trong tháng phân tích','trk-blue')+
+ tile('Online thực tế',fmt(totalOn)+' HĐ','Trong tháng phân tích'+onlineCreatedDetail,'trk-blue')+
  tile('HĐ bán mới',fmt(totalSold)+' HĐ','Tạo trong tháng, đã loại HĐ hủy','trk-orange')+
  tile('Chênh Online – Bán mới',sign+fmt(delta)+' HĐ','Chênh trong kỳ, không phải HĐ tồn',delta<0?'trk-orange':'trk-blue')+
  tile('Online cao nhất/ngày',highestOn.on+' HĐ','Ngày '+String(highestOn.d).padStart(2,'0')+'/'+m.slice(5,7),'trk-neutral')+'</div>';
