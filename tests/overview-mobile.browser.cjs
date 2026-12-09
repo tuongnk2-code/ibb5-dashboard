@@ -46,7 +46,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       } else {
         assert.equal(layout.groups[0].columns, 4);
         assert.equal(layout.groups[1].columns, 6);
-        assert.equal(layout.groups[2].columns, 3);
+        assert.equal(layout.groups[2].columns, 4);
       }
       assert.equal(await page.locator('#todayOnline').isVisible(),false);
       assert.equal(await page.locator('#dailyProgress').isVisible(),false);

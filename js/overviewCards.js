@@ -18,11 +18,13 @@ const icons = {
 };
 
 export function installOverviewCards() {
+  const results=document.querySelector('#overview .dailygrid');
+  if(results&&!document.getElementById('dayCompletionRatio'))results.insertAdjacentHTML('beforeend','<div class="mini"><div class="name">Tiến độ ngày</div><div class="value blue" id="dayCompletionRatio">—</div><div class="day-completion-progress" id="dayCompletionPercent" data-metric-percent="completion">—</div></div>');
   const metrics = [
     ['growth','growth','blue'],['remainingDailyOnline','target','blue'],
     ['pending','pending','amber'],['pace','activity','blue'],['previousDayOnline','calendar','purple'],
     ['soldToday','sold','amber'],['todayOnlineCount','online','blue'],
-    ['todayOnline','target','blue'],['dailyProgress','progress','green'],
+    ['todayOnline','target','blue'],['dailyProgress','progress','green'],['dayCompletionRatio','progress','green'],
     ['aged','aged','red'],['vvip','tv','purple'],['cameraKpi','camera','blue'],
     ['pnRate','payment','green'],['managed','branch','blue'],['staffProductivity','staff','purple'],
   ];

@@ -163,6 +163,11 @@ function base(){return operationalData().filter(x=>(!$('from').value||day(x)>=$(
  $('dailyPaceDescription').textContent='Đến '+stage.deadline.split('-').reverse().join('/')+' · '+stage.percent+'% kế hoạch'+(stage.required===null?' · Chưa có kế hoạch tháng đã ký':' · Cần '+fmt(stage.required)+' / Đã Online '+fmt(totalOnline)+' HĐ');
  $('dailyProgress').title=$('dailyPaceDescription').textContent;
  $('dailyBar').parentElement.hidden=true;
+ const dayCompletion=dailyBenchmark===null?null:dailyBenchmark===0?(target!==null&&totalOnline>=target?100:null):today/dailyBenchmark*100;
+ $('dayCompletionRatio').textContent=dailyBenchmark===0?fmt(today)+' HĐ · Đã đạt':fmt(today)+' / '+(dailyBenchmark===null?'—':fmt(dailyBenchmark))+' HĐ';
+ $('dayCompletionRatio').title='Online thực hiện trong ngày / Online trung bình ngày còn lại của tháng cần đạt. '+(dailyBenchmark===null?'Chưa có mức cần đạt.':dailyBenchmark===0?'Đã hoàn thành kế hoạch tháng.':fmt(gap)+' HĐ còn thiếu / '+paceDays.days+' ngày còn lại, gồm Chủ nhật.');
+ $('dayCompletionPercent').textContent=dayCompletion===null?'—':dayCompletion.toLocaleString('vi-VN',{maximumFractionDigits:1})+'%';
+ $('dayCompletionPercent').title=$('dayCompletionRatio').title;
  // Additional display positions reuse the existing calculated values.
  $('remainingDailyOnline').textContent=show(dailyBenchmark);$('remainingDailyOnline').title='HĐ còn thiếu kế hoạch tháng / số ngày còn lại trong tháng, gồm Chủ nhật.';
  $('remainingDailyOnlineNote').textContent=gap===null?'Chưa có target tháng đã ký':paceDays.days===0?'Tháng đã hết ngày còn lại':fmt(gap)+' HĐ / '+paceDays.days+' ngày còn lại, gồm Chủ nhật';
