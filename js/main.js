@@ -88,7 +88,7 @@ document.querySelector('#overview .overview-support').insertAdjacentHTML('before
 installOverviewCards();
 let selectedPreviousDay='';
 let overviewMetricSelection='pending';
-const overviewMetricRows={pending:[],online:[],vvip:[],cameraKpi:[],previousDayOnline:[]},overviewMetricTitles={pending:'HĐ tồn cần theo dõi',online:'HĐ NET Online trong tháng',vvip:'HĐ V.VIP Online trong tháng',cameraKpi:'HĐ Camera Online trong tháng',previousDayOnline:'HĐ NET Online cùng ngày tháng trước'};
+const overviewMetricRows={pending:[],online:[],vvip:[],cameraKpi:[],previousDayOnline:[],soldToday:[],todayOnlineCount:[]},overviewMetricTitles={pending:'HĐ tồn cần theo dõi',online:'HĐ NET Online trong tháng',vvip:'HĐ V.VIP Online trong tháng',cameraKpi:'HĐ Camera Online trong tháng',previousDayOnline:'HĐ NET Online cùng ngày tháng trước',soldToday:'HĐ bán mới trong ngày',todayOnlineCount:'HĐ Online trong ngày'};
 const overviewMetricDetails=installAgedContractDetails({button:null,id:'overviewMetricDialog',showPending:()=>overviewMetricSelection==='pending',showOnline:true,hideFollowup:()=>overviewMetricSelection==='online',sourceOnly:()=>['vvip','cameraKpi'].includes(overviewMetricSelection),getSourceLabel:()=>overviewMetricSelection==='vvip'?'Truyền hình':'Camera',getRows:()=>overviewMetricRows[overviewMetricSelection],getAsOf:()=>$('to').value,getNotes:()=>IBB_CALC.notes(),canView:row=>window.IBB5_ROLE?.canView(row)??false,getTitle:()=>overviewMetricTitles[overviewMetricSelection],getDescription:asOf=>'Tháng '+asOf.slice(0,7)+' · Ngày theo dõi '+asOf.split('-').reverse().join('/')+($('room').value?' · '+$('room').value:' · Toàn phòng')});
 for(const id of Object.keys(overviewMetricRows)){
  const trigger=$(id);trigger.setAttribute('role','button');trigger.tabIndex=0;trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-controls','overviewMetricDialog');trigger.setAttribute('aria-label','Xem danh sách '+overviewMetricTitles[id]);
@@ -153,8 +153,10 @@ function base(){return operationalData().filter(x=>(!$('from').value||day(x)>=$(
  $('growth').textContent=previous===null?'—':(previous===0?'—':formatPercent((totalOnline-previous)/previous*100));$('growth').title=previous===null?'Chưa có dữ liệu NET tháng trước':('Tháng trước cùng kỳ '+previous+' HĐ; tăng/giảm '+(totalOnline-previous)+' HĐ');
  const growthChange=previous===null?null:totalOnline-previous,priorRange=('01/'+priorMonth.slice(5))+'–'+priorCut.slice(8)+'/'+priorMonth.slice(5);
  $('growthNote').textContent=previous===null?'Chưa có dữ liệu NET tháng '+priorMonth+' để đối chiếu.':'Cùng kỳ '+priorRange+': '+fmt(previous)+' HĐ · '+(growthChange===0?'Không đổi':(growthChange>0?'Tăng ':'Giảm ')+fmt(Math.abs(growthChange))+' HĐ')+(previous===0?' · Chưa tính tỷ lệ vì kỳ trước bằng 0.':'');
- $('dailyTitle').textContent='Kết quả kinh doanh ngày '+asOf.split('-').reverse().join('/');const sold=dailySoldContracts(netRows,IBB_CALC.notes(),PERSONNEL).filter(row=>row.created===asOf).length,today=IBB_CALC.unique(onlineRows.filter(x=>x.date===asOf)),paceDays=dailyPace(gap,asOf),dailyBenchmark=paceDays.pace,stage=monthlyStage(target,totalOnline,asOf),stagePace=monthlyStagePace(stage,asOf),progress=stagePace.pace===null?null:stagePace.pace===0?100:today/stagePace.pace*100;
+ $('dailyTitle').textContent='Kết quả kinh doanh ngày '+asOf.split('-').reverse().join('/');const soldContracts=dailySoldContracts(netRows,IBB_CALC.notes(),PERSONNEL).filter(row=>row.created===asOf),sold=soldContracts.length,todayRows=[...new Map(onlineRows.filter(row=>row.date===asOf).map(row=>[row.id,row])).values()],today=todayRows.length,paceDays=dailyPace(gap,asOf),dailyBenchmark=paceDays.pace,stage=monthlyStage(target,totalOnline,asOf),stagePace=monthlyStagePace(stage,asOf),progress=stagePace.pace===null?null:stagePace.pace===0?100:today/stagePace.pace*100;
  $('soldToday').textContent=fmt(sold)+' HĐ';$('soldToday').title='NET tạo trong ngày, thuộc danh sách nhân sự; loại HĐ chấm dứt, kết quả Hủy hoặc đã được TP duyệt hủy — cùng công thức bảng theo dõi Bán/Online.';$('soldToday').closest('.mini').querySelector('.detail').textContent='NET tạo trong ngày, đã loại HĐ hủy';$('todayOnlineCount').textContent=fmt(today)+' HĐ';$('todayOnline').textContent=stagePace.pace===0?fmt(today)+' HĐ · Đã đạt':fmt(today)+' / '+(stagePace.pace===null?'—':fmt(stagePace.pace))+' HĐ';$('todayBar').dataset.progress=progress===null?'':String(progress);$('todayOnline').closest('.mini').querySelector('.name').textContent='Online / Ngày · Chặng '+stage.stage+'/3';$('todayOnline').title=stage.missing===null?'Chưa có kế hoạch tháng đã ký':stage.missing===0?'Đã đạt mục tiêu chặng':stagePace.remaining?fmt(stage.missing)+' HĐ còn thiếu / '+stagePace.days+' ngày còn lại đến '+stage.deadline.split('-').reverse().join('/')+'; làm tròn lên, gồm Chủ nhật.':'Hạn chặng hôm nay: cần bổ sung '+fmt(stage.missing)+' HĐ.';$('todayPaceDescription').textContent=stagePace.pace===null?'Chưa có kế hoạch tháng đã ký':stagePace.pace===0?'Đã đủ mục tiêu '+stage.percent+'%':(stagePace.remaining?'Cần '+fmt(stagePace.pace)+' HĐ/ngày đến ':'Cần bổ sung '+fmt(stagePace.pace)+' HĐ hôm nay · ')+stage.deadline.split('-').reverse().join('/');$('todayBar').style.width=(progress===null?0:Math.min(100,progress))+'%';$('dailyBar').style.width=(progress===null?0:Math.min(100,progress))+'%';
+ overviewMetricRows.soldToday=soldContracts;overviewMetricRows.todayOnlineCount=todayRows;
+ overviewMetricTitles.soldToday='HĐ bán mới ngày '+asOf.split('-').reverse().join('/');overviewMetricTitles.todayOnlineCount='HĐ NET Online ngày '+asOf.split('-').reverse().join('/');overviewMetricDetails.refresh();
  const stageCard=$('dailyProgress').closest('.mini');
  stageCard.querySelector('.name').textContent='Online còn thiếu · Chặng '+stage.stage+'/3';
  $('dailyProgress').textContent=stage.missing===null?'—':fmt(stage.missing)+' HĐ';
@@ -534,6 +536,18 @@ const notes=()=>{if(window.IBB5_PENDING_NOTES)return window.IBB5_PENDING_NOTES;t
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const unique=a=>[...new Map(a.filter(x=>x.id).map(x=>[x.id,x])).values()];
 let missingSourceContext=null,missingSourceSelection={};
+let trackingOnlineContext={rows:[],month:'',staff:''},trackingCreatedSelection=null;
+const trackingOnlineDetails=installAgedContractDetails({button:null,id:'trackingOnlineDialog',
+ getRows:()=>trackingOnlineContext.rows.filter(row=>trackingCreatedSelection===null||(validDay(row.created)?row.created.slice(0,7):'')===trackingCreatedSelection),
+ getAsOf:()=>IBB_CALC.monthEnd(trackingOnlineContext.month),
+ getTitle:()=> 'HĐ Online'+(trackingCreatedSelection===null?'':trackingCreatedSelection?' · Tạo tháng '+trackingCreatedSelection.split('-').reverse().join('/'):' · Chưa có ngày tạo'),
+ getDescription:()=> 'Online trong tháng '+trackingOnlineContext.month.split('-').reverse().join('/')+' · '+(trackingOnlineContext.staff||'Toàn phòng'),
+ canView:row=>window.IBB5_ROLE?.canView(row)??false});
+$('anaTrend').addEventListener('click',event=>{
+ const button=event.target.closest('[data-tracking-online-total],[data-tracking-created-month]');if(!button)return;
+ trackingCreatedSelection=button.hasAttribute('data-tracking-online-total')?null:button.dataset.trackingCreatedMonth;
+ trackingOnlineDetails.open();
+});
 const missingSourceDetails=installAgedContractDetails({button:null,id:'missingChannelDialog',
  getRows:()=>missingSourceContext?monthlyChannelContracts(missingSourceContext.rows,notes(),missingSourceContext.month,'Chưa cập nhật',missingSourceContext.cutoff,missingSourceSelection.staff,missingSourceContext.roster,missingSourceSelection.team,'online-or-created'):[],
  getAsOf:()=>missingSourceContext?.cutoff||$('anaDay').value,
@@ -560,11 +574,13 @@ function barRows(id,items,total,withPercent=false,denominator='HĐ NET Online'){
 function render(){const m=$('anaMonth').value,staff=$('anaStaff').value,day=$('anaDay').value,ns=notes(),all=unique(data()),subset=all.filter(x=>!staff||x.staff===staff),monthRows=subset.filter(x=>x.created?.slice(0,7)===m||x.date?.slice(0,7)===m);const soldRows=dailySoldContracts(subset,ns,PERSONNEL);const days=new Date(+m.slice(0,4),+m.slice(5),0).getDate();let series=[];for(let d=1;d<=days;d++){const date=m+'-'+String(d).padStart(2,'0');series.push({d,sold:soldRows.filter(x=>x.created===date).length,on:subset.filter(x=>x.date===date).length})}const max=Math.max(1,...series.flatMap(x=>[x.sold,x.on]));
 const totalOn=series.reduce((a,x)=>a+x.on,0),totalSold=series.reduce((a,x)=>a+x.sold,0);
 const onlineCreatedMonths=new Map();
-for(const row of subset.filter(row=>validDay(row.date)&&row.date.slice(0,7)===m)){
+trackingOnlineContext={rows:subset.filter(row=>validDay(row.date)&&row.date.slice(0,7)===m),month:m,staff};
+trackingOnlineDetails.refresh();
+for(const row of trackingOnlineContext.rows){
  const createdMonth=validDay(row.created)?row.created.slice(0,7):'';
  onlineCreatedMonths.set(createdMonth,(onlineCreatedMonths.get(createdMonth)||0)+1);
 }
-const onlineCreatedDetail='<span class="trk-created-caption">Theo tháng tạo HĐ</span><span class="trk-created-breakdown">'+([...onlineCreatedMonths].sort(([a],[b])=>b.localeCompare(a)).map(([month,count])=>'<span data-online-created-month="'+month+'"><span>'+(month?month.slice(5)+'/'+month.slice(0,4):'Chưa có ngày tạo')+'</span><b>'+fmt(count)+' HĐ</b></span>').join('')||'<span>Chưa phát sinh HĐ Online</span>')+'</span>';
+const onlineCreatedDetail='<span class="trk-created-caption">Theo tháng tạo HĐ</span><span class="trk-created-breakdown">'+([...onlineCreatedMonths].sort(([a],[b])=>b.localeCompare(a)).map(([month,count])=>'<span data-online-created-month="'+month+'"><span>'+(month?month.slice(5)+'/'+month.slice(0,4):'Chưa có ngày tạo')+'</span><b><button type="button" class="trk-online-number" data-tracking-created-month="'+month+'" aria-haspopup="dialog" aria-controls="trackingOnlineDialog" title="Xem danh sách HĐ Online theo tháng tạo">'+fmt(count)+' HĐ</button></b></span>').join('')||'<span>Chưa phát sinh HĐ Online</span>')+'</span>';
 const highestOn=series.reduce((a,x)=>x.on>a.on?x:a,series[0]);
 const commonMax=Math.max(1,...series.map(x=>Math.max(x.on,x.sold)));
 const YMAX=Math.max(5,Math.ceil(commonMax/5)*5), W=1200,H=264,L=84,R=60,T=28,B=212;
@@ -583,7 +599,7 @@ function graph(){
 function tile(label,value,detail,style,extra=''){return '<div class="trk-stat '+(style||'')+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small>'+extra+'</div>'}
 const delta=totalOn-totalSold,sign=delta>0?'+':'';
 const tiles='<div class="trk-stat-row">'+
- tile('Online thực tế',fmt(totalOn)+' HĐ','Trong tháng phân tích','trk-blue trk-online-summary','<div class="trk-created-side">'+onlineCreatedDetail+'</div>')+
+ tile('Online thực tế','<button type="button" class="trk-online-number" data-tracking-online-total aria-haspopup="dialog" aria-controls="trackingOnlineDialog" title="Xem toàn bộ HĐ Online trong tháng phân tích">'+fmt(totalOn)+' HĐ</button>','Trong tháng phân tích','trk-blue trk-online-summary','<div class="trk-created-side">'+onlineCreatedDetail+'</div>')+
  tile('HĐ bán mới',fmt(totalSold)+' HĐ','Tạo trong tháng, đã loại HĐ hủy','trk-orange')+
  tile('Chênh Online – Bán mới',sign+fmt(delta)+' HĐ','Chênh trong kỳ, không phải HĐ tồn',delta<0?'trk-orange':'trk-blue')+
  tile('Online cao nhất/ngày',highestOn.on+' HĐ','Ngày '+String(highestOn.d).padStart(2,'0')+'/'+m.slice(5,7),'trk-neutral')+'</div>';

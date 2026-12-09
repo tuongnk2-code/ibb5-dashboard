@@ -1163,6 +1163,9 @@ main{min-width:0!important;flex:1!important}
 #ibb5Analytics .trk-created-breakdown{display:grid;gap:4px;margin-top:5px;font-size:12px;line-height:1.4;color:#365a7c}
 #ibb5Analytics .trk-created-breakdown>[data-online-created-month]{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #ibb5Analytics .trk-created-breakdown b{color:#17395a;white-space:nowrap}
+#ibb5Analytics button.trk-online-number{padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;min-width:0;font:inherit;font-weight:inherit;color:inherit;line-height:inherit;text-align:inherit;cursor:pointer}
+#ibb5Analytics button.trk-online-number:hover{text-decoration:underline;text-underline-offset:3px}
+#ibb5Analytics button.trk-online-number:focus-visible{outline:2px solid #1684e6;outline-offset:3px}
 
 #ibb5Analytics .trk-stat.trk-online-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:4px 12px;align-content:start}
 #ibb5Analytics .trk-online-summary>span{grid-area:1/1/2/2}

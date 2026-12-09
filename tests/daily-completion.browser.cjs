@@ -25,6 +25,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.waitForFunction(() => document.querySelector('#dayCompletionPercent .metric-progress-text')?.textContent === '100%');
       assert.equal(await page.locator('#dayCompletionRatio').textContent(), '16 / 16 HĐ');
       assert.equal(await page.locator('#remainingDailyOnline').textContent(), '16');
+      const detail=page.locator('#overviewMetricDialog');
+      for(const id of ['soldToday','todayOnlineCount']){
+        await page.locator('#'+id).click();
+        assert.equal(await detail.locator('tbody tr[data-aged-id]').count(),16);
+        assert.match(await detail.locator('h3').textContent(),/05\/12\/2026/);
+        await detail.locator('[data-aged-close]').click();
+      }
       assert.equal(await page.locator('#dayCompletionPercent .metric-progress-text').textContent(), '100%');
       assert.equal(await page.locator('#dayCompletionPercent .metric-progress-fill').evaluate(el => el.style.width), '100%');
       await page.evaluate(() => {
@@ -33,6 +40,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       });
       await page.waitForFunction(() => document.querySelector('#dayCompletionPercent .metric-progress-text')?.textContent === '50%');
       assert.equal(await page.locator('#dayCompletionRatio').textContent(), '8 / 16 HĐ');
+      await page.locator('#todayOnlineCount').click();
+      assert.equal(await detail.locator('tbody tr[data-aged-id]').count(),8);
+      await detail.locator('[data-aged-close]').click();
       await page.evaluate(() => {
         window.IBB5_IMPORTED_DATA.forEach(row => { row.date = '2026-12-05'; });
         for (let i = 16; i < 20; i++) window.IBB5_IMPORTED_DATA.push({ ...window.IBB5_IMPORTED_DATA[0], id: 'PACE' + i });
