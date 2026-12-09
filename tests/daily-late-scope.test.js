@@ -41,7 +41,7 @@ test('all operational roles can view department lateness metadata; ordinary repo
       assert.deepEqual(result.body.profiles.map(p => p.id), ['staff', 'other', 'lead']);
       assert.ok(queries.some(q => q.searchParams.get('user_id') === 'in.(staff,other,lead)'));
       assert.equal(queries[0].searchParams.get('select'), 'user_id,report_date,status,submitted_at,revision');
-      assert.equal(result.body.reports[0].data, undefined);assert.equal(result.body.canConfirmPayment,profile.acc==='DNG.HoaNTB6');
+      assert.equal(result.body.reports[0].data, undefined);assert.equal(result.body.canConfirmPayment,profile.role==='manager'||profile.acc==='DNG.HoaNTB6');
     }
     caller = profiles[0];
     assert.deepEqual((await invoke()).body.profiles.map(p => p.id), ['staff']);

@@ -12,7 +12,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.route('**/js/auth.js', r => r.fulfill({ contentType: 'application/javascript', body: 'export async function getSession(){return {access_token:"test"}}' }));
       await page.route('**/api/daily-reports*', r => {
         if(r.request().method()==='POST'){
-          savedBody=r.request().postDataJSON(); payments=[{revision:1,data:{month:savedBody.month,userId:'staff',dates:savedBody.dates,confirmedAt:'2026-11-11T15:01:00Z',confirmedBy:'DNG.HoaNTB6'}}];return r.fulfill({json:{payment:payments[0]}});
+          savedBody=r.request().postDataJSON(); assert.equal(savedBody.dates.length,1);assert.equal(savedBody.revision,payments[0]?.revision||0); payments=[{revision:(payments[0]?.revision||0)+1,data:{month:savedBody.month,userId:'staff',dates:[...new Set([...(payments[0]?.data.dates||[]),...savedBody.dates])],confirmations:[...(payments[0]?.data.confirmations||[]),{dates:savedBody.dates,at:'2026-11-11T15:01:00Z',by:width===1440?'DNG.HoaNTB6':'DNG.TP'}],confirmedAt:'2026-11-11T15:01:00Z',confirmedBy:width===1440?'DNG.HoaNTB6':'DNG.TP'}}];return r.fulfill({json:{payment:payments[0]}});
         }
         const query = new URL(r.request().url()).searchParams; assert.equal(query.get('summary'), 'late'); const start = query.get('from');
         assert.equal(r.request().headers().authorization, 'Bearer test');
@@ -45,10 +45,22 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.waitForFunction(() => document.querySelector('[data-late-total]').textContent.includes('01/10/2026'));
       assert.match(await page.locator('[data-late-total]').textContent(), /2 lần × 20.000đ = 40.000đ/);
       assert.equal(await page.locator('[data-late-paid]').count(),0);
-      canConfirmPayment=true; await page.reload(); await page.locator('[data-late-paid]').waitFor();
-      await page.locator('[data-late-paid]').click(); await page.waitForFunction(()=>document.querySelector('[data-late-rows]').textContent.includes('Đã nộp đủ'));
-      assert.equal(savedBody.action,'late-payment');assert.equal(savedBody.month,'2026-11');assert.deepEqual(savedBody.dates,['2026-11-10','2026-11-11']);
-      assert.match(await page.locator('[data-late-rows]').textContent(),/Đã nộp 40.000đ/);assert.match(await page.locator('.dr-paid-label').getAttribute('title'),/DNG.HoaNTB6/);
+      canConfirmPayment=true; await page.reload();
+      await page.locator('[data-late-rows] td:first-child button').click();
+      assert.equal(await page.locator('[data-late-detail-rows] [data-late-paid]').count(),2);
+      await page.locator('[data-late-paid="2026-11-10"]').click();
+      await page.waitForFunction(()=>document.querySelector('[data-late-rows]').textContent.includes('Đã nộp 20.000đ'));
+      assert.deepEqual(savedBody.dates,['2026-11-10']);
+      assert.match(await page.locator('[data-late-detail-rows] tr[data-late-violation="2026-11-10"]').textContent(),/Đã nộp 20.000đ/);
+      assert.equal(await page.locator('[data-late-detail-rows] [data-late-paid]').count(),1);
+      assert.match(await page.locator('[data-late-rows]').textContent(),/Còn 20.000đ/);
+      await page.locator('[data-late-paid="2026-11-11"]').click();
+      await page.waitForFunction(()=>document.querySelector('[data-late-rows]').textContent.includes('Đã nộp đủ'));
+      assert.equal(savedBody.action,'late-payment');assert.equal(savedBody.month,'2026-11');assert.deepEqual(savedBody.dates,['2026-11-11']);
+      assert.equal(savedBody.revision,1);
+      assert.equal(await page.locator('[data-late-detail-rows] .dr-paid-label').count(),2);
+      await page.locator('[data-late-close]').click();
+      assert.match(await page.locator('[data-late-rows]').textContent(),/Đã nộp 40.000đ/);assert.match(await page.locator('[data-late-rows] .dr-paid-label').getAttribute('title'),width===1440?/DNG.HoaNTB6/:/DNG.TP/);
       assert.equal(await page.locator('[data-late-paid]').count(),0);
       canConfirmPayment=false; await page.reload(); await page.waitForFunction(()=>document.querySelector('[data-late-rows]').textContent.includes('Đã nộp đủ'));
       assert.equal(await page.locator('[data-late-paid]').count(),0);

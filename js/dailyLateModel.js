@@ -1,7 +1,7 @@
 import { dailyReportRollup } from './dailyReportRollupModel.js';
 
 export const LATE_REPORT_RATE = 20000;
-export const canConfirmLatePayment = profile => ['manager', 'lead', 'staff'].includes(profile?.role) && String(profile?.acc || '').trim().toLowerCase() === 'dng.hoantb6';
+export const canConfirmLatePayment = profile => profile?.role === 'manager' || (['lead', 'staff'].includes(profile?.role) && String(profile?.acc || '').trim().toLowerCase() === 'dng.hoantb6');
 
 export function latePaymentBalance(details, payment) {
   const paidDates = new Set(payment?.data?.dates || []);

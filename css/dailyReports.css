@@ -95,3 +95,6 @@ body:has(#dailyReports.page-active) .sidebar>div:not(.logo){display:none!importa
 #dailyReports .dr-late-table td small{display:inline;font-size:10px;margin:0 3px}
 #dailyReports .dr-late-table [data-late-paid]{font-size:10px;padding:2px 5px;margin:0 2px;line-height:1.3}
 #dailyReports .dr-late-table .dr-late-number{font-size:11px;padding:1px 3px}
+#dailyReports .dr-late-dialog td:last-child{min-width:175px}
+#dailyReports .dr-late-dialog td:last-child small{display:block;font-size:11px;color:#69809b;margin-top:4px}
+#dailyReports .dr-late-dialog [data-late-paid]{color:#07845d;border-color:#07845d;font-weight:700;white-space:nowrap}
