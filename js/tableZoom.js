@@ -30,6 +30,20 @@ export function installTableZoom(root=document.body){
   function apply(){table.style.zoom=percent===100?'':String(percent/100);toolbar.querySelector('output').textContent=percent+'%';toolbar.querySelector('[data-zoom="-1"]').disabled=percent<=MIN;toolbar.querySelector('[data-zoom="1"]').disabled=percent>=MAX;table.dataset.tableZoom=String(percent);}
   toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-zoom]');if(!button||button.disabled)return;percent=button.dataset.zoom==='reset'?100:Math.max(MIN,Math.min(MAX,percent+Number(button.dataset.zoom)*STEP));saved[key]=percent;try{localStorage.setItem(STORE,JSON.stringify(saved));}catch{}apply();window.dispatchEvent(new Event('resize'));});apply();records.set(table,{toolbar});
  }
- function scan(){frame=0;for(const [table,record]of records)if(!root.contains(table)||!root.contains(record.toolbar)){record.toolbar.remove();records.delete(table);}root.querySelectorAll('table').forEach(table=>{if(eligible(table)&&!records.has(table))attach(table);});}
+ function alignDialogActions(){
+  for(const dialog of root.querySelectorAll('dialog,[role="dialog"]')){
+   for(const head of dialog.querySelectorAll('header,.heading,.dr-card-head,.aged-contract-head,.mk-head,.wr-section-head,.rc-dialog-head,.ct-dialog-heading')){
+    if(head.closest('dialog,[role="dialog"]')!==dialog||!head.querySelector('h2,h3,h4'))continue;
+    const close=[...head.querySelectorAll('button')].find(button=>button.textContent.trim()==='Đóng'||/^Đóng(?:\s|$)/i.test(button.getAttribute('aria-label')||''));
+    if(!close)continue;
+    head.classList.add('dialog-actions-heading');
+    let actions=head.querySelector(':scope>.dialog-heading-actions');
+    if(!actions){actions=document.createElement('div');actions.className='dialog-heading-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','Thao tác cửa sổ');head.append(actions);}
+    if(close.parentElement!==actions)actions.prepend(close);
+    for(const toolbar of head.querySelectorAll('.table-zoom-controls'))if(toolbar.parentElement!==actions)actions.append(toolbar);
+   }
+  }
+ }
+ function scan(){frame=0;for(const [table,record]of records)if(!root.contains(table)||!root.contains(record.toolbar)){record.toolbar.remove();records.delete(table);}root.querySelectorAll('table').forEach(table=>{if(eligible(table)&&!records.has(table))attach(table);});alignDialogActions();}
  const observer=new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(scan);});observer.observe(root,{childList:true,subtree:true});scan();return()=>{observer.disconnect();if(frame)cancelAnimationFrame(frame);for(const [table,{toolbar}]of records){table.style.zoom='';delete table.dataset.tableZoom;toolbar.remove();}records.clear();};
 }

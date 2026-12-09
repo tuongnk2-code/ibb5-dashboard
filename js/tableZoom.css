@@ -12,3 +12,8 @@
 .table-zoom-controls.table-zoom-inline button[data-zoom=reset]{min-width:44px;font-size:11px}
 #pendingContracts .pending-schedule-head>.table-zoom-controls{grid-column:auto;width:max-content;max-width:100%;margin:0;justify-self:end;align-self:end}
 @media(max-width:650px){.table-zoom-controls.table-zoom-inline{margin-left:auto}.table-zoom-controls.table-zoom-inline button{height:30px}}
+.dialog-actions-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:10px!important;min-width:0}
+.dialog-actions-heading>:is(h2,h3,h4){flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.dialog-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:8px;max-width:100%;margin-inline-start:auto}
+.dialog-heading-actions>button{flex:0 0 auto;white-space:nowrap}
+.dialog-heading-actions>.table-zoom-controls{margin:0!important;flex:0 0 auto}
