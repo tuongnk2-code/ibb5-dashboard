@@ -17,3 +17,15 @@ export function mergeCancellationArchive(...sources) {
   }
   return [...archive.values()];
 }
+
+// Retain cancellation history for omitted contracts, but never overwrite a
+// matching contract's latest NET status with an older archived cancellation.
+export function cancellationReportRows(rows, archived = []) {
+  const report = new Map(mergeCancellationArchive(archived, rows).map(row => [row.id, row]));
+  for (const row of rows || []) {
+    if (row?.type !== 'Internet' || !String(row.id || '').trim()) continue;
+    const id = String(row.id).trim().toUpperCase();
+    report.set(id, { ...report.get(id), ...row, id });
+  }
+  return [...report.values()];
+}

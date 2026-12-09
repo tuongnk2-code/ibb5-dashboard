@@ -18,7 +18,7 @@ import { renderWeeklyReports } from './weeklyReports.js';
 import { installDashboardAssistant } from './dashboardAssistant.js';
 import { installRemainingSchedule } from './remainingSchedule.js';
 import { PERF_FIELDS, matchesPerformanceFilters, performanceFilterOptions, sortPerformancePeople } from './performanceFilters.js';
-import { mergeCancellationArchive } from './cancellationArchive.js';
+import { cancellationReportRows } from './cancellationArchive.js';
 import { includeInDashboardReports } from './reportScope.js';
 import { scheduledOnlineContracts, scheduledAppointmentStatus, latestNetUpdate } from './pendingScheduleModel.js';
 import { dailyPerformanceContracts, dailySoldContracts, normalNetSales } from './dailyPerformanceModel.js';
@@ -1083,7 +1083,7 @@ const selectedMonths=()=>monthInputs.filter(input=>input.checked).map(input=>Num
 function selectMonths(months){monthInputs.forEach(input=>{input.checked=months.includes(Number(input.value));});}
 function monthSummary(){const months=selectedMonths();$('ibbcMonthSummary').textContent=months.length===12?'Cả năm':months.length<=3?'Tháng '+months.join(', '):'Đã chọn '+months.length+' tháng';$('ibbcMonthSummary').title='Tháng '+months.join(', ');monthInputs.forEach(input=>{input.disabled=months.length===1&&input.checked;});}
 
-function netRows(){const uniq=new Map();for(const r of dashboardData()){if(r?.type!=='Internet'||!r.id)continue;const id=String(r.id).trim().toUpperCase();uniq.set(id,r)}for(const row of mergeCancellationArchive(window.IBB5_CANCELLED_NET,DATA).filter(includeInDashboardReports))uniq.set(row.id,{...uniq.get(row.id),...row});return [...uniq.entries()].map(([id,r])=>({...r,id}));}
+function netRows(){return cancellationReportRows(dashboardData(),window.IBB5_CANCELLED_NET).filter(includeInDashboardReports);}
 function roster(){return PERSONNEL.slice().filter(p=>p.acc).sort((a,b)=>{
   const ta=Number(a.team)||99,tb=Number(b.team)||99;if(ta!==tb)return ta-tb;
   const ia=ORDER.indexOf(norm(a.acc)),ib=ORDER.indexOf(norm(b.acc));return (ia<0?999:ia)-(ib<0?999:ib);
