@@ -1178,3 +1178,9 @@ main{min-width:0!important;flex:1!important}
  #ibb5Analytics .trk-stat.trk-online-summary{grid-template-columns:minmax(0,1fr)}
  #ibb5Analytics .trk-created-side{grid-area:4/1/5/2;border-left:0;border-top:1px solid #e2ebf5;padding:6px 0 0;margin-top:2px}
 }
+
+#pendingSchedule .pending-schedule-list [hidden]{display:none!important}
+#pendingSchedule .pending-schedule-list th:first-child{width:20%}
+#pendingSchedule .pending-schedule-list th:nth-child(2){width:8%}
+#pendingSchedule .pending-schedule-list th:nth-child(n+3):nth-child(-n+6){width:18%}
+#psRows .ps-count{font-weight:800;color:#147ed0}
