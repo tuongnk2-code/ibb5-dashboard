@@ -1,4 +1,5 @@
 import { requireProfile } from './_supabaseAdmin.js';
+import { readPushContractState } from './_pushContractState.js';
 import { canSeeReport, reportDay, validDay } from '../js/dailyReportModel.js';
 import { scopedContractAlerts, viewedContractHistory } from '../js/phonePushModel.js';
 import { contractAlertSignatures, unreadContractAlerts, mergeContractAlertReads } from '../js/contractAlertReadModel.js';
@@ -21,7 +22,7 @@ export default async function handler(req,res) {
    const ids=[...new Set(notifications.flatMap(n=>[n.comment.subject_id,n.comment.author_id]))];
    const people=ids.length?check(await admin.from('profiles').select('id,acc,full_name,role').in('id',ids)):[];
    const profiles=new Map(people.map(p=>[p.id,p]));
-   const state=check(await admin.rpc('push_contract_state'));if(viewed)return res.status(200).json({viewedContracts:viewedContractHistory(caller,state,alertReads),notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
+   const state=await readPushContractState(admin);if(viewed)return res.status(200).json({viewedContracts:viewedContractHistory(caller,state,alertReads),notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
    const contractAlerts=unreadContractAlerts(scopedContractAlerts(caller,state),state.notes,mergeContractAlertReads(alertReads));
    return res.status(200).json({alertReads,contractAlerts,notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
   }

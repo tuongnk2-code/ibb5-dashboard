@@ -78,13 +78,14 @@ export async function bootstrapDashboardSync(profile) {
 export function installSyncControls() {
   const host = document.querySelector('.top-right');
   if (!host || document.getElementById('dashboardSyncBtn')) return;
-  const button = document.createElement('button'); button.id = 'dashboardSyncBtn'; button.type = 'button'; button.textContent = '↻ Đồng bộ'; button.title = 'Tự cập nhật mỗi 5 giây; bấm để lấy ngay dữ liệu mới'; host.prepend(button);
+  const button = document.createElement('button'); button.id = 'dashboardSyncBtn'; button.type = 'button'; button.textContent = '↻ Đồng bộ'; button.title = 'Tự cập nhật mỗi 30 giây; bấm để lấy ngay dữ liệu mới'; host.prepend(button);
   const tag = host.querySelector('.tag');
   const banner = document.createElement('div'); banner.id = 'dashboardSyncNotice'; banner.hidden = true; banner.setAttribute('role', 'status'); document.querySelector('.content').prepend(banner);
-  let checking = false;
-  async function check() {
-    if (checking || document.hidden) return;
+  let checking = false, lastCheck = Date.now();
+  async function check(force = false) {
+    if (checking || document.hidden || (!force && Date.now() - lastCheck < 5000)) return;
     checking = true;
+    lastCheck = Date.now();
     try {
       await window.IBB5_SYNC.refresh(); banner.hidden = true;
       if (tag) { tag.textContent = '● Tự đồng bộ'; tag.title = 'Lần kiểm tra gần nhất: ' + new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }); }
@@ -94,8 +95,8 @@ export function installSyncControls() {
       banner.textContent = 'Chưa đồng bộ được: ' + err.message + ' Hệ thống sẽ tự thử lại; nội dung đang nhập được giữ nguyên.'; banner.hidden = false; button.textContent = '↻ Thử đồng bộ';
     } finally { checking = false; }
   }
-  button.onclick = check;
-  setInterval(check, 5000);
-  document.addEventListener('visibilitychange', check); window.addEventListener('focus', check); window.addEventListener('online', check);
-  check();
+  button.onclick = () => check(true);
+  setInterval(() => check(), 30000);
+  document.addEventListener('visibilitychange', () => check()); window.addEventListener('focus', () => check()); window.addEventListener('online', () => check(true));
+  // bootstrapDashboardSync just fetched the current state; do not fetch it again.
 }

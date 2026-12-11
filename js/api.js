@@ -45,7 +45,12 @@ export async function fetchContacts() {
   return fetchAll('contacts', 'source, sheet, group:group_name, section, name, role, email, phone, ext, note');
 }
 
-export async function fetchDashboardData() {
+export async function fetchDashboardData({ snapshot = globalThis.window?.IBB5_SHARED_STATE?.snapshot } = {}) {
+  // The synchronized snapshot already contains the latest merged source fields.
+  // Reading the five legacy tables again blocks startup without changing DATA.
+  if (Array.isArray(snapshot?.data)) {
+    return { mockDATA: snapshot.data, mockIBB_NET_META: {}, mockIBB_CAM_META: {}, mockIBB_TV_META: {}, mockNET_LATEST: {}, CONTACT_DATA: await fetchContacts() };
+  }
   const [mockDATA, mockIBB_NET_META, mockIBB_CAM_META, mockIBB_TV_META, mockNET_LATEST, CONTACT_DATA] = await Promise.all([
     fetchContracts(), fetchContractMetadata(), fetchCameraMetadata(), fetchTelevisionMetadata(), fetchLatestInternetContracts(), fetchContacts()
   ]);
