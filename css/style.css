@@ -1184,3 +1184,11 @@ main{min-width:0!important;flex:1!important}
 #pendingSchedule .pending-schedule-list th:nth-child(2){width:8%}
 #pendingSchedule .pending-schedule-list th:nth-child(n+3):nth-child(-n+6){width:18%}
 #psRows .ps-count{font-weight:800;color:#147ed0}
+
+/* Thin viewport loading indicator: only visible while opening the app. */
+.app-loading{position:fixed;inset:0 0 auto;height:3px;z-index:2147483000;background:#e4edf8;overflow:hidden;pointer-events:none}
+.app-loading[hidden]{display:none!important}
+.app-loading-runner{position:absolute;inset:0 auto 0 0;width:27%;border-radius:3px;background:linear-gradient(90deg,transparent,#70bdff 28%,#087df3 66%,#ff7b18 94%);animation:ibb5-loading-run .65s linear infinite}
+.app-loading-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@keyframes ibb5-loading-run{from{transform:translateX(-105%)}to{transform:translateX(475%)}}
+@media(prefers-reduced-motion:reduce){.app-loading-runner{animation:none;left:36%}}

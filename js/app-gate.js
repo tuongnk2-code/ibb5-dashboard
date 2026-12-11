@@ -8,8 +8,17 @@ const loginError = document.getElementById('loginError');
 const loginSubmitBtn = loginForm.querySelector('button[type="submit"]');
 const loginSubmitText = loginSubmitBtn.textContent;
 const logoutTopBtn = document.getElementById('topLogoutBtn');
+const appLoading = document.getElementById('appLoading');
+
+function setLoading(message) {
+  if (!appLoading) return;
+  appLoading.hidden = !message;
+  appShell.setAttribute('aria-busy', String(!!message));
+  document.getElementById('appLoadingText').textContent = message || '';
+}
 
 function showLogin(message) {
+  setLoading(null);
   appShell.style.display = 'none';
   loginScreen.style.display = 'flex';
   if (message) {
@@ -21,6 +30,7 @@ function showLogin(message) {
 }
 
 async function showApp(profile) {
+  setLoading('Đang chuẩn bị dashboard…');
   if (profile.role === 'ctv') {
     window.IBB5_CURRENT_PROFILE = profile;
     const { renderCtvView } = await import('./ctvView.js');
@@ -31,7 +41,9 @@ async function showApp(profile) {
   }
   await import('./phonePush.js');
   const { bootstrapDashboardSync, installSyncControls } = await import('./dashboardSync.js');
+  setLoading('Đang đồng bộ dữ liệu…');
   await bootstrapDashboardSync(profile);
+  setLoading('Đang chuẩn bị dashboard…');
   loginScreen.style.display = 'none';
   appShell.style.display = '';
   window.IBB5_CURRENT_PROFILE = profile;
@@ -63,6 +75,8 @@ async function showApp(profile) {
 }
 
 async function boot() {
+  setLoading('Đang kiểm tra phiên đăng nhập…');
+  try {
   let session;
   try {
     session = await getSession();
@@ -87,12 +101,14 @@ async function boot() {
     return;
   }
   try { await showApp(profile); } catch (err) { showLogin(err.message || 'Không tải được dữ liệu đồng bộ. Vui lòng thử lại.'); }
+  } finally { setLoading(null); }
 }
 
 loginForm.addEventListener('submit', async e => {
   e.preventDefault();
   loginSubmitBtn.disabled = true;
   loginSubmitBtn.textContent = 'Đang kiểm tra tài khoản…';
+  setLoading('Đang kiểm tra tài khoản…');
   loginError.hidden = true;
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
@@ -108,6 +124,7 @@ loginForm.addEventListener('submit', async e => {
   } catch (err) {
     showLogin(err.message || 'Đăng nhập thất bại.');
   } finally {
+    setLoading(null);
     loginSubmitBtn.disabled = false;
     loginSubmitBtn.textContent = loginSubmitText;
   }
