@@ -1,19 +1,11 @@
 import { getSession } from './auth.js';
+import { requestDashboard } from './dashboardRequest.js';
 import { LEGACY_KEYS, stateRows, mergeStateRows, monthKey, commitmentTarget } from './dashboardStateModel.js';
 
 async function request(method, body, query = '') {
   const session = await getSession();
   if (!session?.access_token) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const res = await fetch('/api/dashboard-sync' + query, { method, signal: controller.signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    const result = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(result.error || 'Không tải được dữ liệu đồng bộ. Vui lòng thử lại.'), { status: res.status, row: result.row });
-    return result;
-  } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Kết nối quá lâu. Vui lòng kiểm tra mạng.');
-    throw err;
-  } finally { clearTimeout(timer); }
+  return requestDashboard(session.access_token, method, body, query);
 }
 function legacy() {
   const values = {};

@@ -6,6 +6,7 @@ const appShell = document.getElementById('appShell');
 const loginForm = document.getElementById('loginForm');
 const loginError = document.getElementById('loginError');
 const loginSubmitBtn = loginForm.querySelector('button[type="submit"]');
+const loginSubmitText = loginSubmitBtn.textContent;
 const logoutTopBtn = document.getElementById('topLogoutBtn');
 
 function showLogin(message) {
@@ -91,11 +92,13 @@ async function boot() {
 loginForm.addEventListener('submit', async e => {
   e.preventDefault();
   loginSubmitBtn.disabled = true;
+  loginSubmitBtn.textContent = 'Đang kiểm tra tài khoản…';
   loginError.hidden = true;
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
   try {
     await signIn(email, password);
+    loginSubmitBtn.textContent = 'Đang tải dữ liệu…';
     const profile = await fetchMyProfile();
     if (!profile) {
       await signOut();
@@ -106,6 +109,7 @@ loginForm.addEventListener('submit', async e => {
     showLogin(err.message || 'Đăng nhập thất bại.');
   } finally {
     loginSubmitBtn.disabled = false;
+    loginSubmitBtn.textContent = loginSubmitText;
   }
 });
 
