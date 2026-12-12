@@ -1,17 +1,19 @@
 import { assistantScope, assistantReport, findAssistantContracts, draftAssistantUpdate, validateAssistantDraft, parseAssistantPatch, normalize, NOTE_FIELDS, NOTE_LABELS } from './dashboardAssistantModel.js';
-import { reportDay, validDay } from './dailyReportModel.js';
+import { reportDay, validDay, shiftDay } from './dailyReportModel.js';
 import { STAFF_ROSTER } from './staffRoster.js';
 import { installAgedContractDetails } from './agedContractDetails.js';
 import { getSession } from './auth.js';
 import { dailyReportRollup } from './dailyReportRollupModel.js';
 import { assistantAIRequest } from './assistantAIClient.js';
+import { buildMorningBrief, morningBriefDue } from './morningBriefModel.js';
+import { dailyLateSummary, latePaymentBalance } from './dailyLateModel.js';
 import './dashboardAssistant.css';
 
 const labels={sold:'NET bán mới',online:'NET Online',camera:'Camera Online',vvip:'V.VIP Online',pending:'HĐ tồn',aged:'Tồn >7 ngày',overdue:'Quá ngày hẹn',missing:'Thiếu ngày hẹn',stale:'Quá 3 ngày chưa cập nhật'};
 const date=value=>validDay(value)?value.split('-').reverse().join('/'):'—';
 const element=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
 const button=(text,action)=>{const node=element('button',text);node.type='button';node.addEventListener('click',action);return node;};
-export function installDashboardAssistant({getData,getNotes,canView,getProfile,getCommitments}){
+export function installDashboardAssistant({getData,getNotes,canView,getProfile,getCommitments,getMorningBriefInput}){
   if(document.getElementById('ibbAssistant'))return;
   const launcher=button('',()=>open());launcher.id='ibbAssistantLauncher';launcher.setAttribute('aria-label','Trợ lý IBB5');launcher.title='Trợ lý IBB5';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
   const mascot=document.createElement('img');mascot.src='/images/ibb5-assistant-robot.png';mascot.alt='';mascot.width=88;mascot.height=88;mascot.draggable=false;mascot.className='assistant-robot-body';
@@ -30,7 +32,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   function renderAIMode(){aiMode.disabled=false;aiMode.textContent=aiConfigured?(aiEnabled?'AI: Bật':'AI: Tắt'):'Kết nối AI';aiMode.setAttribute('aria-pressed',String(aiEnabled));$('.chat-foot').textContent=aiEnabled?'AI phân tích câu hỏi và số liệu tổng hợp trong quyền xem. Anh kiểm tra bản nháp trước khi lưu.':sampleFoot;}
   async function checkAI(){try{aiMode.disabled=true;const status=await assistantAIRequest();aiConfigured=status.configured===true;aiEnabled=aiConfigured;renderAIMode();if(!aiConfigured)$('.chat-foot').textContent='AI chưa được cấu hình trên máy chủ. Hiện dùng câu hỏi mẫu.';}catch{aiConfigured=false;aiEnabled=false;renderAIMode();$('.chat-foot').textContent='Chưa kết nối được AI. Hiện dùng câu hỏi mẫu; bấm Kết nối AI để kiểm tra lại.';}}
   const details=installAgedContractDetails({button:null,id:'assistantContractDialog',getRows:()=>selectedRows,getAsOf:()=>selectedDay,canView:visible,getTitle:()=>selectedTitle,getDescription:()=> 'Dữ liệu lúc trả lời · Ngày chốt '+date(selectedDay)});
-  function open(){panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');input.focus();checkAI();}
+  function open(){const fresh=launcher.classList.contains('has-brief');launcher.classList.remove('has-brief');launcher.removeAttribute('data-brief');panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');input.focus({preventScroll:true});checkAI();const brief=[...log.querySelectorAll('.chat-brief')].at(-1);if(fresh&&brief)log.scrollTop=brief.offsetTop-log.offsetTop;}
   function close(){panel.hidden=true;launcher.hidden=false;launcher.setAttribute('aria-expanded','false');launcher.focus();}
   $('[data-chat-close]').onclick=close;
   panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();close();}});
@@ -188,7 +190,44 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     }catch(err){note('Chưa xử lý được: '+err.message);}
     finally{busy=false;$('.chat-composer button').disabled=false;log.scrollTop=log.scrollHeight;}
   }
+  panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
+  // ---- Bản tin sáng 08:45 · chỉ Trưởng phòng ----
+  const isManager=()=>getProfile()?.role==='manager';
+  const briefKey=()=>'ibb5_morning_brief_v1:'+(getProfile()?.id||getProfile()?.acc||'manager');
+  let briefBusy=false;
+  async function lateFor(asOf){
+    const start=asOf.slice(0,7)+'-01',session=await getSession();if(!session?.access_token)return null;
+    const response=await fetch('/api/daily-reports?summary=late&from='+start+'&to='+asOf,{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal:AbortSignal.timeout(15000)}),snapshot=await response.json();
+    if(!response.ok||!Array.isArray(snapshot.profiles)||!Array.isArray(snapshot.reports))return null;
+    const result=dailyLateSummary(snapshot,{start,end:asOf,now:snapshot.serverTime?new Date(snapshot.serverTime):new Date()}),payments=snapshot.payments||[];
+    const debtors=result.rows.map(row=>({acc:row.profile.acc||row.profile.full_name||'Chưa gán Acc',...latePaymentBalance(row.details,payments.find(p=>p.data?.userId===row.profile.id))}));
+    return {count:result.total.count,paid:debtors.reduce((s,d)=>s+d.paid,0),remaining:debtors.reduce((s,d)=>s+d.remaining,0),debtors,
+      missingYesterday:result.rows.filter(row=>row.details.some(d=>d.date===asOf&&d.state==='overdue')).map(row=>row.profile.acc||row.profile.full_name)};
+  }
+  async function postMorningBrief(day,{manual=false}={}){
+    if(briefBusy||!isManager()||!getMorningBriefInput)return false;briefBusy=true;
+    try{
+      await refresh();if(!getData().length){if(manual)note('Dữ liệu chưa tải xong, anh thử lại sau ít giây.');return false;}
+      const asOf=shiftDay(day,-1);let late=null;try{late=await lateFor(asOf);}catch{late=null;}
+      const brief=buildMorningBrief(getMorningBriefInput(asOf),late);
+      const reply=message(brief.title+'\nToàn phòng · gửi lúc '+new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})+' · chỉ Trưởng phòng xem được.');reply.classList.add('chat-brief');
+      brief.sections.forEach(section=>{const block=element('p');block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
+      if(!late)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
+      reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt; anh bấm vào các bảng tương ứng để xem danh sách HĐ.'));
+      return true;
+    }catch(err){if(manual)note('Chưa tạo được bản tin: '+err.message);return false;}
+    finally{briefBusy=false;}
+  }
+  async function briefTick(){
+    if(!isManager())return;let last=null;try{last=localStorage.getItem(briefKey());}catch{}
+    const day=morningBriefDue(new Date(),last);if(!day)return;
+    if(await postMorningBrief(day)){try{localStorage.setItem(briefKey(),day);}catch{}if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
+  }
+  if(getMorningBriefInput){
+    const quick=$('.chat-quick'),briefButton=element('button','Bản tin sáng');briefButton.type='button';briefButton.hidden=!isManager();
+    briefButton.onclick=()=>{message('Bản tin sáng','user');postMorningBrief(reportDay(),{manual:true});};quick.prepend(briefButton);
+    setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!isManager();briefTick();},60000);
+  }
   $('.chat-composer').onsubmit=event=>{event.preventDefault();send(input.value);};
   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();send(input.value);}});
-  panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
 }

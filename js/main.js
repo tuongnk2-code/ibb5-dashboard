@@ -292,6 +292,27 @@ function perfRender(){
  }
  performanceDetails.refresh();
 }
+// Số liệu cho Bản tin sáng của Trợ lý: cùng công thức Tổng quan / Hiệu suất / HĐ hủy, toàn phòng, không phụ thuộc bộ lọc đang chọn.
+window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
+ const month=asOf.slice(0,7),start=month+'-01',last=IBB_CALC.monthEnd(month),notes=IBB_CALC.notes(),norm=s=>String(s||'').trim().toLowerCase();
+ const all=operationalData().filter(x=>x.type==='Internet'),onlineRows=all.filter(x=>x.id&&/^[A-Z0-9]+$/.test(x.id)&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date>=start&&x.date<=asOf);
+ const windowStart=new Date(Date.parse(asOf+'T12:00:00Z')-6*86400000).toISOString().slice(0,10);
+ const followupRows=dashboardData().filter(row=>row.type==='Internet'&&(includeInOperationalReports(row)||hasProcessingRequest(notes[row.id])));
+ const pend=pendingNetContracts(followupRows,notes,asOf),aged=agedFollowupContracts(followupRows,notes,asOf);
+ const commit=getCommit(month,'__ALL__',true).staff,prevCut=IBB_CALC.prior(month,+asOf.slice(-2)),pm=prevCut.slice(0,7),havePrev=IBB_CALC.validPrev(all,pm),soldRows=normalNetSales(all);
+ const cancelRows=cancellationReportRows(dashboardData(),window.IBB5_CANCELLED_NET).filter(includeInDashboardReports).filter(r=>typeof r.created==='string'&&r.created>=start&&r.created<=last);
+ const people=PERSONNEL.map(p=>{const mine=x=>norm(x.staff)===norm(p.acc),a=all.filter(mine);
+  return {acc:p.acc,team:String(p.team),tenure:p.tenure,goal:Number.isInteger(commit[p.acc])?commit[p.acc]:null,
+   sold:soldRows.filter(x=>mine(x)&&x.created>=start&&x.created<=asOf).length,online:IBB_CALC.unique(a.filter(x=>x.date>=start&&x.date<=asOf)),
+   prev:havePrev?IBB_CALC.unique(a.filter(x=>x.date?.slice(0,7)===pm&&x.date<=prevCut)):null,pending:pend.filter(mine).length,aged:aged.filter(mine).length,
+   created:cancelRows.filter(mine).length,cancel:cancelRows.filter(r=>mine(r)&&isTerminatedNetContract(r)).length};
+ });
+ return {asOf,month,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),
+  elapsed:IBB_CALC.calendarDays(start,asOf),remaining:IBB_CALC.calendarDays(IBB_CALC.next(asOf),last),
+  onlineDay:IBB_CALC.unique(onlineRows.filter(x=>x.date===asOf)),soldDay:dailySoldContracts(all,notes,PERSONNEL).filter(x=>x.created===asOf).length,
+  pending:pend.length,aged:aged.length,expectedCancel:pend.filter(x=>notes[x.id]?.result==='Dự Kiến Hủy').map(x=>({id:x.id,staff:x.staff})),
+  overdueAppointments:pend.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(notes[x.id]?.expected||'')&&notes[x.id].expected<=asOf).length,people};
+};
 function openPerformanceContracts(cell){
  const asOf=$('to').value||reportDay(),month=asOf.slice(0,7),previousCut=IBB_CALC.prior(month,+asOf.slice(-2)),row=cell.closest('tr');
  performanceSelection={kind:cell.dataset.perfContracts,accs:JSON.parse(row.dataset.perfAccs),label:row.cells[0].textContent.trim(),asOf,start:month+'-01',previousCut,previousMonth:previousCut.slice(0,7),room:$('room').value};
@@ -1231,7 +1252,7 @@ loadRegulations();
 
 renderWeeklyReports(document.getElementById('weeklyReportsRoot'), {getData:()=>dashboardData().map(row=>row.type==='Truyền hình'&&row.vvip==null?{...row,vvip:IBB_TV_META[row.id]?.vvip===true}:row),getNotes:()=>IBB_CALC.notes(),canView:row=>window.IBB5_ROLE?.canView(row)??false});
 
-installDashboardAssistant({getData:()=>dashboardData().map(row=>row.type==='Truyền hình'&&row.vvip==null?{...row,vvip:IBB_TV_META[row.id]?.vvip===true}:row),getNotes:()=>IBB_CALC.notes(),canView:row=>window.IBB5_ROLE?.canView(row)??false,getProfile:()=>window.IBB5_CURRENT_PROFILE,getCommitments:()=>window.IBB5_SHARED_STATE?.commitments||commitDB});
+installDashboardAssistant({getData:()=>dashboardData().map(row=>row.type==='Truyền hình'&&row.vvip==null?{...row,vvip:IBB_TV_META[row.id]?.vvip===true}:row),getNotes:()=>IBB_CALC.notes(),canView:row=>window.IBB5_ROLE?.canView(row)??false,getProfile:()=>window.IBB5_CURRENT_PROFILE,getCommitments:()=>window.IBB5_SHARED_STATE?.commitments||commitDB,getMorningBriefInput:asOf=>window.IBB5_MORNING_BRIEF_INPUT(asOf)});
 
 installRemainingSchedule({after:document.getElementById('pendRows').closest('.pending-box'),getData:dashboardData,getNotes:()=>IBB_CALC.notes(),canView:()=>!!window.IBB5_CURRENT_PROFILE});
 
