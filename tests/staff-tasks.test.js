@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { assignableProfiles, resolveAssignees, validateTask, taskProgress, isOverdue } from '../js/staffTaskModel.js';
+
+const manager = { id: randomUUID(), role: 'manager', acc: '' };
+const lead2 = { id: randomUUID(), role: 'lead', acc: 'DNG.Hoantt' };
+const tien = { id: randomUUID(), role: 'staff', acc: 'DNG.Tienna2' };
+const nam = { id: randomUUID(), role: 'staff', acc: 'DNG.Namnh170' };
+const vy = { id: randomUUID(), role: 'staff', acc: 'DNG.Vypv' };
+const lead3 = { id: randomUUID(), role: 'lead', acc: 'DNG.HoaNTB6' };
+const ctv = { id: randomUUID(), role: 'ctv', acc: '' };
+const people = [manager, lead2, tien, nam, vy, lead3, ctv];
+
+test('scope: manager assigns everyone except CTV/self; lead only own bầy', () => {
+  assert.deepEqual(assignableProfiles(manager, people).map(p => p.id).sort(), [lead2, tien, nam, vy, lead3].map(p => p.id).sort());
+  assert.deepEqual(assignableProfiles(lead2, people).map(p => p.id).sort(), [tien, nam].map(p => p.id).sort());
+  assert.deepEqual(assignableProfiles(tien, people), []);
+  assert.deepEqual(assignableProfiles(ctv, people), []);
+});
+
+test('resolve recipients for cả phòng, một bầy và từng nhân sự', () => {
+  assert.equal(resolveAssignees(manager, people, { scope: 'all' }).ids.length, 5);
+  assert.deepEqual(resolveAssignees(manager, people, { scope: 'team', team: 2 }), { team: 2, ids: [lead2.id, tien.id, nam.id] });
+  assert.deepEqual(resolveAssignees(lead2, people, { scope: 'team', team: 3 }), { team: 2, ids: [tien.id, nam.id] }, 'lead is pinned to own bầy');
+  assert.throws(() => resolveAssignees(lead2, people, { scope: 'all' }), /cả phòng/);
+  assert.throws(() => resolveAssignees(lead2, people, { scope: 'person', assignee_ids: [vy.id] }), /ngoài phạm vi/);
+  assert.throws(() => resolveAssignees(manager, people, { scope: 'person', assignee_ids: [ctv.id] }), /ngoài phạm vi/);
+  assert.deepEqual(resolveAssignees(manager, people, { scope: 'person', assignee_ids: [vy.id, tien.id] }).ids, [tien.id, vy.id]);
+});
+
+test('validate task input', () => {
+  assert.deepEqual(validateTask({ title: '  Gọi khách  ', body: '', due_date: '', scope: 'all' }), { title: 'Gọi khách', body: '', due_date: null, scope: 'all' });
+  assert.throws(() => validateTask({ title: ' ', scope: 'all' }), /tên công việc/);
+  assert.throws(() => validateTask({ title: 'x', scope: 'all', due_date: '2026-02-30' }), /Hạn/);
+  assert.throws(() => validateTask({ title: 'x', scope: 'nobody' }), /người nhận/);
+  assert.deepEqual(taskProgress([{ done_at: 'x' }, { done_at: null }]), { done: 1, total: 2 });
+  assert.equal(isOverdue({ due_date: '2026-12-11' }, '2026-12-12'), true);
+  assert.equal(isOverdue({ due_date: '2026-12-12' }, '2026-12-12'), false);
+});
+
+test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
+  const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
+  let caller = lead2, rpcBody = null, missing = false;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+    if (url.pathname === '/auth/v1/user') return json({ id: caller.id });
+    if (url.pathname === '/rest/v1/profiles') { const id = url.searchParams.get('id'); return json(id?.startsWith('eq.') ? people.find(p => p.id === id.slice(3)) : people); }
+    if (missing) return json({ code: '42P01', message: 'missing' }, 404);
+    if (url.pathname === '/rest/v1/rpc/create_staff_task') { rpcBody = JSON.parse(init.body); return json(randomUUID()); }
+    return json([]);
+  };
+  const { default: handler } = await import('../api/report-comments.js');
+  const call = async (method, body, query = {}) => { let status = 0, payload = null; const res = { setHeader() {}, status(s) { status = s; return this; }, json(p) { payload = p; return this; } }; await handler({ method, headers: { authorization: 'Bearer t' }, query, body }, res); return { status, payload }; };
+  try {
+    let r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'Gọi khách', scope: 'team', team: 1 });
+    assert.equal(r.status, 201); assert.equal(r.payload.assigned, 2); assert.deepEqual(rpcBody.p_assignees, [tien.id, nam.id]); assert.equal(rpcBody.p_team, 2); assert.equal(rpcBody.p_creator, lead2.id);
+    caller = tien; r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'all' }); assert.equal(r.status, 403);
+    r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 200); assert.equal(r.payload.canAssign, false); assert.deepEqual(r.payload.people, []);
+    missing = true; r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 503); assert.equal(r.payload.ready, false);
+  } finally { globalThis.fetch = oldFetch; }
+});

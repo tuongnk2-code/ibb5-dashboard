@@ -3,6 +3,7 @@ import { reportText, reportIdentity } from './dailyReportModel.js';
 import { contractAlerts, CONTRACT_ALERT_LABELS } from './contractAlertModel.js';
 import { installPhonePush, updatePhoneBadge, clearDisplayedPhoneNotifications } from './phonePush.js';
 import { unreadContractAlerts, mergeContractAlertReads } from './contractAlertReadModel.js';
+import { installStaffTasks } from './staffTasks.js';
 import './reportComments.css';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,15 +64,16 @@ export function installReportNotifications({getContractContext=()=>null,onOpenCo
  const alertsRoot=document.createElement('section');alertsRoot.className='rc-contract-alerts';list.before(alertsRoot);
  const messagesHeading=document.createElement('h4');messagesHeading.textContent='Bình luận & phản hồi';list.before(messagesHeading);
  const tabs=document.createElement('nav');tabs.className='rc-inbox-tabs';tabs.setAttribute('aria-label','Trạng thái thông báo');tabs.innerHTML='<button type="button" data-inbox-view="unread" aria-pressed="true">Chưa xem</button><button type="button" data-inbox-view="read" aria-pressed="false">Đã xem</button>';alertsRoot.before(tabs);
+ const tasks=installStaffTasks({tabs,before:alertsRoot,onChange:()=>updateBadge()});
  const history=document.createElement('section');history.className='rc-read-history';history.hidden=true;status.before(history);
  let inboxView='unread',historyNotifications=[],historyBusy=false,historyPending=false;
  async function loadHistory(){if(historyBusy){historyPending=true;return;}historyBusy=true;history.innerHTML='<p>Đang tải thông báo đã xem…</p>';try{const result=await api('GET',{inbox:'mine',view:'read'});historyNotifications=result.notifications||[];const contracts=result.viewedContracts||[];history.innerHTML=(contracts.length?'<h4>HĐ đã xem · '+contracts.length+'</h4><div class="rc-history-contracts">'+contracts.map(row=>'<article><strong>'+esc(row.contract_id)+' · '+esc(row.staff)+'</strong>'+(row.customer?'<p>'+esc(row.customer)+'</p>':'')+'<small>'+esc(row.kinds.map(kind=>CONTRACT_ALERT_LABELS[kind]).filter(Boolean).join(' · '))+'<br>Đã xem: '+esc(time(row.viewed_at))+'</small></article>').join('')+'</div>':'')+(historyNotifications.length?'<h4>Bình luận & phản hồi đã xem</h4>'+historyNotifications.map(n=>'<button type="button" class="rc-notification" data-rc-notification="'+esc(n.id)+'"><strong>'+esc(n.author)+' · '+(n.comment.kind==='daily'?'Báo cáo ngày':'Báo cáo thị trường')+'</strong><span>'+esc(n.subject)+' · '+date(n.comment.report_date)+'</span><p>'+esc(n.comment.body)+'</p><small>Đã xem: '+esc(time(n.read_at))+'</small></button>').join(''):'')+(!contracts.length&&!historyNotifications.length?'<p class="rc-empty">Chưa có thông báo đã xem.</p>':'<p class="rc-note">Hiển thị tối đa 100 phản hồi và 100 HĐ đã xem gần nhất.</p>');}catch(error){history.innerHTML='<p class="rc-status">'+esc(error.message)+'</p>';}finally{historyBusy=false;if(historyPending){historyPending=false;if(dialog.open&&inboxView==='read')queueMicrotask(loadHistory);}}}
- function showView(view){inboxView=view;tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inboxView===view)));history.hidden=view!=='read';status.textContent='';refreshAlerts();drawMessages();if(view==='read')loadHistory();else load();}
+ function showView(view){inboxView=view;tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inboxView===view)));history.hidden=view!=='read';status.textContent='';tasks.show(view);refreshAlerts();drawMessages();if(view==='read')loadHistory();else load();}
  tabs.onclick=event=>{const b=event.target.closest('[data-inbox-view]');if(b)showView(b.dataset.inboxView);};
  let alerts=null,rawAlerts=null,serverAlerts=null,selectedAlert='',selectedSnapshot=null,alertReadsReady=false,serverReads=[],localReads=[];
  function updateBadge(){
-  const unread=notifications.filter(n=>!n.read_at).length,total=unread+(alerts?.total||0),badge=button.querySelector('b');badge.textContent=total>=100?'99+':String(total);badge.hidden=!total;
-  const label=[unread+' phản hồi chưa đọc',(alerts?.total||0)+' HĐ có cảnh báo chưa xem'].join(' · ');button.setAttribute('aria-label','Thông báo, '+label);button.title=label;
+  const unread=notifications.filter(n=>!n.read_at).length,newTasks=tasks.unseen(),total=unread+newTasks+(alerts?.total||0),badge=button.querySelector('b');badge.textContent=total>=100?'99+':String(total);badge.hidden=!total;
+  const label=[newTasks+' việc mới được giao',unread+' phản hồi chưa đọc',(alerts?.total||0)+' HĐ có cảnh báo chưa xem'].join(' · ');button.setAttribute('aria-label','Thông báo, '+label);button.title=label;
   updatePhoneBadge(total);
  }
  function drawMessages(){messagesHeading.hidden=list.hidden=inboxView!=='unread'||!notifications.length;list.innerHTML=notifications.map(n=>'<button type="button" class="rc-notification rc-unread" data-rc-notification="'+esc(n.id)+'"><strong>'+esc(n.author)+' · '+(n.comment.kind==='daily'?'Báo cáo ngày':'Báo cáo thị trường')+'</strong><span>'+esc(n.subject)+' · '+date(n.comment.report_date)+'</span><p>'+esc(n.comment.body)+'</p><small>'+time(n.created_at)+' · Chưa đọc</small></button>').join('');}
@@ -94,7 +96,7 @@ export function installReportNotifications({getContractContext=()=>null,onOpenCo
   const item=event.target.closest('[data-alert-contract]');if(item){refreshAlerts();const allowed=Object.values(rawAlerts?.groups||{}).flat().some(row=>row.id===item.dataset.alertContract);if(allowed&&onOpenContract(item.dataset.alertContract)!==false)dialog.close();}
  };
  async function load(){
-  refreshAlerts();if(busy){pendingLoad=true;return;}busy=true;
+  tasks.load();refreshAlerts();if(busy){pendingLoad=true;return;}busy=true;
   try{const result=await api('GET',{inbox:'mine'});notifications=result.notifications.filter(n=>!n.read_at&&!viewedComments.has(n.comment_id));serverReads=result.alertReads||[];serverAlerts=result.contractAlerts||null;alertReadsReady=true;
    refreshAlerts();
    drawMessages();if(inboxView==='unread')status.textContent=notifications.length===100?'Hiển thị tối đa 100 thông báo chưa đọc.':'';

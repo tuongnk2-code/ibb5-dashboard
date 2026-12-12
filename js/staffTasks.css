@@ -1,0 +1,40 @@
+.st-root[hidden],.st-mine[hidden],.st-manage[hidden],.st-people[hidden],.st-done[hidden]{display:none!important}
+.st-root h4{margin:12px 0 8px;font-size:15px}
+.st-list,.st-created{display:grid;gap:8px;max-height:46dvh;overflow:auto}
+.st-mine{border-bottom:1px solid #d4e3f4;padding-bottom:10px}
+.st-task{padding:10px 12px;background:#f3f8ff;border:1px solid #cbdcf0;border-left:4px solid #087cf0;border-radius:10px}
+.st-task.st-new{background:#ecf5ff}
+.st-task.st-overdue{border-left-color:#e43d46}
+.st-task header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.st-task p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.st-task small{color:#597597;font-size:12px;line-height:1.5}
+.st-task .st-note{font-size:13px;color:#2f5b83}
+.st-due{white-space:nowrap;font-size:12px;font-weight:700;color:#0b63c4}
+.st-overdue .st-due{color:#c8202d}
+.st-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rc-dialog .st-root button{padding:7px 12px;font-size:13px}
+.rc-dialog .st-root .st-primary{background:#087cf0;color:#fff;border-color:#087cf0}
+.rc-dialog .st-root button:disabled{opacity:.6;cursor:wait}
+.st-done{display:flex;gap:8px;margin-top:8px}
+.st-done input,.st-form input,.st-form textarea,.st-form select{box-sizing:border-box;border:1px solid #bed2ec;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px}
+.st-done input{flex:1;min-width:0}
+.st-new-task{margin:4px 0 6px;border:1px solid #c4dff7;border-radius:12px;background:#f7fbff;padding:6px 12px}
+.st-new-task summary{cursor:pointer;font-weight:750;color:#0b63c4;padding:6px 0}
+.st-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0 8px}
+.st-form label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.st-form .st-wide,.st-form fieldset,.st-form .st-row{grid-column:1/-1}
+.st-form textarea{resize:vertical}
+.st-form fieldset{border:0;padding:0;margin:0;font-size:13px}
+.st-form legend{font-weight:600;padding:0;margin-bottom:5px}
+.st-scopes{display:flex;flex-wrap:wrap;gap:6px 16px}
+.st-scopes label,.st-people label{display:inline-flex;align-items:center;gap:5px;font-weight:500}
+.st-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px;padding:8px;background:#fff;border:1px solid #d8e6f5;border-radius:8px}
+.st-people>div{display:grid;gap:4px;align-content:start}
+.st-msg{font-size:13px;color:#4d6c8b}
+.rc-dialog .st-root .st-progress{padding:3px 10px;border-radius:14px;font-size:12px;font-weight:800;background:#fff3e0;border-color:#f0b46c;color:#b54410;white-space:nowrap}
+.rc-dialog .st-root .st-progress.st-complete{background:#e6f7ec;border-color:#7cc896;color:#17803d}
+.st-people-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;background:#fff}
+.st-people-table td{padding:5px 8px;border-top:1px solid #e1ebf6;vertical-align:top}
+.st-people-table .st-ok{color:#17803d}.st-people-table .st-wait{color:#c8202d}
+.st-empty{color:#5b7697;font-size:13px}
+@media(max-width:600px){.st-form{grid-template-columns:1fr}.st-done{flex-direction:column}}

@@ -3,6 +3,7 @@ import { readPushContractState } from './_pushContractState.js';
 import { canSeeReport, reportDay, validDay } from '../js/dailyReportModel.js';
 import { scopedContractAlerts, viewedContractHistory } from '../js/phonePushModel.js';
 import { contractAlertSignatures, unreadContractAlerts, mergeContractAlertReads } from '../js/contractAlertReadModel.js';
+import { isTaskRequest, handleStaffTasks } from './_staffTasks.js';
 
 const check = result => { if (result.error) throw result.error; return result.data; };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -13,6 +14,8 @@ export default async function handler(req,res) {
   const auth=await requireProfile(req);if(auth.error)return fail(res,auth.status,auth.error);
   const {admin,caller}=auth;
   if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return fail(res,405,'Phương thức không hỗ trợ.');}
+  // Giao việc dùng chung API của chuông thông báo để không phát sinh thêm serverless function.
+  if(isTaskRequest(req))return handleStaffTasks(req,res,auth);
   if(req.method==='GET'&&req.query?.inbox==='mine'){
    const viewed=req.query?.view==='read';
    let query=admin.from('report_notifications').select('id,comment_id,created_at,read_at,comment:report_comments!inner(id,kind,subject_id,report_date,author_id,body)').eq('recipient_id',caller.id);
