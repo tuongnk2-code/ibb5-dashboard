@@ -84,3 +84,4 @@
  .st-msg-item{max-width:94%}
 }
 @media(max-width:600px){.st-form{grid-template-columns:1fr}.st-done{flex-direction:column}}
+.st-task header>strong{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.st-chips{flex:0 0 auto}

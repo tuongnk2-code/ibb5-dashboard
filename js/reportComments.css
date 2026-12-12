@@ -49,6 +49,10 @@
 .rc-inbox .rc-phone-compact details.rc-attn summary{position:relative;border-color:#f0b46c;color:#b54410}.rc-inbox .rc-phone-compact details.rc-attn summary::after{content:"";position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:#e43d46;border:2px solid #fff}
 @media(max-width:600px){.rc-inbox .rc-enable-more{display:none}.rc-inbox .dialog-heading-actions button,.rc-inbox .rc-close{padding:7px 12px}}
 .rc-inbox>.rc-dialog-head{position:relative}.rc-inbox .rc-phone-compact>details{position:static}.rc-inbox .rc-phone-panel{right:0;width:min(360px,100%)}
-@media(max-width:600px){.rc-inbox .rc-inbox-tabs[data-tab-count="4"]{display:grid;grid-template-columns:repeat(2,1fr)}.rc-inbox .rc-inbox-tabs[data-tab-count="5"]{display:grid;grid-template-columns:repeat(6,1fr)}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button{grid-column:span 2}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button:nth-child(n+4){grid-column:span 3}}
+
 @media(max-width:600px){.rc-inbox .rc-inbox-tabs button{font-size:12.5px;gap:4px;padding:8px 3px}.rc-inbox .rc-inbox-tabs button[data-count]::after{min-width:16px;padding:0 4px;font-size:10px}}
-@media(max-width:600px){.rc-inbox .rc-inbox-tabs:not([data-tab-count="4"]):not([data-tab-count="5"]) button{flex:1 1 auto}}
+/* Phone: all tabs stay in one row; long labels may wrap onto two short lines. */
+@media(max-width:600px){.rc-inbox .rc-inbox-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:3px}.rc-inbox .rc-inbox-tabs button{flex:1 1 auto;min-width:0;white-space:normal;line-height:1.2;text-align:center;padding:7px 3px}.rc-inbox .rc-inbox-tabs[data-tab-count="4"] button,.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button{font-size:12px}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button{font-size:11.5px;padding:6px 2px}}
+/* Compact tab bar (all sizes). */.rc-inbox .rc-inbox-tabs{margin:8px 0 6px;padding:3px;border-radius:10px}.rc-inbox .rc-inbox-tabs button{padding:5px 6px;font-size:13px;border-radius:8px}.rc-inbox .st-root h4{margin:8px 0 6px}@media(max-width:600px){.rc-inbox .rc-inbox-tabs button{padding:5px 2px;font-size:12px}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button{font-size:11px}.rc-inbox .rc-inbox-tabs button[data-count]::after{min-width:14px;padding:0 3px;font-size:9.5px;line-height:14px}}
+.rc-inbox .rc-inbox-tabs .t-short{display:none}@media(max-width:600px){.rc-inbox .rc-inbox-tabs .t-full{display:none}.rc-inbox .rc-inbox-tabs .t-short{display:inline}}
+@media(max-width:600px){.rc-inbox .rc-inbox-tabs button{white-space:nowrap}}

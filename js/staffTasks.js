@@ -146,7 +146,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     list.innerHTML = data.created.length ? data.created.map(task => {
       const p = taskProgress(task.assignees), scope = task.scope === 'team' ? 'Bầy ' + task.target_team : TASK_SCOPE_LABEL[task.scope];
       const overdue = p.done < p.total && isOverdue(task, data.today), unread = task.assignees.reduce((n, a) => n + (a.unread || 0), 0);
-      return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip">' + unread + ' trả lời mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
+      return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip" title="' + unread + ' trả lời mới">💬 ' + unread + ' mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
         + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
         + assigneeChips(task)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + day(task.due_date) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
@@ -170,9 +170,9 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     if (tabAdded) return; tabAdded = true;
     // Order: Chưa xem · Đã xem · Việc được giao (người nhận việc) · Giao việc · Việc đã giao (TP / Trưởng Bầy).
     const items = [];
-    if (!data.isManager) items.push(['mine', 'Việc được giao']);
-    if (data.canAssign) items.push(['new', 'Giao việc'], ['assigned', 'Việc đã giao']);
-    tabs.insertAdjacentHTML('beforeend', items.map(([v, label]) => '<button type="button" data-inbox-view="' + v + '" aria-pressed="false">' + label + '</button>').join(''));
+    if (!data.isManager) items.push(['mine', 'Việc được giao', 'Được giao']);
+    if (data.canAssign) items.push(['new', 'Giao việc'], ['assigned', 'Việc đã giao', 'Đã giao']);
+    tabs.insertAdjacentHTML('beforeend', items.map(([v, label, short]) => '<button type="button" data-inbox-view="' + v + '" aria-pressed="false" title="' + label + '">' + (short ? '<span class="t-full">' + label + '</span><span class="t-short">' + short + '</span>' : label) + '</button>').join(''));
     tabs.dataset.tabCount = String(tabs.querySelectorAll('[data-inbox-view]').length);
   }
   function tabCounts() {
