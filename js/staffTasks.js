@@ -133,6 +133,14 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><span class="st-msg" role="status"></span></div></form></div>';
   }
 
+  // Names of the people who received the task, coloured by status; long lists collapse to "+N" until the card is expanded.
+  function assigneeChips(task) {
+    const list = task.assignees, limit = expanded.has(task.id) ? list.length : 8;
+    const chip = a => '<span class="st-who ' + (a.done_at ? 'st-who-done' : a.seen_at ? 'st-who-seen' : 'st-who-new') + '" title="' + esc(a.name) + ' · ' + (a.done_at ? 'Đã xong' : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '">' + (a.done_at ? '✓ ' : '') + esc(a.name.replace(/^DNG\./, '')) + '</span>';
+    return '<div class="st-whos"><span class="st-whos-label">Người nhận:</span>' + list.slice(0, limit).map(chip).join('')
+      + (list.length > limit ? '<button type="button" class="st-who st-who-more" data-task-expand>+' + (list.length - limit) + ' người</button>' : '') + '</div>';
+  }
+
   function drawCreated() {
     const list = manageBox.querySelector('.st-created');
     list.innerHTML = data.created.length ? data.created.map(task => {
@@ -140,6 +148,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       const overdue = p.done < p.total && isOverdue(task, data.today), unread = task.assignees.reduce((n, a) => n + (a.unread || 0), 0);
       return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip">' + unread + ' trả lời mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
         + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
+        + assigneeChips(task)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + day(task.due_date) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
         + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div>' + replyButton(k, a.reply_count, a.unread) + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row"><button type="button" data-task-cancel>Hủy việc này</button></div>' : '')

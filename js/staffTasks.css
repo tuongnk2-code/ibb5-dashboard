@@ -46,6 +46,12 @@
 .st-state{font-size:13px;color:#2f5b83}
 .st-state.st-ok{color:#17803d;font-weight:650}.st-state.st-wait{color:#c8202d;font-weight:650}
 .st-person-note{margin-top:3px;font-size:13px;color:#3d6386;overflow-wrap:anywhere}
+.st-whos{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:6px 0}
+.st-whos-label{font-size:12px;color:#5b7697;font-weight:600;margin-right:2px}
+.st-who{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid #cfe0f3;background:#fff;color:#24486c;white-space:nowrap}
+.st-who-done{background:#e8f7ee;border-color:#b6e2c6;color:#17803d}
+.st-who-new{background:#fff3f3;border-color:#f1b9bd;color:#c8202d}
+.rc-dialog .st-root .st-who-more{padding:2px 9px;font-size:12.5px;background:#eef4fb;color:#0b63c4;cursor:pointer}
 .st-link{color:#0b63c4;font-weight:600;overflow-wrap:anywhere}
 .st-empty{color:#5b7697;font-size:13px}
 .rc-dialog .st-root .st-reply-btn{background:#fff}
