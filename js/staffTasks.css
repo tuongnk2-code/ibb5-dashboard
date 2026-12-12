@@ -1,6 +1,7 @@
 .st-root[hidden],.st-mine[hidden],.st-manage[hidden],.st-people[hidden],.st-done[hidden]{display:none!important}
 .st-root h4{margin:12px 0 8px;font-size:15px}
-.st-list,.st-created{display:grid;gap:8px;max-height:46dvh;overflow:auto}
+.st-list,.st-created{display:grid;gap:8px;min-width:0}
+.st-task,.st-task *{min-width:0}
 .st-mine{border-bottom:1px solid #d4e3f4;padding-bottom:10px}
 .st-task{padding:10px 12px;background:#f3f8ff;border:1px solid #cbdcf0;border-left:4px solid #087cf0;border-radius:10px}
 .st-task.st-new{background:#ecf5ff}
@@ -33,27 +34,33 @@
 .st-msg{font-size:13px;color:#4d6c8b}
 .rc-dialog .st-root .st-progress{padding:3px 10px;border-radius:14px;font-size:12px;font-weight:800;background:#fff3e0;border-color:#f0b46c;color:#b54410;white-space:nowrap}
 .rc-dialog .st-root .st-progress.st-complete{background:#e6f7ec;border-color:#7cc896;color:#17803d}
-.st-people-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;background:#fff}
-.st-people-table td{padding:5px 8px;border-top:1px solid #e1ebf6;vertical-align:top}
-.st-people-table .st-ok{color:#17803d}.st-people-table .st-wait{color:#c8202d}
+.st-people-list{margin-top:8px;background:#fff;border:1px solid #dbe7f4;border-radius:10px;overflow:hidden}
+.st-person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:8px 10px;border-top:1px solid #e6eef8}
+.st-person:first-child{border-top:0}
+.st-person.st-open{background:#fafcff}
+.st-person>.st-thread{grid-column:1/-1}
+.st-person-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:14px}
+.st-team{font-size:12px;color:#6a84a3}
+.st-state{font-size:13px;color:#2f5b83}
+.st-state.st-ok{color:#17803d;font-weight:650}.st-state.st-wait{color:#c8202d;font-weight:650}
+.st-person-note{margin-top:3px;font-size:13px;color:#3d6386;overflow-wrap:anywhere}
+.st-link{color:#0b63c4;font-weight:600;overflow-wrap:anywhere}
 .st-empty{color:#5b7697;font-size:13px}
 .rc-dialog .st-root .st-reply-btn{background:#fff}
 .rc-dialog .st-root .st-reply-btn.st-has-unread{background:#fff0f0;border-color:#e98a91;color:#c8202d;font-weight:800}
 .st-chips{display:flex;align-items:center;gap:6px}
 .st-unread-chip{padding:3px 9px;border-radius:14px;background:#e43d46;color:#fff;font-size:12px;font-weight:800;white-space:nowrap}
 .st-thread{margin-top:8px;padding:8px;background:#fff;border:1px solid #d3e3f4;border-radius:10px}
-.st-messages{display:grid;gap:6px;max-height:220px;overflow:auto;margin-bottom:6px}
+.st-messages{display:grid;gap:6px;max-height:min(320px,45dvh);overflow:auto;margin-bottom:6px}
 .st-msg-item{padding:6px 9px;border-radius:9px;background:#f1f6fd;max-width:88%}
 .st-msg-item.st-mine-msg{background:#e3f0ff;justify-self:end}
 .st-msg-item b{font-size:12px;color:#164676}.st-msg-item small{font-size:11px}
-.st-msg-item p{margin:3px 0 0;font-size:14px}
+.st-msg-item p{margin:3px 0 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .st-reply{display:flex;gap:8px;align-items:flex-end}
 .st-reply textarea{flex:1;min-width:0;box-sizing:border-box;border:1px solid #bed2ec;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;resize:vertical}
-.st-thread-row>td{padding:0 6px 8px!important;border-top:0!important}
 .rc-dialog .st-root .st-inbox-item{display:grid;gap:4px;text-align:left;width:100%;background:#fff4f4;border-left:4px solid #e43d46;padding:9px 12px}
 .st-inbox-item span{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#24486c}
 .st-inbox-item small{font-size:12px;color:#5b7697}
-.st-people-table td:last-child{text-align:right;white-space:nowrap}
 .st-files,.st-attach{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .rc-dialog .st-root .st-file,.st-file{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 9px;border:1px solid #c9dcf1;border-radius:14px;background:#f5f9ff;color:#164676;font-size:13px;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-file small{color:#5b7697;font-weight:400}
@@ -62,12 +69,10 @@
 .st-thumb img{width:100%;height:100%;object-fit:cover;display:block;font-size:11px}
 .rc-dialog .st-root .st-attach-btn,.st-attach-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border:1px dashed #8fb3dc;border-radius:14px;background:#fff;color:#164676;font-size:13px;font-weight:700;cursor:pointer}
 @media (max-width:560px){
- .st-people-table,.st-people-table tbody{display:block}
- .st-people-table tr{display:grid;grid-template-columns:1fr auto;column-gap:8px;padding:4px 0;border-top:1px solid #e1ebf6}
- .st-people-table td{border:0!important;padding:2px 4px!important}
- .st-people-table td:nth-child(2){display:none}
- .st-people-table td:last-child{grid-row:1/span 2;grid-column:2;align-self:center}
- .st-people-table tr.st-thread-row{display:block;border-top:0}
  .st-reply{flex-direction:column;align-items:stretch}
+ .st-task{padding:9px 10px}
+ .st-person{padding:8px}
+ .st-thread{padding:6px}
+ .st-msg-item{max-width:94%}
 }
 @media(max-width:600px){.st-form{grid-template-columns:1fr}.st-done{flex-direction:column}}
