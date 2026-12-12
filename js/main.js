@@ -305,6 +305,7 @@ window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
   return {acc:p.acc,team:String(p.team),tenure:p.tenure,goal:Number.isInteger(commit[p.acc])?commit[p.acc]:null,
    sold:soldRows.filter(x=>mine(x)&&x.created>=start&&x.created<=asOf).length,online:IBB_CALC.unique(a.filter(x=>x.date>=start&&x.date<=asOf)),
    prev:havePrev?IBB_CALC.unique(a.filter(x=>x.date?.slice(0,7)===pm&&x.date<=prevCut)):null,pending:pend.filter(mine).length,aged:aged.filter(mine).length,
+   pendingList:pend.filter(mine).map(x=>({id:x.id,created:x.created,expected:/^\d{4}-\d{2}-\d{2}$/.test(notes[x.id]?.expected||'')?notes[x.id].expected:'',result:notes[x.id]?.result||''})),
    created:cancelRows.filter(mine).length,cancel:cancelRows.filter(r=>mine(r)&&isTerminatedNetContract(r)).length};
  });
  return {asOf,month,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),

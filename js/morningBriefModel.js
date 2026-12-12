@@ -1,12 +1,15 @@
-// Bản tin sáng cho Trưởng phòng: góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước.
+// Bản tin sáng: góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước.
+// Trưởng phòng nhận lúc 08:45; trưởng bầy và nhân viên nhận lúc 08:00.
 export const MORNING_BRIEF_TIME = '08:45';
+export const briefTimeFor = role => role === 'manager' ? MORNING_BRIEF_TIME : '08:00';
+export const LATE_FEE_TRACKER = 'dng.hoantb6';
 
 const vnParts = now => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(p => [p.type, p.value]));
 
-// Trả về ngày cần gửi (YYYY-MM-DD giờ VN) khi đã tới 08:45 và hôm nay chưa gửi; ngược lại null.
-export function morningBriefDue(now, lastSentDay) {
+// Trả về ngày cần gửi (YYYY-MM-DD giờ VN) khi đã tới giờ gửi và hôm nay chưa gửi; ngược lại null.
+export function morningBriefDue(now, lastSentDay, time = MORNING_BRIEF_TIME) {
   const p = vnParts(now), day = p.year + '-' + p.month + '-' + p.day;
-  return p.hour + ':' + p.minute >= MORNING_BRIEF_TIME && lastSentDay !== day ? day : null;
+  return p.hour + ':' + p.minute >= time && lastSentDay !== day ? day : null;
 }
 
 const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : null;
@@ -74,4 +77,138 @@ export function buildMorningBrief(input, late = null) {
 
 export function morningBriefText(brief) {
   return [brief.title, ...brief.sections.map(s => s.title.toUpperCase() + '\n' + s.lines.map(l => '• ' + l).join('\n'))].join('\n\n');
+}
+
+// ---- Trưởng bầy, nhân viên, theo dõi nộp phạt ----
+const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const nextDay = day => new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+const idList = (rows, max = 8) => rows.slice(0, max).map(x => x.id).join(', ') + (rows.length > max ? '…' : '');
+
+function projectedOf(p, input) {
+  const days = input.elapsed + input.remaining;
+  return p.goal > 0 && input.elapsed ? Math.round(p.online / input.elapsed * days / p.goal * 100) : null;
+}
+// Xếp hạng Online tháng trong toàn phòng (bằng số thì cùng hạng).
+export function departmentRank(people, acc) {
+  const me = people.find(p => same(p.acc, acc));
+  return me ? { rank: people.filter(p => p.online > me.online).length + 1, total: people.length } : null;
+}
+// Giọng văn theo tình hình: vượt nhịp thì ghi nhận, sát nhịp thì động viên, chậm thì nhắc thẳng.
+export function briefTone(projected) {
+  if (projected === null) return 'neutral';
+  return projected >= 100 ? 'praise' : projected >= 85 ? 'encourage' : projected >= 65 ? 'remind' : 'direct';
+}
+function personFacts(p, input) {
+  const today = nextDay(input.asOf), list = p.pendingList || [];
+  return {
+    projected: projectedOf(p, input),
+    perDay: p.goal > 0 && input.remaining ? Math.max(0, Math.ceil((p.goal - p.online) / input.remaining)) : null,
+    dueToday: list.filter(x => x.expected === today),
+    overdue: list.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.expected) && x.expected < today),
+    noDate: list.filter(x => !x.expected),
+    expectedCancel: list.filter(x => x.result === 'Dự Kiến Hủy'),
+    highCancel: p.cancel >= 3 && pct(p.cancel, p.created) >= 20,
+  };
+}
+const debtOf = (late, acc) => late?.debtors.find(d => same(d.acc, acc)) || null;
+const violationOf = (late, acc) => late?.violatorsYesterday.find(v => same(v.acc, acc)) || null;
+const stateLabel = state => state === 'late' ? 'gửi trễ' : 'quá hạn chưa gửi';
+
+function personalSections(input, acc, late, { own = true } = {}) {
+  const p = input.people.find(x => same(x.acc, acc));
+  if (!p) return [];
+  const f = personFacts(p, input), rank = departmentRank(input.people, acc), you = own ? 'Bạn' : p.acc;
+  const result = [`Online tháng: ${p.online}${p.goal > 0 ? '/' + p.goal + ' (' + pct(p.online, p.goal) + '%) · dự kiến cuối tháng ' + f.projected + '%' : ' · chưa có cam kết tháng được duyệt'}`,
+    `Xếp hạng Online trong phòng: ${rank.rank}/${rank.total}`];
+  if (p.prev !== null) result.push(`So với cùng kỳ tháng trước: ${p.online - p.prev > 0 ? '+' : ''}${p.online - p.prev} HĐ`);
+  if (p.sold) result.push(`Bán mới trong tháng: ${p.sold} HĐ`);
+  const todo = [];
+  if (f.perDay) todo.push(`Cần ${f.perDay} Online/ngày trong ${input.remaining} ngày còn lại để đạt cam kết.`);
+  if (f.dueToday.length) todo.push(`Hẹn Online hôm nay: ${f.dueToday.length} HĐ (${idList(f.dueToday)}). Gọi xác nhận khách và kỹ thuật từ sáng.`);
+  if (f.overdue.length) todo.push(`Đã qua ngày hẹn mà chưa Online: ${f.overdue.length} HĐ (${idList(f.overdue)}). Chốt lại lịch hoặc báo hủy trong hôm nay.`);
+  if (f.noDate.length) todo.push(`Chưa có ngày hẹn: ${f.noDate.length} HĐ (${idList(f.noDate)}). Cập nhật ngày hẹn ở tab HĐ tồn.`);
+  if (f.expectedCancel.length) todo.push(`Đang “Dự Kiến Hủy”: ${idList(f.expectedCancel)}. Thử cứu lần cuối, không được thì cập nhật lý do hủy.`);
+  const warn = [];
+  if (f.highCancel) warn.push(`Tỷ lệ hủy cao: ${p.cancel}/${p.created} HĐ tạo trong tháng (${pct(p.cancel, p.created)}%). Xác nhận kỹ nhu cầu, người quyết định và ngày lắp trước khi lên HĐ.`);
+  if (p.prev !== null && p.online < p.prev) warn.push(`Online đang thấp hơn cùng kỳ tháng trước ${p.prev - p.online} HĐ.`);
+  if (p.aged >= 3) warn.push(`${p.aged} HĐ tồn từ 7 ngày trở lên.`);
+  const v = violationOf(late, acc), d = debtOf(late, acc);
+  if (v) warn.push(`Báo cáo ngày ${show(input.asOf)}: ${stateLabel(v.state)} (tính 20.000đ).`);
+  if (d?.remaining > 0) warn.push(`Còn nợ phạt báo cáo trễ: ${money(d.remaining)}.`);
+  const tone = briefTone(f.projected), msg = {
+    praise: `${you} đang vượt nhịp, đứng hạng ${rank.rank} phòng. Giữ phong độ và chia sẻ cách làm với bầy nhé!`,
+    encourage: `${you} đang sát nhịp. Chỉ cần đều ${f.perDay || 1} Online/ngày là đạt, cố lên!`,
+    remind: `${you} đang chậm hơn nhịp cần. Hôm nay ưu tiên kéo HĐ tồn lên Online trước khi đi bán mới.`,
+    direct: `${you} đang chậm nhịp rõ (dự kiến ${f.projected}%). Cần làm ngay: chốt lịch toàn bộ HĐ tồn hôm nay và báo trưởng bầy kế hoạch tuần này.`,
+    neutral: 'Chúc một ngày bán hàng hiệu quả!',
+  }[tone];
+  const title = own ? '' : ' · ' + p.acc;
+  return [{ title: 'Kết quả' + title, lines: result }, ...(todo.length ? [{ title: 'Việc cần làm hôm nay', lines: todo }] : []),
+    ...(warn.length ? [{ title: 'Cảnh báo', lines: warn }] : []), { title: 'Lời nhắn', lines: [msg], tone }];
+}
+
+export function buildStaffBrief(input, acc, late = null) {
+  return { asOf: input.asOf, title: `Bản tin sáng của ${acc} · số liệu chốt ${show(input.asOf)}`, sections: personalSections(input, acc, late) };
+}
+
+export function buildLeadBrief(input, acc, late = null) {
+  const me = input.people.find(p => same(p.acc, acc));
+  if (!me) return buildStaffBrief(input, acc, late);
+  const team = me.team, members = input.people.filter(p => p.team === team), sum = k => members.reduce((s, p) => s + (p[k] || 0), 0);
+  const goal = members.reduce((s, p) => s + (p.goal > 0 ? p.goal : 0), 0), online = sum('online'), days = input.elapsed + input.remaining;
+  const projected = goal > 0 && input.elapsed ? Math.round(online / input.elapsed * days / goal * 100) : null;
+  const teams = [...new Set(input.people.map(p => p.team))].map(t => ({ t, online: input.people.filter(p => p.team === t).reduce((s, p) => s + p.online, 0) })).sort((a, b) => b.online - a.online);
+  const teamRank = teams.findIndex(x => x.t === team) + 1;
+  const sections = [{ title: `Bầy ${team}`, lines: [
+    `Online tháng: ${online}${goal ? '/' + goal + ' (' + pct(online, goal) + '%) · dự kiến cuối tháng ' + projected + '%' : ''}`,
+    `Hạng bầy trong phòng: ${teamRank}/${teams.length}`,
+    `HĐ tồn: ${sum('pending')} · tồn từ 7 ngày: ${sum('aged')}`,
+    ...(goal && input.remaining ? [`Bầy cần ${Math.max(0, Math.ceil((goal - online) / input.remaining))} Online/ngày để đạt cam kết.`] : [])] }];
+  const rows = members.map(p => ({ p, f: personFacts(p, input), rank: departmentRank(input.people, p.acc) })).sort((a, b) => (a.f.projected ?? 999) - (b.f.projected ?? 999));
+  sections.push({ title: 'Thành viên (dự kiến thấp lên trước)', lines: rows.map(({ p, f, rank }) => {
+    const flags = [];
+    if (f.projected !== null && f.projected < 65) flags.push('cần kèm sát');
+    if (p.prev !== null && p.online < p.prev) flags.push('giảm ' + (p.prev - p.online) + ' so cùng kỳ');
+    if (p.aged >= 3) flags.push(p.aged + ' tồn từ 7 ngày');
+    if (f.highCancel) flags.push('hủy ' + pct(p.cancel, p.created) + '%');
+    return `${p.acc}: ${p.goal > 0 ? p.online + '/' + p.goal + ' · dự kiến ' + f.projected + '%' : p.online + ' Online · chưa có cam kết'} · hạng ${rank.rank}/${rank.total}${flags.length ? ' · ' + flags.join(', ') : ''}`;
+  }) });
+  const work = [];
+  rows.forEach(({ p, f }) => {
+    const parts = [];
+    if (f.dueToday.length) parts.push('hẹn hôm nay ' + idList(f.dueToday, 5));
+    if (f.overdue.length) parts.push('quá hẹn ' + idList(f.overdue, 5));
+    if (f.expectedCancel.length) parts.push('dự kiến hủy ' + idList(f.expectedCancel, 5));
+    if (parts.length) work.push(`${p.acc}: ${parts.join(' · ')}`);
+  });
+  if (work.length) sections.push({ title: 'HĐ cần xử lý hôm nay', lines: work });
+  if (late) {
+    const lines = [];
+    const v = members.map(p => ({ p, v: violationOf(late, p.acc) })).filter(x => x.v);
+    lines.push(v.length ? `Báo cáo ngày ${show(input.asOf)}: ${v.map(x => x.p.acc + ' (' + stateLabel(x.v.state) + ')').join(', ')}` : `Báo cáo ngày ${show(input.asOf)}: cả bầy gửi đúng hạn.`);
+    const debts = members.map(p => ({ p, d: debtOf(late, p.acc) })).filter(x => x.d?.remaining > 0);
+    if (debts.length) lines.push('Còn nợ phạt: ' + debts.map(x => x.p.acc + ' ' + money(x.d.remaining)).join(', '));
+    sections.push({ title: 'Báo cáo ngày của bầy', lines });
+  }
+  const behind = rows.filter(x => x.f.projected !== null && x.f.projected < 65).map(x => x.p.acc);
+  const actions = [];
+  const plan = rows.filter(x => x.f.perDay).map(x => x.p.acc + ' ' + x.f.perDay);
+  if (plan.length) actions.push('Giao cam kết Online hôm nay theo nhịp cần: ' + plan.join(', ') + '.');
+  if (work.length) actions.push('Gọi xác nhận các HĐ hẹn hôm nay từ sáng; chốt lịch hoặc hủy các HĐ quá hẹn trong ngày.');
+  if (behind.length) actions.push(`Kèm 1-1 với ${behind.join(', ')}: xem từng HĐ tồn và kế hoạch tuần.`);
+  const tone = briefTone(projected);
+  actions.push({ praise: 'Bầy đang vượt nhịp. Ghi nhận thành viên dẫn đầu trong buổi họp sáng.', encourage: 'Bầy đang sát nhịp, giữ đều mỗi ngày là đạt.', remind: 'Bầy đang chậm hơn nhịp cần. Ưu tiên kéo HĐ tồn lên Online trước khi bán mới.', direct: `Bầy đang chậm nhịp rõ (dự kiến ${projected}%). Cần họp nhanh đầu giờ, chốt kế hoạch Online từng người.`, neutral: 'Theo dõi sát HĐ tồn của bầy.' }[tone]);
+  sections.push({ title: 'Việc của trưởng bầy hôm nay', lines: actions, tone });
+  sections.push(...personalSections(input, acc, late).map(s => ({ ...s, title: s.title + ' (của bạn)' })));
+  return { asOf: input.asOf, title: `Bản tin sáng Bầy ${team} · số liệu chốt ${show(input.asOf)}`, sections };
+}
+
+// Riêng acc theo dõi nộp phạt (HoaNTB6): toàn phòng còn nợ và vi phạm báo cáo ngày hôm qua.
+export function lateFeeSection(late, asOf) {
+  if (!late) return { title: 'Theo dõi nộp phạt toàn phòng', lines: ['Chưa tải được số liệu báo cáo ngày.'] };
+  const debtors = late.debtors.filter(d => d.remaining > 0).sort((a, b) => b.remaining - a.remaining);
+  return { title: 'Theo dõi nộp phạt toàn phòng', lines: [
+    `Tháng này: ${late.count} lần vi phạm · đã nộp ${money(late.paid)} · còn ${money(late.remaining)}`,
+    debtors.length ? 'Còn nợ: ' + debtors.map(d => `${d.acc} ${money(d.remaining)}`).join(', ') : 'Không còn ai nợ phạt.',
+    late.violatorsYesterday.length ? `Vi phạm báo cáo ngày ${show(asOf)}: ` + late.violatorsYesterday.map(v => `${v.acc} (${stateLabel(v.state)})`).join(', ') : `Ngày ${show(asOf)}: không có ai vi phạm báo cáo.`] };
 }

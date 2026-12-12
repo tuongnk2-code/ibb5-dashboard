@@ -5,7 +5,7 @@ import { installAgedContractDetails } from './agedContractDetails.js';
 import { getSession } from './auth.js';
 import { dailyReportRollup } from './dailyReportRollupModel.js';
 import { assistantAIRequest } from './assistantAIClient.js';
-import { buildMorningBrief, morningBriefDue } from './morningBriefModel.js';
+import { buildMorningBrief, buildLeadBrief, buildStaffBrief, lateFeeSection, morningBriefDue, briefTimeFor, LATE_FEE_TRACKER } from './morningBriefModel.js';
 import { dailyLateSummary, latePaymentBalance } from './dailyLateModel.js';
 import './dashboardAssistant.css';
 
@@ -191,42 +191,48 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     finally{busy=false;$('.chat-composer button').disabled=false;log.scrollTop=log.scrollHeight;}
   }
   panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
-  // ---- Bản tin sáng 08:45 · chỉ Trưởng phòng ----
-  const isManager=()=>getProfile()?.role==='manager';
+  // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 08:00 (bầy + cá nhân) · Nhân viên 08:00 (cá nhân) ----
+  const briefRole=()=>{const p=getProfile();if(p?.role==='manager')return 'manager';if(!p?.acc||!STAFF_ROSTER.some(s=>normalize(s.acc)===normalize(p.acc)))return null;return p.role==='lead'?'lead':p.role==='staff'?'staff':null;};
   const briefKey=()=>'ibb5_morning_brief_v1:'+(getProfile()?.id||getProfile()?.acc||'manager');
   let briefBusy=false;
   async function lateFor(asOf){
     const start=asOf.slice(0,7)+'-01',session=await getSession();if(!session?.access_token)return null;
     const response=await fetch('/api/daily-reports?summary=late&from='+start+'&to='+asOf,{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal:AbortSignal.timeout(15000)}),snapshot=await response.json();
     if(!response.ok||!Array.isArray(snapshot.profiles)||!Array.isArray(snapshot.reports))return null;
-    const result=dailyLateSummary(snapshot,{start,end:asOf,now:snapshot.serverTime?new Date(snapshot.serverTime):new Date()}),payments=snapshot.payments||[];
-    const debtors=result.rows.map(row=>({acc:row.profile.acc||row.profile.full_name||'Chưa gán Acc',...latePaymentBalance(row.details,payments.find(p=>p.data?.userId===row.profile.id))}));
-    return {count:result.total.count,paid:debtors.reduce((s,d)=>s+d.paid,0),remaining:debtors.reduce((s,d)=>s+d.remaining,0),debtors,
-      missingYesterday:result.rows.filter(row=>row.details.some(d=>d.date===asOf&&d.state==='overdue')).map(row=>row.profile.acc||row.profile.full_name)};
+    const result=dailyLateSummary(snapshot,{start,end:asOf,now:snapshot.serverTime?new Date(snapshot.serverTime):new Date()}),payments=snapshot.payments||[],accOf=row=>row.profile.acc||row.profile.full_name||'Chưa gán Acc';
+    const debtors=result.rows.map(row=>({acc:accOf(row),count:row.count,...latePaymentBalance(row.details,payments.find(p=>p.data?.userId===row.profile.id))}));
+    const violatorsYesterday=result.rows.map(row=>({acc:accOf(row),state:row.details.find(d=>d.date===asOf)?.state})).filter(v=>v.state);
+    return {count:result.total.count,paid:debtors.reduce((s,d)=>s+d.paid,0),remaining:debtors.reduce((s,d)=>s+d.remaining,0),debtors,violatorsYesterday,
+      missingYesterday:violatorsYesterday.filter(v=>v.state==='overdue').map(v=>v.acc)};
   }
   async function postMorningBrief(day,{manual=false}={}){
-    if(briefBusy||!isManager()||!getMorningBriefInput)return false;briefBusy=true;
+    const role=briefRole(),acc=getProfile()?.acc;
+    if(briefBusy||!role||!getMorningBriefInput)return false;briefBusy=true;
     try{
-      await refresh();if(!getData().length){if(manual)note('Dữ liệu chưa tải xong, anh thử lại sau ít giây.');return false;}
+      await refresh();if(!getData().length){if(manual)note('Dữ liệu chưa tải xong, vui lòng thử lại sau ít giây.');return false;}
       const asOf=shiftDay(day,-1);let late=null;try{late=await lateFor(asOf);}catch{late=null;}
-      const brief=buildMorningBrief(getMorningBriefInput(asOf),late);
-      const reply=message(brief.title+'\nToàn phòng · gửi lúc '+new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})+' · chỉ Trưởng phòng xem được.');reply.classList.add('chat-brief');
-      brief.sections.forEach(section=>{const block=element('p');block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
+      const data=getMorningBriefInput(asOf);
+      const brief=role==='manager'?buildMorningBrief(data,late):role==='lead'?buildLeadBrief(data,acc,late):buildStaffBrief(data,acc,late);
+      if(role!=='manager'&&normalize(acc)===LATE_FEE_TRACKER)brief.sections.push(lateFeeSection(late,asOf));
+      if(!brief.sections.length)return false;
+      const who=role==='manager'?'Toàn phòng · chỉ Trưởng phòng xem được':role==='lead'?'Bầy của bạn và kết quả cá nhân · chỉ bạn xem được':'Kết quả cá nhân · chỉ bạn xem được';
+      const reply=message(brief.title+'\n'+who+' · gửi lúc '+new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})+'.');reply.classList.add('chat-brief');
+      brief.sections.forEach(section=>{const block=element('p');if(section.tone)block.dataset.tone=section.tone;block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
       if(!late)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
-      reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt; anh bấm vào các bảng tương ứng để xem danh sách HĐ.'));
+      reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
       return true;
     }catch(err){if(manual)note('Chưa tạo được bản tin: '+err.message);return false;}
     finally{briefBusy=false;}
   }
   async function briefTick(){
-    if(!isManager())return;let last=null;try{last=localStorage.getItem(briefKey());}catch{}
-    const day=morningBriefDue(new Date(),last);if(!day)return;
+    const role=briefRole();if(!role)return;let last=null;try{last=localStorage.getItem(briefKey());}catch{}
+    const day=morningBriefDue(new Date(),last,briefTimeFor(role));if(!day)return;
     if(await postMorningBrief(day)){try{localStorage.setItem(briefKey(),day);}catch{}if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
   }
   if(getMorningBriefInput){
-    const quick=$('.chat-quick'),briefButton=element('button','Bản tin sáng');briefButton.type='button';briefButton.hidden=!isManager();
+    const quick=$('.chat-quick'),briefButton=element('button','Bản tin sáng');briefButton.type='button';briefButton.hidden=!briefRole();
     briefButton.onclick=()=>{message('Bản tin sáng','user');postMorningBrief(reportDay(),{manual:true});};quick.prepend(briefButton);
-    setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!isManager();briefTick();},60000);
+    setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!briefRole();briefTick();},60000);
   }
   $('.chat-composer').onsubmit=event=>{event.preventDefault();send(input.value);};
   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();send(input.value);}});
