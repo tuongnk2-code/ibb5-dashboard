@@ -39,6 +39,15 @@ test('validate task input', () => {
   assert.equal(isOverdue({ due_date: '2026-12-12' }, '2026-12-12'), false);
 });
 
+test('phone push: new tasks trigger a summary at any hour and count in badge without leaking content', async () => {
+  const { phonePushDecision } = await import('../js/phonePushModel.js');
+  const sub = { last_comment_at: '2026-12-12T01:00:00Z', last_alert_signature: '', last_alert_day: null };
+  const night = Date.parse('2026-12-12T22:30:00+07:00'), empty = { count: 0, signature: 'e' };
+  const push = phonePushDecision(sub, { alerts: empty, tasks: 2, latest: '2026-12-12T15:29:00Z', now: night });
+  assert.equal(push.payload.badge, 2); assert.match(push.payload.body, /^2 việc mới được giao\./); assert.equal(push.update.last_comment_at, '2026-12-12T15:29:00Z');
+  assert.equal(phonePushDecision({ ...sub, ...push.update }, { alerts: empty, tasks: 2, latest: '2026-12-12T15:29:00Z', now: night + 120000 }), null, 'no repeat for the same tasks');
+});
+
 test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
   const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   let caller = lead2, rpcBody = null, missing = false;

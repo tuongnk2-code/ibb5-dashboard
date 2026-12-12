@@ -28,8 +28,8 @@ Deno.serve(async(req:Request)=>{
    if(person.role==='ctv')return;
    if(!alerts.has(person.id))alerts.set(person.id,phoneAlertState(person,state,now,reads.get(person.id)||{}));
    const visible=unreadState.filter((n:any)=>n.recipient_id===person.id&&byId.has(n.subject_id)&&canSeeReport(person,byId.get(n.subject_id)));
-   const unread=visible.reduce((sum:number,n:any)=>sum+n.unread,0),latest=visible.map((n:any)=>n.latest).sort((a:string,b:string)=>Date.parse(b)-Date.parse(a))[0]||null;
-   const decision=phonePushDecision(subscription,{alerts:alerts.get(person.id),unread,latest,now});if(!decision)return;
+   const unread=visible.reduce((sum:number,n:any)=>sum+n.unread,0),tasks=visible.reduce((sum:number,n:any)=>sum+(n.tasks||0),0),latest=visible.map((n:any)=>n.latest).sort((a:string,b:string)=>Date.parse(b)-Date.parse(a))[0]||null;
+   const decision=phonePushDecision(subscription,{alerts:alerts.get(person.id),unread,tasks,latest,now});if(!decision)return;
    try{
     await webpush.sendNotification({endpoint:subscription.endpoint,keys:{p256dh:subscription.p256dh,auth:subscription.auth}},JSON.stringify(decision.payload),{TTL:3600,urgency:'normal',timeout:6000});
     check(await admin.from('push_subscriptions').update({...decision.update,failures:0,next_attempt_at:new Date(now).toISOString(),last_sent_at:new Date(now).toISOString()}).eq('id',subscription.id));sent++;
