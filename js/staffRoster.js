@@ -10,7 +10,7 @@ export const STAFF_ROSTER = [
   { acc: 'DNG.DatHX4', name: 'Hồ Xuân Đạt', team: 1 },
   { acc: 'DNG.HoaNTB6', name: 'Nguyễn Thị Bích Hòa', team: 3 },
   { acc: 'DNG.ManLM3', name: 'Lê Minh Mẫn', team: 3 },
-  { acc: 'DNG.Tienna2', name: 'Nguyễn Anh Tiến', team: 3 },
+  { acc: 'DNG.Tienna2', name: 'Nguyễn Anh Tiến', team: 2 },
   { acc: 'DNG.HanNVN', name: 'Nguyễn Vũ Ngọc Hân', team: 3 },
   { acc: 'DNG.BachND7', name: 'Nguyễn Đình Bách', team: 3 },
   { acc: 'DNG.DoanLT4', name: 'Lê Trần Doãn', team: 3 },
