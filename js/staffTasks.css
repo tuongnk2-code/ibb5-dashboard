@@ -37,4 +37,30 @@
 .st-people-table td{padding:5px 8px;border-top:1px solid #e1ebf6;vertical-align:top}
 .st-people-table .st-ok{color:#17803d}.st-people-table .st-wait{color:#c8202d}
 .st-empty{color:#5b7697;font-size:13px}
+.rc-dialog .st-root .st-reply-btn{background:#fff}
+.rc-dialog .st-root .st-reply-btn.st-has-unread{background:#fff0f0;border-color:#e98a91;color:#c8202d;font-weight:800}
+.st-chips{display:flex;align-items:center;gap:6px}
+.st-unread-chip{padding:3px 9px;border-radius:14px;background:#e43d46;color:#fff;font-size:12px;font-weight:800;white-space:nowrap}
+.st-thread{margin-top:8px;padding:8px;background:#fff;border:1px solid #d3e3f4;border-radius:10px}
+.st-messages{display:grid;gap:6px;max-height:220px;overflow:auto;margin-bottom:6px}
+.st-msg-item{padding:6px 9px;border-radius:9px;background:#f1f6fd;max-width:88%}
+.st-msg-item.st-mine-msg{background:#e3f0ff;justify-self:end}
+.st-msg-item b{font-size:12px;color:#164676}.st-msg-item small{font-size:11px}
+.st-msg-item p{margin:3px 0 0;font-size:14px}
+.st-reply{display:flex;gap:8px;align-items:flex-end}
+.st-reply textarea{flex:1;min-width:0;box-sizing:border-box;border:1px solid #bed2ec;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;resize:vertical}
+.st-thread-row>td{padding:0 6px 8px!important;border-top:0!important}
+.rc-dialog .st-root .st-inbox-item{display:grid;gap:4px;text-align:left;width:100%;background:#fff4f4;border-left:4px solid #e43d46;padding:9px 12px}
+.st-inbox-item span{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#24486c}
+.st-inbox-item small{font-size:12px;color:#5b7697}
+.st-people-table td:last-child{text-align:right;white-space:nowrap}
+@media (max-width:560px){
+ .st-people-table,.st-people-table tbody{display:block}
+ .st-people-table tr{display:grid;grid-template-columns:1fr auto;column-gap:8px;padding:4px 0;border-top:1px solid #e1ebf6}
+ .st-people-table td{border:0!important;padding:2px 4px!important}
+ .st-people-table td:nth-child(2){display:none}
+ .st-people-table td:last-child{grid-row:1/span 2;grid-column:2;align-self:center}
+ .st-people-table tr.st-thread-row{display:block;border-top:0}
+ .st-reply{flex-direction:column;align-items:stretch}
+}
 @media(max-width:600px){.st-form{grid-template-columns:1fr}.st-done{flex-direction:column}}

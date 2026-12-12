@@ -50,7 +50,7 @@ test('phone push: new tasks trigger a summary at any hour and count in badge wit
 
 test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
   const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
-  let caller = lead2, rpcBody = null, missing = false;
+  let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [];
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -58,6 +58,10 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     if (url.pathname === '/rest/v1/profiles') { const id = url.searchParams.get('id'); return json(id?.startsWith('eq.') ? people.find(p => p.id === id.slice(3)) : people); }
     if (missing) return json({ code: '42P01', message: 'missing' }, 404);
     if (url.pathname === '/rest/v1/rpc/create_staff_task') { rpcBody = JSON.parse(init.body); return json(randomUUID()); }
+    if (url.pathname === '/rest/v1/staff_tasks' && url.searchParams.get('id')) return json(taskRow);
+    if (url.pathname === '/rest/v1/staff_task_assignees' && (init.method || 'GET') === 'GET' && url.searchParams.get('task_id') && url.searchParams.get('assignee_id')?.startsWith('eq.')) return json(taskRow && [tien.id, nam.id].includes(url.searchParams.get('assignee_id').slice(3)) ? { task_id: taskRow.id } : null);
+    if (url.pathname === '/rest/v1/staff_task_messages' && init.method === 'POST') { inserted.push(JSON.parse(init.body)); return json(null, 201); }
+    if (url.pathname === '/rest/v1/staff_task_messages') return json(inserted.map((m, i) => ({ id: String(i), ...m, created_at: '2026-12-12T10:00:00Z' })));
     return json([]);
   };
   const { default: handler } = await import('../api/report-comments.js');
@@ -67,6 +71,16 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     assert.equal(r.status, 201); assert.equal(r.payload.assigned, 2); assert.deepEqual(rpcBody.p_assignees, [tien.id, nam.id]); assert.equal(rpcBody.p_team, 2); assert.equal(rpcBody.p_creator, lead2.id);
     caller = tien; r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'all' }); assert.equal(r.status, 403);
     r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 200); assert.equal(r.payload.canAssign, false); assert.deepEqual(r.payload.people, []);
+    // Reply threads: only the assignee, the person who assigned it, or Trưởng phòng.
+    const taskId = randomUUID(); inserted = [];
+    taskRow = { id: taskId, created_by: lead2.id, cancelled_at: null };
+    caller = tien; r = await call('POST', { action: 'task-reply', task_id: taskId, body: ' Khách hẹn lại thứ 2 ', request_id: randomUUID() });
+    assert.equal(r.status, 200); assert.equal(inserted[0].assignee_id, tien.id); assert.equal(inserted[0].body, 'Khách hẹn lại thứ 2'); assert.equal(inserted[0].author_id, tien.id);
+    caller = vy; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 403);
+    caller = lead2; r = await call('POST', { action: 'task-reply', task_id: taskId, assignee_id: tien.id, body: 'OK em', request_id: randomUUID() }); assert.equal(r.status, 200); assert.equal(inserted[1].assignee_id, tien.id);
+    caller = manager; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200);
+    caller = tien; r = await call('POST', { action: 'task-reply', task_id: taskId, body: '', request_id: randomUUID() }); assert.equal(r.status, 400);
+    taskRow = { ...taskRow, cancelled_at: '2026-12-12T00:00:00Z' }; r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', request_id: randomUUID() }); assert.equal(r.status, 409);
     missing = true; r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 503); assert.equal(r.payload.ready, false);
   } finally { globalThis.fetch = oldFetch; }
 });

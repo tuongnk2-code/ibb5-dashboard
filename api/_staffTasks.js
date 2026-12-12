@@ -44,6 +44,28 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       if (input.task_ids.length) check(await admin.from('staff_task_assignees').update({ seen_at: new Date().toISOString() }).eq('assignee_id', caller.id).is('seen_at', null).in('task_id', input.task_ids));
       return res.status(200).json({ ok: true });
     }
+    if (['task-thread', 'task-reply'].includes(input.action)) {
+      const assigneeId = input.assignee_id || caller.id;
+      if (!uuid(input.task_id) || !uuid(assigneeId)) return fail(res, 400, 'Công việc không hợp lệ.');
+      const task = check(await admin.from('staff_tasks').select('id,created_by,cancelled_at').eq('id', input.task_id).maybeSingle());
+      const link = task && check(await admin.from('staff_task_assignees').select('task_id').eq('task_id', task.id).eq('assignee_id', assigneeId).maybeSingle());
+      if (!task || !link) return fail(res, 404, 'Không tìm thấy công việc.');
+      if (caller.id !== assigneeId && caller.id !== task.created_by && caller.role !== 'manager') return fail(res, 403, 'Không có quyền xem trao đổi này.');
+      const thread = { task_id: task.id, assignee_id: assigneeId };
+      if (input.action === 'task-reply') {
+        if (task.cancelled_at) return fail(res, 409, 'Công việc đã được hủy.');
+        const body = typeof input.body === 'string' ? input.body.trim() : '';
+        if (!body || body.length > 2000 || !uuid(input.request_id)) return fail(res, 400, 'Nhập nội dung từ 1 đến 2.000 ký tự.');
+        const result = await admin.from('staff_task_messages').insert({ ...thread, author_id: caller.id, body, request_id: input.request_id });
+        if (result.error && result.error.code !== '23505') throw result.error;
+      }
+      const messages = check(await admin.from('staff_task_messages').select('id,author_id,body,created_at').eq('task_id', task.id).eq('assignee_id', assigneeId).order('created_at').limit(300));
+      const now = new Date().toISOString();
+      if (caller.id === assigneeId) check(await admin.from('staff_task_assignees').update({ assignee_read_at: now, seen_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
+      else if (caller.id === task.created_by) check(await admin.from('staff_task_assignees').update({ creator_read_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
+      const people = new Map((await loadProfiles(admin)).map(p => [p.id, p]));
+      return res.status(200).json({ messages: messages.map(m => ({ ...m, author: displayName(people.get(m.author_id)), mine: m.author_id === caller.id })) });
+    }
     if (input.action === 'task-cancel') {
       if (!uuid(input.task_id)) return fail(res, 400, 'Công việc không hợp lệ.');
       const task = check(await admin.from('staff_tasks').select('id,created_by,cancelled_at').eq('id', input.task_id).maybeSingle());
@@ -60,24 +82,40 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
   }
 }
 
+const displayName = p => p?.acc || (p?.role === 'manager' ? 'Trưởng phòng' : p?.full_name || 'Tài khoản đã ngừng');
+const after = (time, mark) => !mark || Date.parse(time) > Date.parse(mark);
+
 async function readTasks(admin, caller) {
-  const mine = check(await admin.from('staff_task_assignees').select('task_id,seen_at,done_at,done_note,task:staff_tasks!inner(' + TASK_FIELDS + ')').eq('assignee_id', caller.id).order('done_at', { ascending: false, nullsFirst: true }).limit(300))
+  const mine = check(await admin.from('staff_task_assignees').select('task_id,seen_at,done_at,done_note,assignee_read_at,task:staff_tasks!inner(' + TASK_FIELDS + ')').eq('assignee_id', caller.id).order('done_at', { ascending: false, nullsFirst: true }).limit(300))
     .filter(row => !row.task.cancelled_at);
   const canAssign = canAssignTasks(caller);
   let created = [];
   if (canAssign) {
-    let query = admin.from('staff_tasks').select(TASK_FIELDS + ',assignees:staff_task_assignees(assignee_id,seen_at,done_at,done_note)').is('cancelled_at', null);
+    let query = admin.from('staff_tasks').select(TASK_FIELDS + ',assignees:staff_task_assignees(assignee_id,seen_at,done_at,done_note,creator_read_at)').is('cancelled_at', null);
     if (caller.role !== 'manager') query = query.eq('created_by', caller.id);
     created = check(await query.order('created_at', { ascending: false }).limit(100));
   }
+  const myMessages = check(await admin.from('staff_task_messages').select('task_id,author_id,created_at').eq('assignee_id', caller.id).limit(3000));
+  const createdMessages = created.length ? check(await admin.from('staff_task_messages').select('task_id,assignee_id,author_id,body,created_at').in('task_id', created.map(t => t.id)).order('created_at').limit(3000)) : [];
   const profiles = await loadProfiles(admin);
   const byId = new Map(profiles.map(p => [p.id, p]));
-  const name = id => { const p = byId.get(id); return p?.acc || (p?.role === 'manager' ? 'Trưởng phòng' : p?.full_name || 'Tài khoản đã ngừng'); };
-  const assigned = mine.filter(row => !row.done_at || Date.now() - Date.parse(row.done_at) < 30 * 86400000).map(row => ({ ...row.task, seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by) }));
+  const name = id => displayName(byId.get(id));
+  const assigned = mine.filter(row => !row.done_at || Date.now() - Date.parse(row.done_at) < 30 * 86400000).map(row => {
+    const thread = myMessages.filter(m => m.task_id === row.task_id);
+    return { ...row.task, seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
+  });
+  const repliesInbox = [];
+  const createdOut = created.map(task => ({ ...task, from: name(task.created_by), assignees: task.assignees.map(a => {
+    const thread = createdMessages.filter(m => m.task_id === task.id && m.assignee_id === a.assignee_id);
+    const unread = task.created_by === caller.id ? thread.filter(m => m.author_id === a.assignee_id && after(m.created_at, a.creator_read_at)) : [];
+    if (unread.length) repliesInbox.push({ task_id: task.id, title: task.title, assignee_id: a.assignee_id, name: name(a.assignee_id), unread: unread.length, last_body: unread.at(-1).body.slice(0, 200), last_at: unread.at(-1).created_at });
+    const { creator_read_at, ...rest } = a;
+    return { ...rest, name: name(a.assignee_id), team: teamOf(byId.get(a.assignee_id) || {}), reply_count: thread.length, unread: unread.length };
+  }).sort((a, b) => (a.team || 9) - (b.team || 9) || a.name.localeCompare(b.name)) }));
   return {
     ready: true, today: reportDay(), canAssign, isManager: caller.role === 'manager', myTeam: teamOf(caller),
-    assigned,
-    created: created.map(task => ({ ...task, from: name(task.created_by), assignees: task.assignees.map(a => ({ ...a, name: name(a.assignee_id), team: teamOf(byId.get(a.assignee_id) || {}) })).sort((a, b) => (a.team || 9) - (b.team || 9) || a.name.localeCompare(b.name)) })),
+    assigned, repliesInbox: repliesInbox.sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at)),
+    created: createdOut,
     people: canAssign ? assignableProfiles(caller, profiles).map(p => ({ id: p.id, acc: p.acc, full_name: p.full_name, team: teamOf(p) })).sort((a, b) => a.team - b.team || a.acc.localeCompare(b.acc)) : [],
   };
 }
