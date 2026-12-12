@@ -49,3 +49,6 @@
 .rc-inbox .rc-phone-compact details.rc-attn summary{position:relative;border-color:#f0b46c;color:#b54410}.rc-inbox .rc-phone-compact details.rc-attn summary::after{content:"";position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:#e43d46;border:2px solid #fff}
 @media(max-width:600px){.rc-inbox .rc-enable-more{display:none}.rc-inbox .dialog-heading-actions button,.rc-inbox .rc-close{padding:7px 12px}}
 .rc-inbox>.rc-dialog-head{position:relative}.rc-inbox .rc-phone-compact>details{position:static}.rc-inbox .rc-phone-panel{right:0;width:min(360px,100%)}
+@media(max-width:600px){.rc-inbox .rc-inbox-tabs[data-tab-count="4"]{display:grid;grid-template-columns:repeat(2,1fr)}.rc-inbox .rc-inbox-tabs[data-tab-count="5"]{display:grid;grid-template-columns:repeat(6,1fr)}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button{grid-column:span 2}.rc-inbox .rc-inbox-tabs[data-tab-count="5"] button:nth-child(n+4){grid-column:span 3}}
+@media(max-width:600px){.rc-inbox .rc-inbox-tabs button{font-size:12.5px;gap:4px;padding:8px 3px}.rc-inbox .rc-inbox-tabs button[data-count]::after{min-width:16px;padding:0 4px;font-size:10px}}
+@media(max-width:600px){.rc-inbox .rc-inbox-tabs:not([data-tab-count="4"]):not([data-tab-count="5"]) button{flex:1 1 auto}}

@@ -106,11 +106,14 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   }
 
   function drawMine() {
-    const open = data.assigned.filter(t => !t.done_at), done = data.assigned.filter(t => t.done_at), doneUnread = done.filter(t => t.unread_replies);
+    const open = data.assigned.filter(t => !t.done_at), done = data.assigned.filter(t => t.done_at);
+    // Chưa xem only lists what is new (not opened yet, or with unread replies); the full list lives in "Việc được giao".
+    const fresh = data.assigned.filter(t => (!t.done_at && (!t.seen_at || seenSent.has(t.id))) || t.unread_replies);
     const inbox = data.repliesInbox || [];
     if (view === 'unread') mineBox.innerHTML = (inbox.length ? '<h4>Nhân sự trả lời việc · ' + inbox.reduce((n, r) => n + r.unread, 0) + '</h4><div class="st-list">' + inbox.map(r => '<button type="button" class="st-inbox-item" data-open-reply="' + esc(r.task_id) + '" data-assignee="' + esc(r.assignee_id) + '"><strong>' + esc(r.name) + ' · ' + esc(r.title) + '</strong><span>' + esc(r.last_body) + '</span><small>' + time(r.last_at) + ' · ' + r.unread + ' tin mới</small></button>').join('') + '</div>' : '')
-      + (open.length || doneUnread.length ? '<h4>Việc được giao · ' + open.length + '</h4><div class="st-list">' + open.map(t => card(t, false)).join('') + doneUnread.map(t => card(t, true)).join('') + '</div>' : '');
-    else if (view === 'read') mineBox.innerHTML = done.length ? '<h4>Việc đã hoàn thành · ' + done.length + '</h4><div class="st-list">' + done.map(t => card(t, true)).join('') + '</div>' : '';
+      + (fresh.length ? '<h4>Việc mới được giao · ' + fresh.length + '</h4><div class="st-list">' + fresh.map(t => card(t, !!t.done_at)).join('') + '</div>' : '');
+    else if (view === 'mine') mineBox.innerHTML = '<h4>Đang làm · ' + open.length + '</h4>' + (open.length ? '<div class="st-list">' + open.map(t => card(t, false)).join('') + '</div>' : '<p class="st-empty">Không có việc đang chờ làm.</p>')
+      + (done.length ? '<h4>Đã hoàn thành · ' + done.length + '</h4><div class="st-list">' + done.map(t => card(t, true)).join('') + '</div>' : '');
     else mineBox.innerHTML = '';
     mineBox.hidden = !mineBox.innerHTML;
   }
@@ -120,14 +123,14 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     const scopes = data.isManager
       ? '<label><input type="radio" name="scope" value="all" checked> Cả phòng</label><label><input type="radio" name="scope" value="team"> Bầy <select name="team">' + teams.map(t => '<option value="' + t + '">' + t + '</option>').join('') + '</select></label>'
       : '<label><input type="radio" name="scope" value="team" checked> Cả bầy ' + esc(data.myTeam) + '</label>';
-    return '<div class="st-new-task"' + (data.created.length ? ' hidden' : '') + '><form class="st-form">'
+    return '<div class="st-new-task"><form class="st-form">'
       + '<label class="st-wide">Tên công việc<input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
       + '<label class="st-wide">Nội dung<textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
       + '<div class="st-wide">' + composerHtml('new') + '</div>'
       + '<label>Hạn hoàn thành<input type="date" name="due_date" min="' + data.today + '"></label>'
       + '<fieldset><legend>Giao cho</legend><div class="st-scopes">' + scopes + '<label><input type="radio" name="scope" value="person"> Chọn nhân sự</label></div>'
       + '<div class="st-people" hidden>' + teams.map(t => '<div><b>Bầy ' + t + '</b>' + data.people.filter(p => p.team === t).map(p => '<label><input type="checkbox" name="person" value="' + esc(p.id) + '"> ' + esc(p.acc.replace(/^DNG\./, '')) + '</label>').join('') + '</div>').join('') + '</div></fieldset>'
-      + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><button type="button" data-new-task-close>Thu gọn</button><span class="st-msg" role="status"></span></div></form></div>';
+      + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><span class="st-msg" role="status"></span></div></form></div>';
   }
 
   function drawCreated() {
@@ -144,18 +147,35 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     }).join('') : '<p class="st-empty">Chưa có việc nào được giao.</p>';
   }
 
-  function syncNewTask() { const panel = manageBox.querySelector('.st-new-task'), toggle = manageBox.querySelector('[data-new-task-toggle]'); if (!panel || !toggle) return; toggle.setAttribute('aria-expanded', String(!panel.hidden)); toggle.textContent = panel.hidden ? '+ Giao việc mới' : '× Đóng mẫu giao việc'; }
+  // Tab "Giao việc" shows only the form; tab "Việc đã giao" shows only the list with progress.
   function drawManage() {
-    manageBox.hidden = view !== 'assigned' || !data?.canAssign;
+    manageBox.hidden = !['new', 'assigned'].includes(view) || !data?.canAssign;
     if (manageBox.hidden || !data) return;
-    if (!formReady) { manageBox.innerHTML = '<div class="st-manage-head"><h4>Việc đã giao <span class="st-count"></span></h4><button type="button" class="st-primary st-new-toggle" data-new-task-toggle aria-expanded="false">+ Giao việc mới</button></div>' + formHtml() + '<div class="st-created"></div>'; formReady = true; syncNewTask(); }
+    if (!formReady) { manageBox.innerHTML = '<div class="st-new-wrap"><h4>Giao việc mới</h4>' + formHtml() + '</div><div class="st-assigned-wrap"><h4>Việc đã giao <span class="st-count"></span></h4><div class="st-created"></div></div>'; formReady = true; }
+    manageBox.querySelector('.st-new-wrap').hidden = view !== 'new';
+    manageBox.querySelector('.st-assigned-wrap').hidden = view !== 'assigned';
     manageBox.querySelector('.st-count').textContent = data.created.length ? '· ' + data.created.length : '';
     drawCreated();
+  }
+  function addTabs() {
+    if (tabAdded) return; tabAdded = true;
+    // Order: Chưa xem · Đã xem · Việc được giao (người nhận việc) · Giao việc · Việc đã giao (TP / Trưởng Bầy).
+    const items = [];
+    if (!data.isManager) items.push(['mine', 'Việc được giao']);
+    if (data.canAssign) items.push(['new', 'Giao việc'], ['assigned', 'Việc đã giao']);
+    tabs.insertAdjacentHTML('beforeend', items.map(([v, label]) => '<button type="button" data-inbox-view="' + v + '" aria-pressed="false">' + label + '</button>').join(''));
+    tabs.dataset.tabCount = String(tabs.querySelectorAll('[data-inbox-view]').length);
+  }
+  function tabCounts() {
+    const mine = tabs.querySelector('[data-inbox-view="mine"]'), assigned = tabs.querySelector('[data-inbox-view="assigned"]');
+    const open = data.assigned.filter(t => !t.done_at).length, replies = data.created.reduce((n, t) => n + t.assignees.reduce((m, a) => m + (a.unread || 0), 0), 0);
+    if (mine) { if (open) mine.dataset.count = String(open); else delete mine.dataset.count; }
+    if (assigned) { if (replies) assigned.dataset.count = String(replies); else delete assigned.dataset.count; }
   }
 
   function draw() {
     if (!data) { root.hidden = true; return; }
-    if (data.canAssign && !tabAdded) { tabs.insertAdjacentHTML('beforeend', '<button type="button" data-inbox-view="assigned" aria-pressed="false">Việc đã giao</button>'); tabAdded = true; }
+    addTabs(); tabCounts();
     // Keep typed replies/notes and focus across the 20-second refresh.
     root.querySelectorAll('[data-thread-input],[data-done-input]').forEach(el => drafts.set(el.dataset.threadInput || 'done:' + el.dataset.doneInput, el.value));
     const focused = document.activeElement?.closest?.('.st-root') ? (document.activeElement.dataset.threadInput || (document.activeElement.dataset.doneInput && 'done:' + document.activeElement.dataset.doneInput)) : null;
@@ -163,7 +183,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     root.querySelectorAll('[data-thread-input],[data-done-input]').forEach(el => { const k = el.dataset.threadInput || 'done:' + el.dataset.doneInput; if (drafts.has(k)) el.value = drafts.get(k); if (k === focused) el.focus(); });
     root.querySelectorAll('.st-messages').forEach(el => { el.scrollTop = el.scrollHeight; });
     fillThumbs();
-    if (view === 'unread') {
+    if (view === 'unread' || view === 'mine') {
       const ids = data.assigned.filter(t => !t.done_at && !t.seen_at && !seenSent.has(t.id)).map(t => t.id);
       if (ids.length && root.closest('dialog')?.open) { ids.forEach(id => seenSent.add(id)); api('POST', { action: 'task-seen', task_ids: ids }).catch(() => ids.forEach(id => seenSent.delete(id))).finally(onChange); }
     }
@@ -230,7 +250,6 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       fileUrl(fileButton.dataset.fileTask, fileButton.dataset.file).then(url => { if (win) win.location.href = url; else location.href = url; }).catch(error => { win?.close(); alert(error.message); });
       return;
     }
-    if (event.target.closest('[data-new-task-toggle],[data-new-task-close]')) { const panel = manageBox.querySelector('.st-new-task'); panel.hidden = !panel.hidden; syncNewTask(); if (!panel.hidden) panel.querySelector('[name=title]').focus(); return; }
     const inboxItem = event.target.closest('[data-open-reply]');
     if (inboxItem) { openReply(inboxItem.dataset.openReply, inboxItem.dataset.assignee); return; }
     if (event.target.closest('[data-task-done-open]')) { doneOpen.add(article.dataset.task); draw(); root.querySelector('[data-done-input="' + CSS.escape(article.dataset.task) + '"]')?.focus(); return; }
@@ -264,7 +283,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       const attachments = await uploadAll('new', msg); msg.textContent = 'Đang giao việc…';
       const result = await api('POST', { ...payload, attachments, request_id: requestId });
       attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; lastPayload = ''; requestId = crypto.randomUUID();
-      msg.textContent = 'Đã giao cho ' + result.assigned + ' nhân sự.'; lastJson = ''; await load();
+      msg.textContent = 'Đã giao cho ' + result.assigned + ' nhân sự. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
     } catch (error) { msg.textContent = error.message + ' Nội dung vẫn được giữ để thử lại.'; }
     finally { button.disabled = false; }
   });
