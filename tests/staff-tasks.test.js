@@ -61,6 +61,8 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     if (url.pathname === '/rest/v1/staff_tasks' && url.searchParams.get('id')) return json(taskRow);
     if (url.pathname === '/rest/v1/staff_task_assignees' && (init.method || 'GET') === 'GET' && url.searchParams.get('task_id') && url.searchParams.get('assignee_id')?.startsWith('eq.')) return json(taskRow && [tien.id, nam.id].includes(url.searchParams.get('assignee_id').slice(3)) ? { task_id: taskRow.id } : null);
     if (url.pathname === '/rest/v1/staff_task_messages' && init.method === 'POST') { inserted.push(JSON.parse(init.body)); return json(null, 201); }
+    if (url.pathname === '/rest/v1/staff_task_messages' && url.searchParams.get('request_id')) return json(null);
+    if (url.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: url.pathname.replace('/storage/v1', '') + '?token=tok' });
     if (url.pathname === '/rest/v1/staff_task_messages') return json(inserted.map((m, i) => ({ id: String(i), ...m, created_at: '2026-12-12T10:00:00Z' })));
     return json([]);
   };
@@ -80,6 +82,14 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     caller = lead2; r = await call('POST', { action: 'task-reply', task_id: taskId, assignee_id: tien.id, body: 'OK em', request_id: randomUUID() }); assert.equal(r.status, 200); assert.equal(inserted[1].assignee_id, tien.id);
     caller = manager; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200);
     caller = tien; r = await call('POST', { action: 'task-reply', task_id: taskId, body: '', request_id: randomUUID() }); assert.equal(r.status, 400);
+    // Attachments: a reply may be only a link; unsafe links and files that were never uploaded are refused.
+    r = await call('POST', { action: 'task-reply', task_id: taskId, body: '', attachments: [{ type: 'link', url: 'zalo.me/abc' }], request_id: randomUUID() });
+    assert.equal(r.status, 200); assert.deepEqual(inserted.at(-1).attachments, [{ type: 'link', url: 'https://zalo.me/abc' }]); assert.equal(inserted.at(-1).body, '');
+    r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', attachments: [{ type: 'link', url: 'javascript:alert(1)' }], request_id: randomUUID() }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', attachments: [{ type: 'file', id: randomUUID(), fileName: 'anh.jpg', size: 1000 }], request_id: randomUUID() }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-file-prepare', fileName: 'Bao gia.pdf', size: 2048 }); assert.equal(r.status, 200); assert.ok(r.payload.path.startsWith(tien.id + '/')); assert.ok(r.payload.path.endsWith('.pdf')); assert.equal(r.payload.token, 'tok');
+    r = await call('POST', { action: 'task-file-prepare', fileName: 'virus.exe', size: 2048 }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-file-prepare', fileName: 'big.jpg', size: 30 * 1024 * 1024 }); assert.equal(r.status, 400);
     taskRow = { ...taskRow, cancelled_at: '2026-12-12T00:00:00Z' }; r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', request_id: randomUUID() }); assert.equal(r.status, 409);
     missing = true; r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 503); assert.equal(r.payload.ready, false);
   } finally { globalThis.fetch = oldFetch; }

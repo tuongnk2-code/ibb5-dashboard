@@ -42,5 +42,24 @@ export function resolveAssignees(caller, profiles, input) {
   return { team, ids: chosen.map(p => p.id) };
 }
 
+// Attachments on a task or a reply: files uploaded to a private bucket (path = owner/id.ext) and http(s) links.
+export const TASK_FILE_BUCKET = 'staff-task-files';
+export const TASK_FILE_LIMIT = 20 * 1024 * 1024;
+export const TASK_ATTACHMENT_MAX = 6;
+export const TASK_FILE_ACCEPT = '.pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+export const isTaskImage = ext => ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+export function validateTaskFile(input, types) {
+  const fileName = String(input?.fileName || '').trim().slice(-120), extension = fileName.split('.').at(-1).toLowerCase(), mime = types[extension];
+  if (!fileName || /[\x00-\x1f/\\]/.test(fileName) || !mime || !fileName.includes('.')) throw new Error('Chỉ đính kèm ảnh (JPG, PNG, WebP), PDF, Word, Excel, PowerPoint.');
+  if (!Number.isInteger(input.size) || input.size <= 0 || input.size > TASK_FILE_LIMIT) throw new Error('Mỗi tệp tối đa 20 MB và phải có nội dung.');
+  return { fileName, extension, mime, size: input.size };
+}
+export function normalizeLink(value) {
+  let text = String(value || '').trim(); if (!/^https?:\/\//i.test(text)) text = 'https://' + text;
+  let url; try { url = new URL(text); } catch { throw new Error('Link không hợp lệ.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.') || url.href.length > 600 || url.username || url.password) throw new Error('Link không hợp lệ (chỉ nhận http/https).');
+  return url.href;
+}
+
 export const taskProgress = assignees => ({ done: assignees.filter(a => a.done_at).length, total: assignees.length });
 export const isOverdue = (task, today) => !!task.due_date && task.due_date < today;

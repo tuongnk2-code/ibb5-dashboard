@@ -1,16 +1,45 @@
 import { teamOf, reportDay } from '../js/dailyReportModel.js';
-import { canAssignTasks, assignableProfiles, validateTask, resolveAssignees } from '../js/staffTaskModel.js';
+import { randomUUID } from 'node:crypto';
+import { canAssignTasks, assignableProfiles, validateTask, resolveAssignees, validateTaskFile, normalizeLink, isTaskImage, TASK_FILE_BUCKET, TASK_FILE_LIMIT, TASK_ATTACHMENT_MAX } from '../js/staffTaskModel.js';
+import { DOCUMENT_TYPES, matchesDocumentHeader } from '../js/channelDocumentModel.js';
 
 const check = result => { if (result.error) throw result.error; return result.data; };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
-const TASK_FIELDS = 'id,title,body,due_date,scope,target_team,created_by,created_at,cancelled_at';
+const TASK_FIELDS = 'id,title,body,due_date,scope,target_team,created_by,created_at,cancelled_at,attachments';
 export const NOT_READY_CODES = ['42P01', 'PGRST205', 'PGRST202', '42883'];
 
 export const isTaskRequest = req => (req.method === 'GET' && req.query?.tasks === 'mine') || (req.method === 'POST' && typeof req.body?.action === 'string' && req.body.action.startsWith('task-'));
 
 async function loadProfiles(admin) {
   return check(await admin.from('profiles').select('id,acc,full_name,role'));
+}
+
+class InputError extends Error {}
+const publicAttachments = list => (list || []).map(({ path, ...item }) => item);
+
+// Checks attachments sent with a task or a reply. Files must already be uploaded by this caller
+// (path is built from the caller id, never taken from the client) and match their declared type and size.
+async function readAttachments(admin, caller, input) {
+  if (input == null) return [];
+  if (!Array.isArray(input) || input.length > TASK_ATTACHMENT_MAX) throw new InputError('Tối đa ' + TASK_ATTACHMENT_MAX + ' đính kèm mỗi lần.');
+  const out = [];
+  for (const item of input) {
+    if (item?.type === 'link') { try { out.push({ type: 'link', url: normalizeLink(item.url) }); } catch (error) { throw new InputError(error.message); } continue; }
+    if (item?.type !== 'file' || !uuid(item.id)) throw new InputError('Đính kèm không hợp lệ.');
+    let file; try { file = validateTaskFile(item, DOCUMENT_TYPES); } catch (error) { throw new InputError(error.message); }
+    const path = caller.id + '/' + item.id.toLowerCase() + '.' + file.extension;
+    const info = await admin.storage.from(TASK_FILE_BUCKET).info(path);
+    if (info.error || Number(info.data?.size ?? info.data?.metadata?.size) !== file.size) throw new InputError('Tệp "' + file.fileName + '" chưa tải lên xong. Anh/chị thử lại.');
+    const signed = check(await admin.storage.from(TASK_FILE_BUCKET).createSignedUrl(path, 60));
+    const response = await fetch(signed.signedUrl, { headers: { Range: 'bytes=0-31' }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.body) throw new InputError('Chưa kiểm tra được tệp vừa tải. Anh/chị thử lại.');
+    const reader = response.body.getReader(), bytes = [];
+    try { while (bytes.length < 12) { const chunk = await reader.read(); if (chunk.done) break; bytes.push(...chunk.value.slice(0, 32 - bytes.length)); } } finally { await reader.cancel(); }
+    if (!matchesDocumentHeader(file.extension, bytes)) throw new InputError('Nội dung tệp "' + file.fileName + '" không đúng định dạng.');
+    out.push({ type: 'file', id: item.id.toLowerCase(), name: file.fileName, ext: file.extension, size: file.size, image: isTaskImage(file.extension), path });
+  }
+  return out;
 }
 
 export async function handleStaffTasks(req, res, { admin, caller }) {
@@ -23,8 +52,34 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       let task, target;
       try { task = validateTask(input); target = resolveAssignees(caller, await loadProfiles(admin), input); }
       catch (error) { if (error.code) throw error; return fail(res, 400, error.message); }
+      const attachments = await readAttachments(admin, caller, input.attachments);
       const id = check(await admin.rpc('create_staff_task', { p_title: task.title, p_body: task.body, p_due: task.due_date, p_scope: task.scope, p_team: target.team, p_creator: caller.id, p_request: input.request_id, p_assignees: target.ids }));
+      if (attachments.length) check(await admin.from('staff_tasks').update({ attachments }).eq('id', id).eq('created_by', caller.id));
       return res.status(201).json({ id, assigned: target.ids.length });
+    }
+    if (input.action === 'task-file-prepare') {
+      let file; try { file = validateTaskFile(input, DOCUMENT_TYPES); } catch (error) { return fail(res, 400, error.message); }
+      const id = randomUUID(), path = caller.id + '/' + id + '.' + file.extension;
+      const upload = check(await admin.storage.from(TASK_FILE_BUCKET).createSignedUploadUrl(path, { upsert: false }));
+      return res.status(200).json({ id, path, token: upload.token, bucket: TASK_FILE_BUCKET, mime: file.mime, maxSize: TASK_FILE_LIMIT });
+    }
+    if (input.action === 'task-file-url') {
+      if (!uuid(input.task_id) || !uuid(input.file_id)) return fail(res, 400, 'Tệp không hợp lệ.');
+      const fileId = input.file_id.toLowerCase();
+      const task = check(await admin.from('staff_tasks').select('id,created_by,attachments').eq('id', input.task_id).maybeSingle());
+      if (!task) return fail(res, 404, 'Không tìm thấy tệp.');
+      const isAssignee = !!check(await admin.from('staff_task_assignees').select('task_id').eq('task_id', task.id).eq('assignee_id', caller.id).maybeSingle());
+      const lead = caller.id === task.created_by || caller.role === 'manager';
+      let file = (task.attachments || []).find(a => a.type === 'file' && a.id === fileId);
+      if (file && !lead && !isAssignee) file = null;
+      if (!file) {
+        const messages = check(await admin.from('staff_task_messages').select('assignee_id,attachments').eq('task_id', task.id).neq('attachments', '[]').limit(500));
+        const message = messages.find(m => (m.attachments || []).some(a => a.type === 'file' && a.id === fileId));
+        if (message && (lead || message.assignee_id === caller.id)) file = message.attachments.find(a => a.id === fileId);
+      }
+      if (!file) return fail(res, 404, 'Không tìm thấy tệp hoặc không có quyền xem.');
+      const signed = check(await admin.storage.from(TASK_FILE_BUCKET).createSignedUrl(file.path, 600, input.download ? { download: file.name } : {}));
+      return res.status(200).json({ url: signed.signedUrl });
     }
     if (['task-done', 'task-undo'].includes(input.action)) {
       if (!uuid(input.task_id)) return fail(res, 400, 'Công việc không hợp lệ.');
@@ -55,16 +110,21 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       if (input.action === 'task-reply') {
         if (task.cancelled_at) return fail(res, 409, 'Công việc đã được hủy.');
         const body = typeof input.body === 'string' ? input.body.trim() : '';
-        if (!body || body.length > 2000 || !uuid(input.request_id)) return fail(res, 400, 'Nhập nội dung từ 1 đến 2.000 ký tự.');
-        const result = await admin.from('staff_task_messages').insert({ ...thread, author_id: caller.id, body, request_id: input.request_id });
-        if (result.error && result.error.code !== '23505') throw result.error;
+        if (body.length > 2000 || !uuid(input.request_id)) return fail(res, 400, 'Nội dung tối đa 2.000 ký tự.');
+        const existing = check(await admin.from('staff_task_messages').select('id').eq('author_id', caller.id).eq('request_id', input.request_id).maybeSingle());
+        if (!existing) {
+          const attachments = await readAttachments(admin, caller, input.attachments);
+          if (!body && !attachments.length) return fail(res, 400, 'Nhập nội dung hoặc đính kèm ảnh, tệp, link.');
+          const result = await admin.from('staff_task_messages').insert({ ...thread, author_id: caller.id, body, attachments, request_id: input.request_id });
+          if (result.error && result.error.code !== '23505') throw result.error;
+        }
       }
-      const messages = check(await admin.from('staff_task_messages').select('id,author_id,body,created_at').eq('task_id', task.id).eq('assignee_id', assigneeId).order('created_at').limit(300));
+      const messages = check(await admin.from('staff_task_messages').select('id,author_id,body,attachments,created_at').eq('task_id', task.id).eq('assignee_id', assigneeId).order('created_at').limit(300));
       const now = new Date().toISOString();
       if (caller.id === assigneeId) check(await admin.from('staff_task_assignees').update({ assignee_read_at: now, seen_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
       else if (caller.id === task.created_by) check(await admin.from('staff_task_assignees').update({ creator_read_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
       const people = new Map((await loadProfiles(admin)).map(p => [p.id, p]));
-      return res.status(200).json({ messages: messages.map(m => ({ ...m, author: displayName(people.get(m.author_id)), mine: m.author_id === caller.id })) });
+      return res.status(200).json({ messages: messages.map(m => ({ ...m, attachments: publicAttachments(m.attachments), author: displayName(people.get(m.author_id)), mine: m.author_id === caller.id })) });
     }
     if (input.action === 'task-cancel') {
       if (!uuid(input.task_id)) return fail(res, 400, 'Công việc không hợp lệ.');
@@ -76,6 +136,7 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
     }
     return fail(res, 400, 'Thao tác công việc không hợp lệ.');
   } catch (error) {
+    if (error instanceof InputError) return fail(res, 400, error.message);
     if (NOT_READY_CODES.includes(error.code)) return fail(res, 503, 'Tính năng giao việc chưa sẵn sàng trên máy chủ.', { ready: false });
     console.error('staff-tasks:', error.code || error.name || 'server-error');
     return fail(res, 500, 'Chưa thể tải hoặc lưu công việc. Vui lòng thử lại.');
@@ -102,13 +163,13 @@ async function readTasks(admin, caller) {
   const name = id => displayName(byId.get(id));
   const assigned = mine.filter(row => !row.done_at || Date.now() - Date.parse(row.done_at) < 30 * 86400000).map(row => {
     const thread = myMessages.filter(m => m.task_id === row.task_id);
-    return { ...row.task, seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
+    return { ...row.task, attachments: publicAttachments(row.task.attachments), seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
   });
   const repliesInbox = [];
-  const createdOut = created.map(task => ({ ...task, from: name(task.created_by), assignees: task.assignees.map(a => {
+  const createdOut = created.map(task => ({ ...task, attachments: publicAttachments(task.attachments), from: name(task.created_by), assignees: task.assignees.map(a => {
     const thread = createdMessages.filter(m => m.task_id === task.id && m.assignee_id === a.assignee_id);
     const unread = task.created_by === caller.id ? thread.filter(m => m.author_id === a.assignee_id && after(m.created_at, a.creator_read_at)) : [];
-    if (unread.length) repliesInbox.push({ task_id: task.id, title: task.title, assignee_id: a.assignee_id, name: name(a.assignee_id), unread: unread.length, last_body: unread.at(-1).body.slice(0, 200), last_at: unread.at(-1).created_at });
+    if (unread.length) repliesInbox.push({ task_id: task.id, title: task.title, assignee_id: a.assignee_id, name: name(a.assignee_id), unread: unread.length, last_body: unread.at(-1).body.slice(0, 200) || 'Đã gửi đính kèm', last_at: unread.at(-1).created_at });
     const { creator_read_at, ...rest } = a;
     return { ...rest, name: name(a.assignee_id), team: teamOf(byId.get(a.assignee_id) || {}), reply_count: thread.length, unread: unread.length };
   }).sort((a, b) => (a.team || 9) - (b.team || 9) || a.name.localeCompare(b.name)) }));
