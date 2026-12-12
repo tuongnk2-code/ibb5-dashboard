@@ -19,8 +19,13 @@
 .st-done{display:flex;gap:8px;margin-top:8px}
 .st-done input,.st-form input,.st-form textarea,.st-form select{box-sizing:border-box;border:1px solid #bed2ec;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px}
 .st-done input{flex:1;min-width:0}
-.st-new-task{margin:4px 0 6px;border:1px solid #c4dff7;border-radius:12px;background:#f7fbff;padding:6px 12px}
-.st-new-task summary{cursor:pointer;font-weight:750;color:#0b63c4;padding:6px 0}
+.st-new-task{margin:0 0 10px;border:1px solid #c4dff7;border-radius:12px;background:#f7fbff;padding:8px 12px}
+.st-new-task[hidden]{display:none}
+.st-manage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 8px}
+.st-root .st-manage-head h4{margin:0}
+.st-count{color:#6a84a3;font-weight:600}
+.rc-dialog .st-root .st-new-toggle{border-radius:999px;padding:7px 14px;font-weight:750;white-space:nowrap}
+.rc-dialog .st-root .st-new-toggle[aria-expanded=true]{background:#fff;color:#0b63c4;border-color:#8fc0f3}
 .st-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0 8px}
 .st-form label{display:grid;gap:5px;font-size:13px;font-weight:600}
 .st-form .st-wide,.st-form fieldset,.st-form .st-row{grid-column:1/-1}

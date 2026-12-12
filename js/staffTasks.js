@@ -120,14 +120,14 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     const scopes = data.isManager
       ? '<label><input type="radio" name="scope" value="all" checked> Cả phòng</label><label><input type="radio" name="scope" value="team"> Bầy <select name="team">' + teams.map(t => '<option value="' + t + '">' + t + '</option>').join('') + '</select></label>'
       : '<label><input type="radio" name="scope" value="team" checked> Cả bầy ' + esc(data.myTeam) + '</label>';
-    return '<details class="st-new-task"' + (data.created.length ? '' : ' open') + '><summary>+ Giao việc mới</summary><form class="st-form">'
+    return '<div class="st-new-task"' + (data.created.length ? ' hidden' : '') + '><form class="st-form">'
       + '<label class="st-wide">Tên công việc<input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
       + '<label class="st-wide">Nội dung<textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
       + '<div class="st-wide">' + composerHtml('new') + '</div>'
       + '<label>Hạn hoàn thành<input type="date" name="due_date" min="' + data.today + '"></label>'
       + '<fieldset><legend>Giao cho</legend><div class="st-scopes">' + scopes + '<label><input type="radio" name="scope" value="person"> Chọn nhân sự</label></div>'
       + '<div class="st-people" hidden>' + teams.map(t => '<div><b>Bầy ' + t + '</b>' + data.people.filter(p => p.team === t).map(p => '<label><input type="checkbox" name="person" value="' + esc(p.id) + '"> ' + esc(p.acc.replace(/^DNG\./, '')) + '</label>').join('') + '</div>').join('') + '</div></fieldset>'
-      + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><span class="st-msg" role="status"></span></div></form></details>';
+      + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><button type="button" data-new-task-close>Thu gọn</button><span class="st-msg" role="status"></span></div></form></div>';
   }
 
   function drawCreated() {
@@ -144,10 +144,12 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     }).join('') : '<p class="st-empty">Chưa có việc nào được giao.</p>';
   }
 
+  function syncNewTask() { const panel = manageBox.querySelector('.st-new-task'), toggle = manageBox.querySelector('[data-new-task-toggle]'); if (!panel || !toggle) return; toggle.setAttribute('aria-expanded', String(!panel.hidden)); toggle.textContent = panel.hidden ? '+ Giao việc mới' : '× Đóng mẫu giao việc'; }
   function drawManage() {
     manageBox.hidden = view !== 'assigned' || !data?.canAssign;
     if (manageBox.hidden || !data) return;
-    if (!formReady) { manageBox.innerHTML = formHtml() + '<h4>Việc đã giao</h4><div class="st-created"></div>'; formReady = true; }
+    if (!formReady) { manageBox.innerHTML = '<div class="st-manage-head"><h4>Việc đã giao <span class="st-count"></span></h4><button type="button" class="st-primary st-new-toggle" data-new-task-toggle aria-expanded="false">+ Giao việc mới</button></div>' + formHtml() + '<div class="st-created"></div>'; formReady = true; syncNewTask(); }
+    manageBox.querySelector('.st-count').textContent = data.created.length ? '· ' + data.created.length : '';
     drawCreated();
   }
 
@@ -228,6 +230,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       fileUrl(fileButton.dataset.fileTask, fileButton.dataset.file).then(url => { if (win) win.location.href = url; else location.href = url; }).catch(error => { win?.close(); alert(error.message); });
       return;
     }
+    if (event.target.closest('[data-new-task-toggle],[data-new-task-close]')) { const panel = manageBox.querySelector('.st-new-task'); panel.hidden = !panel.hidden; syncNewTask(); if (!panel.hidden) panel.querySelector('[name=title]').focus(); return; }
     const inboxItem = event.target.closest('[data-open-reply]');
     if (inboxItem) { openReply(inboxItem.dataset.openReply, inboxItem.dataset.assignee); return; }
     if (event.target.closest('[data-task-done-open]')) { doneOpen.add(article.dataset.task); draw(); root.querySelector('[data-done-input="' + CSS.escape(article.dataset.task) + '"]')?.focus(); return; }
