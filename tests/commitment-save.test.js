@@ -11,7 +11,7 @@ test('commitment views use manager / team / own permissions without mutating sha
   assert.deepEqual(Object.keys(scopeCommitmentRow(row,{id:'lead',role:'lead',acc:'DNG.HoaNTB6'}).data.staff),['DNG.ManLM3','DNG.HoaNTB6']);
   assert.deepEqual(Object.keys(scopeCommitmentRow(row,{id:'staff',role:'staff',acc:'dng.manlm3'}).data.staff),['DNG.ManLM3']);
   assert.deepEqual(scopeCommitmentRow(row,{id:'unknown',role:'staff'}).data.staff,{});
-  const metrics=scopeCommitmentRow(row,{role:'lead',acc:'DNG.HoaNTB6'}).data.performanceStaff;assert.deepEqual(metrics['DNG.Vypv'],{value:45,status:'approved'});assert.equal(metrics['DNG.ChuongHM'],undefined);assert.deepEqual(scopeCommitmentRow(row,{role:'staff',acc:'DNG.ManLM3'}).data.performanceStaff,{});assert.deepEqual(scopeCommitmentRow(row,{role:'lead',acc:'UNKNOWN'}).data.performanceStaff,{});
+  const metrics=scopeCommitmentRow(row,{role:'lead',acc:'DNG.HoaNTB6'}).data.performanceStaff;assert.deepEqual(metrics['DNG.Vypv'],{value:45,status:'approved'});assert.equal(metrics['DNG.ChuongHM'],undefined);assert.deepEqual(scopeCommitmentRow(row,{role:'staff',acc:'DNG.ManLM3'}).data.performanceStaff['DNG.Vypv'],{value:45,status:'approved'});assert.deepEqual(Object.keys(scopeCommitmentRow(row,{role:'staff',acc:'DNG.ManLM3'}).data.staff),['DNG.ManLM3']);assert.deepEqual(scopeCommitmentRow(row,{role:'ctv',acc:'DNG.ManLM3'}).data.performanceStaff,{});assert.deepEqual(scopeCommitmentRow(row,{role:'lead',acc:'UNKNOWN'}).data.performanceStaff,{});
   assert.equal(Object.keys(row.data.staff).length,4);
   assert.deepEqual(commitmentTarget(row.data,'submit','DNG.ManLM3'),{value:40,status:'approved',plan:'',submittedAt:null,reviewedAt:null});
   assert.equal(commitmentTarget(row.data,'submit','MISSING'),null);

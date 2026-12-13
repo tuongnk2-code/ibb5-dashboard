@@ -8,7 +8,8 @@ export function canViewCommitment(profile, acc) {
 }
 export function scopeCommitmentRow(row, profile) {
   if (!row?.key.startsWith('commit:') || profile.role === 'manager' || !row.data) return row;
-  const performanceStaff=profile.role==='lead'&&teamOf(profile)!==null?Object.fromEntries(Object.entries(row.data.staff||{}).filter(([,v])=>v.status==='approved'&&Number.isInteger(v.value)).map(([acc,v])=>[acc,{value:v.value,status:'approved'}])):{};
+  // Tab Hiệu suất: trưởng bầy và nhân viên đều xem đủ cam kết đã duyệt của toàn phòng (chỉ số, không gồm kế hoạch).
+  const performanceStaff=['lead','staff'].includes(profile.role)&&teamOf(profile)!==null?Object.fromEntries(Object.entries(row.data.staff||{}).filter(([,v])=>v.status==='approved'&&Number.isInteger(v.value)).map(([acc,v])=>[acc,{value:v.value,status:'approved'}])):{};
   return { ...row, data: { ...row.data, performanceStaff, staff: Object.fromEntries(Object.entries(row.data.staff || {}).filter(([acc]) => canViewCommitment(profile, acc))) } };
 }
 export function commitmentTarget(data, action, acc) {
