@@ -20,3 +20,4 @@
 .q-sheet :is(.q-doc-customer p,.q-doc-package p,.q-doc-terms p){line-height:1.55;color:#3e5d77}
 .q-sheet .q-doc-table th{font-weight:700;line-height:1.4}
 .q-sheet .q-doc-table td{line-height:1.45}
+.q-sheet .q-doc-table .q-doc-monthly{font-size:1.2em;font-weight:800;color:#0b3d7a}
