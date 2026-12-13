@@ -11,7 +11,9 @@ self.addEventListener('push',event=>{
  event.waitUntil((async()=>{
   let data={};try{data=event.data?.json()||{};}catch{}
   const badge=Number.isInteger(data.badge)?Math.max(0,Math.min(data.badge,99999)):0;
-  await self.registration.showNotification(typeof data.title==='string'?data.title.slice(0,80):'IBB5 · Thông báo mới',{body:typeof data.body==='string'?data.body.slice(0,220):'Mở IBB5 để xem thông báo mới.',icon:'/icons/ibb5-192.png',tag:'ibb5-phone-summary',data:{inbox:true},timestamp:Date.now()});
+  // iPhone chỉ báo (rung/hiện băng rôn) khi có thông báo mới; thay thế cùng tag có thể diễn ra im lặng.
+  try{(await self.registration.getNotifications({tag:'ibb5-phone-summary'})).forEach(n=>n.close());}catch{}
+  await self.registration.showNotification(typeof data.title==='string'?data.title.slice(0,80):'IBB5 · Thông báo mới',{body:typeof data.body==='string'?data.body.slice(0,220):'Mở IBB5 để xem thông báo mới.',icon:'/icons/ibb5-192.png',tag:'ibb5-phone-summary',renotify:true,data:{inbox:true},timestamp:Date.now()});
   try{if(badge>0)await self.navigator.setAppBadge?.(badge);else await self.navigator.clearAppBadge?.();}catch{}
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});windows.forEach(client=>client.postMessage({type:'IBB5_PUSH_RECEIVED',kind:data.kind==='test'?'test':'summary'}));
  })());
