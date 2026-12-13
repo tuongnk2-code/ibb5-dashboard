@@ -32,7 +32,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   function renderAIMode(){aiMode.disabled=false;aiMode.textContent=aiConfigured?(aiEnabled?'AI: Bật':'AI: Tắt'):'Kết nối AI';aiMode.setAttribute('aria-pressed',String(aiEnabled));$('.chat-foot').textContent=aiEnabled?'AI phân tích câu hỏi và số liệu tổng hợp trong quyền xem. Anh kiểm tra bản nháp trước khi lưu.':sampleFoot;}
   async function checkAI(){try{aiMode.disabled=true;const status=await assistantAIRequest();aiConfigured=status.configured===true;aiEnabled=aiConfigured;renderAIMode();if(!aiConfigured)$('.chat-foot').textContent='AI chưa được cấu hình trên máy chủ. Hiện dùng câu hỏi mẫu.';}catch{aiConfigured=false;aiEnabled=false;renderAIMode();$('.chat-foot').textContent='Chưa kết nối được AI. Hiện dùng câu hỏi mẫu; bấm Kết nối AI để kiểm tra lại.';}}
   const details=installAgedContractDetails({button:null,id:'assistantContractDialog',getRows:()=>selectedRows,getAsOf:()=>selectedDay,canView:visible,getTitle:()=>selectedTitle,getDescription:()=> 'Dữ liệu lúc trả lời · Ngày chốt '+date(selectedDay)});
-  function open(){const fresh=launcher.classList.contains('has-brief');launcher.classList.remove('has-brief');launcher.removeAttribute('data-brief');panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');input.focus({preventScroll:true});checkAI();const brief=[...log.querySelectorAll('.chat-brief')].at(-1);if(fresh&&brief)log.scrollTop=brief.offsetTop-log.offsetTop;}
+  function open(){const fresh=launcher.classList.contains('has-brief');launcher.classList.remove('has-brief');launcher.removeAttribute('data-brief');markBriefRead();panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');input.focus({preventScroll:true});checkAI();const brief=[...log.querySelectorAll('.chat-brief')].at(-1);if(fresh&&brief)log.scrollTop=brief.offsetTop-log.offsetTop;}
   function close(){panel.hidden=true;launcher.hidden=false;launcher.setAttribute('aria-expanded','false');launcher.focus();}
   $('[data-chat-close]').onclick=close;
   panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();close();}});
@@ -193,7 +193,21 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
   // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 08:00 (bầy + cá nhân) · Nhân viên 08:00 (cá nhân) ----
   const briefRole=()=>{const p=getProfile();if(p?.role==='manager')return 'manager';if(!p?.acc||!STAFF_ROSTER.some(s=>normalize(s.acc)===normalize(p.acc)))return null;return p.role==='lead'?'lead':p.role==='staff'?'staff':null;};
-  const briefKey=()=>'ibb5_morning_brief_v1:'+(getProfile()?.id||getProfile()?.acc||'manager');
+  // Bản tin trong ngày được lưu trên thiết bị để mở lại app (điện thoại) vẫn còn, và chuông biết còn bản tin chưa xem.
+  const briefKey=()=>'ibb5_morning_brief_v2:'+(getProfile()?.id||getProfile()?.acc||'manager');
+  const readBriefRecord=()=>{try{const record=JSON.parse(localStorage.getItem(briefKey())||'null');return record&&record.day===reportDay()&&record.brief?.sections?record:null;}catch{return null;}};
+  const saveBriefRecord=record=>{try{localStorage.setItem(briefKey(),JSON.stringify(record));}catch{}};
+  const briefChanged=()=>document.dispatchEvent(new Event('ibb5-morning-brief-updated'));
+  function markBriefRead(){const record=readBriefRecord();if(record&&!record.read){saveBriefRecord({...record,read:true});briefChanged();}}
+  window.IBB5_MORNING_BRIEF_STATE=()=>{const record=readBriefRecord();return record?{day:record.day,title:record.brief.title,unread:!record.read}:null;};
+  window.IBB5_OPEN_MORNING_BRIEF=()=>{launcher.classList.add('has-brief');open();};
+  function renderBrief(record){
+    const reply=message(record.brief.title+'\n'+record.who+' · gửi lúc '+record.sentAt+'.');reply.classList.add('chat-brief');
+    record.brief.sections.forEach(section=>{const block=element('p');if(section.tone)block.dataset.tone=section.tone;block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
+    if(!record.lateLoaded)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
+    reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
+  }
+  function showBriefBadge(){if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
   let briefBusy=false;
   async function lateFor(asOf){
     const start=asOf.slice(0,7)+'-01',session=await getSession();if(!session?.access_token)return null;
@@ -216,22 +230,21 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
       if(role!=='manager'&&normalize(acc)===LATE_FEE_TRACKER)brief.sections.push(lateFeeSection(late,asOf));
       if(!brief.sections.length)return false;
       const who=role==='manager'?'Toàn phòng · chỉ Trưởng phòng xem được':role==='lead'?'Bầy của bạn và kết quả cá nhân · chỉ bạn xem được':'Kết quả cá nhân · chỉ bạn xem được';
-      const reply=message(brief.title+'\n'+who+' · gửi lúc '+new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})+'.');reply.classList.add('chat-brief');
-      brief.sections.forEach(section=>{const block=element('p');if(section.tone)block.dataset.tone=section.tone;block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
-      if(!late)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
-      reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
+      const record={day,brief,who,lateLoaded:!!late,sentAt:new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}),read:manual||!panel.hidden};
+      renderBrief(record);if(day===reportDay())saveBriefRecord(record);briefChanged();
       return true;
     }catch(err){if(manual)note('Chưa tạo được bản tin: '+err.message);return false;}
     finally{briefBusy=false;}
   }
   async function briefTick(){
-    const role=briefRole();if(!role)return;let last=null;try{last=localStorage.getItem(briefKey());}catch{}
-    const day=morningBriefDue(new Date(),last,briefTimeFor(role));if(!day)return;
-    if(await postMorningBrief(day)){try{localStorage.setItem(briefKey(),day);}catch{}if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
+    const role=briefRole();if(!role)return;
+    const day=morningBriefDue(new Date(),readBriefRecord()?.day||null,briefTimeFor(role));if(!day)return;
+    if(await postMorningBrief(day)&&!readBriefRecord()?.read)showBriefBadge();
   }
   if(getMorningBriefInput){
     const quick=$('.chat-quick'),briefButton=element('button','Bản tin sáng');briefButton.type='button';briefButton.hidden=!briefRole();
     briefButton.onclick=()=>{message('Bản tin sáng','user');postMorningBrief(reportDay(),{manual:true});};quick.prepend(briefButton);
+    const stored=briefRole()&&readBriefRecord();if(stored){renderBrief(stored);if(!stored.read)showBriefBadge();briefChanged();}
     setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!briefRole();briefTick();},60000);
   }
   $('.chat-composer').onsubmit=event=>{event.preventDefault();send(input.value);};

@@ -78,7 +78,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   }
 
   function unseen() {
-    if (!data) return 0;
+    // Dữ liệu giao việc lỗi/thiếu không được làm hỏng cả số đếm trên chuông.
+    if (!data || !Array.isArray(data.assigned)) return 0;
     return data.assigned.filter(t => !t.done_at && !t.seen_at && !seenSent.has(t.id)).length
       + data.assigned.reduce((n, t) => n + (openThreads.has(key(t.id)) ? 0 : t.unread_replies || 0), 0)
       + (data.repliesInbox || []).reduce((n, r) => n + (openThreads.has(key(r.task_id, r.assignee_id)) ? 0 : r.unread), 0);
