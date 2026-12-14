@@ -1,22 +1,35 @@
-import { validDay, reportDay } from './dailyReportModel.js';
+import { validDay, reportDay, teamOf } from './dailyReportModel.js';
 export const MATERIAL_ITEMS=['20050464 - Mũ bảo hiểm','20051741 - Áo mưa'];
 export const MATERIAL_BUCKET='sales-channel-documents';
 export const MATERIAL_PHOTO_LIMIT=3*1024*1024;
-export const MATERIAL_STATES={requested:'Chờ xuất',issued:'Đang hoàn ứng',completed:'Đã hoàn ứng',rejected:'Từ chối'};
+export const MATERIAL_STATES={requested:'Chờ TB duyệt',issued:'Đang hoàn ứng',completed:'Đã hoàn ứng',rejected:'Từ chối'};
 export function materialTotals(data){const receipts=data.receipts||[];const approved=receipts.filter(r=>r.status==='approved').reduce((n,r)=>n+r.quantity,0),pending=receipts.filter(r=>r.status==='pending').reduce((n,r)=>n+r.quantity,0);const issued=data.issuedQuantity||0;return {issued,approved,pending,remaining:issued-approved,available:issued-approved-pending};}
 const text=(value,label,max=500)=>{if(typeof value!=='string'||value.trim().length>max||!value.trim())throw Error('Cần nhập '+label+'.');return value.trim();};
 const quantity=v=>{const n=Number(v);if(!Number.isInteger(n)||n<1||n>10000)throw Error('Số lượng phải từ 1 đến 10.000.');return n;};
-export function materialRequest(input,now=new Date()){
- const due=input.due||'';if(due&&(!validDay(due)||due<reportDay(now)))throw Error('Hạn hoàn ứng phải từ hôm nay.');
- const count=quantity(input.quantity);return {item:text(input.item,'vật phẩm',180),quantity:count,due,note:String(input.note||'').slice(0,1500),status:'issued',issuedQuantity:count,issuedAt:now.toISOString(),receipts:[],photos:[],createdAt:now.toISOString()};
+// Bầy do Trưởng phòng kiêm Trưởng bầy: phiếu ứng của bầy này do TP duyệt.
+export const MANAGER_LED_TEAMS=[2];
+// Người duyệt phiếu ứng: Trưởng bầy của nhân sự. TB/TP tự ứng, bầy TP kiêm nhiệm, hoặc bầy chưa có TB thì TP duyệt.
+export function materialApprovers(owner,profiles){
+ const managers=profiles.filter(p=>p.role==='manager'),team=owner?teamOf(owner):null;
+ if(!owner||owner.role!=='staff'||!team||MANAGER_LED_TEAMS.includes(team))return managers;
+ const leads=profiles.filter(p=>p.role==='lead'&&p.id!==owner.id&&teamOf(p)===team);return leads.length?leads:managers;
 }
-export function changeMaterial(data,input,{manager=false,owner=false,actor='',now=new Date()}={}){
+export const canApproveMaterial=(caller,owner,profiles)=>caller?.role==='manager'||materialApprovers(owner,profiles).some(p=>p.id===caller?.id);
+export function materialRequest(input,now=new Date(),{approved=false,actor='',ownerIsActor=true}={}){
+ const due=input.due||'';if(due&&(!validDay(due)||due<reportDay(now)))throw Error('Hạn hoàn ứng phải từ hôm nay.');
+ const count=quantity(input.quantity),stamp=now.toISOString(),base={item:text(input.item,'vật phẩm',180),quantity:count,due,note:String(input.note||'').slice(0,1500),receipts:[],photos:[],createdAt:stamp};
+ if(!approved)return {...base,status:'requested',issuedQuantity:0,approval:{status:'pending',requestedAt:stamp}};
+ return {...base,status:'issued',issuedQuantity:count,issuedAt:stamp,issuedBy:actor,approval:{status:'approved',by:actor,at:stamp,auto:true,seenAt:ownerIsActor?stamp:null}};
+}
+export function changeMaterial(data,input,{manager=false,approver=manager,owner=false,actor='',now=new Date()}={}){
  const result=structuredClone(data),stamp=now.toISOString();
  if(input.action==='issue'){
-  if(!manager||data.status!=='requested')throw Error('Chỉ Trưởng phòng xác nhận phiếu chờ xuất.');
-  result.issuedQuantity=quantity(input.quantity);if(result.issuedQuantity>data.quantity)throw Error('Số xuất không được vượt số đề nghị.');result.status='issued';result.issuedAt=stamp;result.issuedBy=actor;
+  if(!approver)throw Error('Chỉ Trưởng bầy của nhân sự hoặc Trưởng phòng được duyệt phiếu ứng.');if(data.status!=='requested')throw Error('Phiếu không còn chờ duyệt.');
+  result.issuedQuantity=quantity(input.quantity??data.quantity);if(result.issuedQuantity>data.quantity)throw Error('Số duyệt không được vượt số đề nghị.');result.status='issued';result.issuedAt=stamp;result.issuedBy=actor;result.approval={...(data.approval||{}),status:'approved',by:actor,at:stamp,seenAt:null};
  }else if(input.action==='reject-request'){
-  if(!manager||data.status!=='requested')throw Error('Phiếu không thể từ chối.');result.status='rejected';result.reviewNote=text(input.note,'lý do từ chối',1000);result.reviewedBy=actor;result.reviewedAt=stamp;
+  if(!approver)throw Error('Chỉ Trưởng bầy của nhân sự hoặc Trưởng phòng được từ chối phiếu ứng.');if(data.status!=='requested')throw Error('Phiếu không thể từ chối.');result.status='rejected';result.reviewNote=text(input.note,'lý do từ chối',1000);result.reviewedBy=actor;result.reviewedAt=stamp;result.approval={...(data.approval||{}),status:'rejected',by:actor,at:stamp,note:result.reviewNote,seenAt:null};
+ }else if(input.action==='approval-seen'){
+  if(!owner)throw Error('Chỉ nhân sự ứng được đánh dấu đã xem.');if(['approved','rejected'].includes(result.approval?.status)&&!result.approval.seenAt)result.approval.seenAt=stamp;
  }else if(input.action==='receipt'){
   if(!owner||data.status!=='issued')throw Error('Chỉ nhân sự nhận vật phẩm được gửi hoàn ứng.');
   if(result.receipts.length>=500)throw Error('Phiếu đã đạt giới hạn 500 lần hoàn ứng.');

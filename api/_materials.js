@@ -1,22 +1,35 @@
 import {randomUUID} from 'node:crypto';
 import {canSeeReport,reportDay} from '../js/dailyReportModel.js';
-import {materialRequest,changeMaterial,MATERIAL_BUCKET,MATERIAL_PHOTO_LIMIT} from '../js/materialModel.js';
+import {materialRequest,changeMaterial,materialApprovers,canApproveMaterial,MATERIAL_BUCKET,MATERIAL_PHOTO_LIMIT} from '../js/materialModel.js';
 const table='inventory_records';
 const check=r=>{if(r.error)throw r.error;return r.data;};
 const uuid=s=>typeof s==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(s);
 const publicRow=row=>({...row,data:{...row.data,photos:(row.data.photos||[]).map(({path,...p})=>p)}});
+const ACTIVE=['manager','lead','staff'];
+const approverLabel=(owner,all)=>materialApprovers(owner,all).map(p=>p.role==='manager'?'TP'+(p.acc?' '+p.acc:''):p.acc||p.full_name).join(', ')||'TP';
+// Thông báo chuông: phiếu ứng chờ mình duyệt và kết quả duyệt phiếu ứng của mình chưa xem.
+export async function materialInbox(admin,caller){
+ if(!ACTIVE.includes(caller.role))return [];
+ const all=check(await admin.from('profiles').select('id,acc,full_name,role')).filter(p=>ACTIVE.includes(p.role)),byId=new Map(all.map(p=>[p.id,p]));
+ const pending=check(await admin.from(table).select('id,owner_id,data,created_at').eq('data->>status','requested').order('created_at',{ascending:false}).limit(200));
+ const results=check(await admin.from(table).select('id,owner_id,data,created_at').eq('owner_id',caller.id).order('created_at',{ascending:false}).limit(200));
+ const items=[];
+ for(const r of pending){const owner=byId.get(r.owner_id);if(!owner||r.data.deletedAt||!materialApprovers(owner,all).some(p=>p.id===caller.id))continue;items.push({id:r.id,kind:'approve',owner:r.data.ownerAcc||owner.acc||'',item:r.data.item,quantity:r.data.quantity,at:r.created_at});}
+ for(const r of results){const a=r.data.approval;if(r.data.deletedAt||!a||a.auto||!['approved','rejected'].includes(a.status)||a.seenAt)continue;items.push({id:r.id,kind:a.status,owner:r.data.ownerAcc||'',item:r.data.item,quantity:a.status==='approved'?r.data.issuedQuantity:r.data.quantity,by:a.by||'',note:a.note||'',at:a.at});}
+ return items;
+}
 export async function handleMaterials(req,res,{admin,caller}){
  const fail=(code,error)=>res.status(code).json({error});if(!['manager','lead','staff'].includes(caller.role))return fail(403,'Không có quyền truy cập vật phẩm.');
- const people=check(await admin.from('profiles').select('id,acc,full_name,role')).filter(p=>['manager','lead','staff'].includes(p.role)&&canSeeReport(caller,p)),ids=people.map(p=>p.id);
+ const all=check(await admin.from('profiles').select('id,acc,full_name,role')).filter(p=>ACTIVE.includes(p.role)),people=all.filter(p=>canSeeReport(caller,p)),ids=people.map(p=>p.id),profileOf=id=>all.find(p=>p.id===id);
  const body=req.body||{};
  if(req.method==='GET'&&!req.query.id){
   const rows=[];for(let offset=0;;offset+=200){const batch=check(await admin.from(table).select('*').in('owner_id',ids).order('created_at',{ascending:false}).range(offset,offset+199));rows.push(...batch);if(batch.length<200)break;}
-  return res.status(200).json({records:rows.filter(r=>!r.data.deletedAt||['manager','lead'].includes(caller.role)).map(publicRow),people,manager:caller.role==='manager'});
+  return res.status(200).json({records:rows.filter(r=>!r.data.deletedAt||['manager','lead'].includes(caller.role)).map(r=>{const owner=profileOf(r.owner_id);return {...publicRow(r),approver:owner?approverLabel(owner,all):'TP',canApprove:Boolean(owner)&&r.data.status==='requested'&&canApproveMaterial(caller,owner,all)};}),people,manager:caller.role==='manager'});
  }
  if(req.method==='POST'&&body.action==='create'){
   if(!uuid(body.id))return fail(400,'Mã phiếu không hợp lệ.');const ownerId=body.ownerId||caller.id;if(ownerId!==caller.id&&caller.role!=='manager')return fail(403,'Chỉ được ứng cho chính mình.');const owner=people.find(p=>p.id===ownerId);if(!owner)return fail(403,'Nhân sự ngoài quyền xem.');
   const existing=check(await admin.from(table).select('*').eq('id',body.id).maybeSingle());if(existing)return existing.owner_id===ownerId?res.status(200).json({record:publicRow(existing)}):fail(409,'Mã phiếu đã tồn tại.');
-  const data=materialRequest(body);data.ownerAcc=owner.acc||owner.full_name;data.createdBy=caller.acc||caller.id;data.issuedBy=caller.acc||caller.id;
+  const actor=caller.acc||(caller.role==='manager'?'TP':caller.id),data=materialRequest(body,new Date(),{approved:canApproveMaterial(caller,owner,all),actor,ownerIsActor:ownerId===caller.id});data.ownerAcc=owner.acc||owner.full_name;data.createdBy=actor;
   const row=check(await admin.from(table).insert({id:body.id,owner_id:ownerId,data,revision:1}).select().single());return res.status(200).json({record:publicRow(row)});
  }
  const id=req.method==='GET'?req.query.id:body.id;if(!uuid(id))return fail(400,'Phiếu không hợp lệ.');
@@ -26,7 +39,7 @@ export async function handleMaterials(req,res,{admin,caller}){
  }
  if(req.method!=='POST')return fail(405,'Phương thức không hỗ trợ.');
  if(row.data.deletedAt&&body.action!=='restore')return fail(409,'Phiếu đã xóa. Khôi phục trước khi cập nhật.');
- const owner=row.owner_id===caller.id,manager=caller.role==='manager';
+ const owner=row.owner_id===caller.id,manager=caller.role==='manager',ownerProfile=profileOf(row.owner_id),approver=Boolean(ownerProfile)&&canApproveMaterial(caller,ownerProfile,all);
  async function save(data){const result=check(await admin.from(table).update({data,revision:row.revision+1,updated_at:new Date().toISOString()}).eq('id',id).eq('revision',row.revision).select().maybeSingle());if(!result)return fail(409,'Phiếu vừa thay đổi. Tải lại để kiểm tra.');return res.status(200).json({record:publicRow(result)});}
  if(['delete','restore'].includes(body.action)){
   if(!['manager','lead'].includes(caller.role))return fail(403,'Chỉ TP và Trưởng Bầy được xóa hoặc khôi phục phiếu trong quyền xem.');
@@ -50,7 +63,8 @@ export async function handleMaterials(req,res,{admin,caller}){
   const signed=check(await admin.storage.from(MATERIAL_BUCKET).createSignedUrl(photo.path,60));const response=await fetch(signed.signedUrl,{headers:{Range:'bytes=0-15'},signal:AbortSignal.timeout(10000)});if(!response.ok||!response.body)return fail(503,'Chưa kiểm tra được ảnh.');const reader=response.body.getReader();let bytes=[];try{while(bytes.length<12){const chunk=await reader.read();if(chunk.done)break;bytes.push(...chunk.value.slice(0,16-bytes.length));}}finally{await reader.cancel();}
   const valid=photo.mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:photo.mime==='image/png'?[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v):String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';if(!valid)return fail(400,'Nội dung file không phải ảnh hợp lệ.');photo.status='ready';return save(data);
  }
+ if(body.action==='approval-seen'){if(!owner)return fail(403,'Chỉ nhân sự ứng được đánh dấu đã xem.');if(!row.data.approval||row.data.approval.seenAt)return res.status(200).json({record:publicRow(row)});return save(changeMaterial(row.data,body,{owner}));}
  if(!Number.isInteger(body.revision)||body.revision!==row.revision)return fail(409,'Phiếu đã thay đổi. Tải lại trước khi lưu.');
  if(body.action==='receipt'&&!uuid(body.receiptId))return fail(400,'Mã hoàn ứng không hợp lệ.');
- return save(changeMaterial(row.data,body,{manager,owner,actor:caller.acc||caller.id}));
+ return save(changeMaterial(row.data,body,{manager,approver,owner,actor:caller.acc||(manager?'TP':caller.id)}));
 }

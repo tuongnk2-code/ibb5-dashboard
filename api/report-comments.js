@@ -4,6 +4,7 @@ import { canSeeReport, reportDay, validDay } from '../js/dailyReportModel.js';
 import { scopedContractAlerts, viewedContractHistory } from '../js/phonePushModel.js';
 import { contractAlertSignatures, unreadContractAlerts, mergeContractAlertReads } from '../js/contractAlertReadModel.js';
 import { isTaskRequest, handleStaffTasks } from './_staffTasks.js';
+import { materialInbox } from './_materials.js';
 
 const check = result => { if (result.error) throw result.error; return result.data; };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -27,7 +28,8 @@ export default async function handler(req,res) {
    const profiles=new Map(people.map(p=>[p.id,p]));
    const state=await readPushContractState(admin);if(viewed)return res.status(200).json({viewedContracts:viewedContractHistory(caller,state,alertReads),notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
    const contractAlerts=unreadContractAlerts(scopedContractAlerts(caller,state),state.notes,mergeContractAlertReads(alertReads));
-   return res.status(200).json({alertReads,contractAlerts,notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
+   let materials=[];try{materials=await materialInbox(admin,caller);}catch(error){console.error('material-inbox:',error.code||error.name||'error');}
+   return res.status(200).json({alertReads,contractAlerts,materials,notifications:notifications.filter(n=>profiles.has(n.comment.subject_id)&&canSeeReport(caller,profiles.get(n.comment.subject_id))).map(n=>({...n,author:profiles.get(n.comment.author_id)?.acc||'Quản lý',subject:profiles.get(n.comment.subject_id)?.acc||'Nhân sự'}))});
   }
   const input=req.method==='GET'?req.query:req.body||{};
   if(req.method==='POST'&&input.action==='read-contracts'){
