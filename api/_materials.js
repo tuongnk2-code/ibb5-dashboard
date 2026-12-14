@@ -12,9 +12,12 @@ export async function materialInbox(admin,caller){
  if(!ACTIVE.includes(caller.role))return [];
  const all=check(await admin.from('profiles').select('id,acc,full_name,role')).filter(p=>ACTIVE.includes(p.role)),byId=new Map(all.map(p=>[p.id,p]));
  const pending=check(await admin.from(table).select('id,owner_id,data,created_at').eq('data->>status','requested').order('created_at',{ascending:false}).limit(200));
+ // Phiếu tạo trước khi có bước duyệt ứng, đang hoàn ứng và chưa được TB/TP duyệt.
+ const legacy=check(await admin.from(table).select('id,owner_id,data,created_at').eq('data->>status','issued').order('created_at',{ascending:false}).limit(500)).filter(r=>!r.data.approval);
  const results=check(await admin.from(table).select('id,owner_id,data,created_at').eq('owner_id',caller.id).order('created_at',{ascending:false}).limit(200));
  const items=[];
  for(const r of pending){const owner=byId.get(r.owner_id);if(!owner||r.data.deletedAt||!materialApprovers(owner,all).some(p=>p.id===caller.id))continue;items.push({id:r.id,kind:'approve',owner:r.data.ownerAcc||owner.acc||'',item:r.data.item,quantity:r.data.quantity,at:r.created_at});}
+ for(const r of legacy){const owner=byId.get(r.owner_id);if(!owner||r.data.deletedAt||!materialApprovers(owner,all).some(p=>p.id===caller.id))continue;items.push({id:r.id,kind:'approve',legacy:true,owner:r.data.ownerAcc||owner.acc||'',item:r.data.item,quantity:r.data.issuedQuantity||r.data.quantity,at:r.created_at});}
  for(const r of results){const a=r.data.approval;if(r.data.deletedAt||!a||a.auto||!['approved','rejected'].includes(a.status)||a.seenAt)continue;items.push({id:r.id,kind:a.status,owner:r.data.ownerAcc||'',item:r.data.item,quantity:a.status==='approved'?r.data.issuedQuantity:r.data.quantity,by:a.by||'',note:a.note||'',at:a.at});}
  return items;
 }

@@ -79,3 +79,11 @@ test('records created before the approval step can be approved by the team lead 
  assert.equal((await f.invoke(lead)).body.records[0].canApprove,false);assert.equal((await materialInbox(f.admin,owner))[0].kind,'approved');
  assert.equal((await f.invoke(lead,'POST',{action:'approve-existing',id,revision:2})).code,400);
 });
+test('bell lists legacy unapproved advances for the right approver only',async()=>{
+ const f=fixture(),team2={id:'66666666-6666-4666-8666-666666666666',role:'staff',acc:'DNG.Tienna2'};f.people.push(team2);
+ const a='a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1',b='b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';await f.invoke(manager,'POST',{action:'create',id:a,ownerId:owner.id,item:'Mũ',quantity:1});await f.invoke(manager,'POST',{action:'create',id:b,ownerId:team2.id,item:'Áo mưa',quantity:2});
+ for(const id of [a,b])delete f.records.get(id).data.approval;
+ assert.deepEqual((await materialInbox(f.admin,lead)).map(x=>[x.id,x.kind,x.legacy]),[[a,'approve',true]]);
+ assert.deepEqual((await materialInbox(f.admin,manager)).map(x=>x.id),[b]);
+ await f.invoke(manager,'POST',{action:'approve-existing',id:b,revision:1});assert.deepEqual(await materialInbox(f.admin,manager),[]);
+});
