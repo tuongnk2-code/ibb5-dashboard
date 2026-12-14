@@ -1,10 +1,12 @@
 // Nhãn cố định trên bảng báo giá theo ngôn ngữ. Nội dung nhân viên tự nhập (tên gói, thông số, ghi chú) giữ nguyên.
 export const QUOTE_LANGS = [['vi','Tiếng Việt'],['en','English'],['ko','한국어'],['zh','中文']];
 const LOCALES = {vi:'vi-VN',en:'en-GB',ko:'ko-KR',zh:'zh-CN'};
+// Tiếng Anh: 1 month / 2 months; '—' khi chưa có số.
+const enMonths = n => n===1||n==='1' ? n+' month' : n+' months';
 
 const DICT = {
   vi:{
-    draft:'BẢN NHÁP · CHƯA XÁC NHẬN ĐỦ THÔNG TIN',dateLabel:'Ngày lập',notSet:'Chưa chọn',regionUnset:'Khu vực chưa chọn',
+    draft:'BẢN NHÁP · CHƯA XÁC NHẬN ĐỦ THÔNG TIN',dateLabel:'Ngày lập: ',notSet:'Chưa chọn',regionUnset:'Khu vực chưa chọn',
     title:'BÁO GIÁ GIẢI PHÁP KẾT NỐI',intro:'Internet · Truyền hình · Camera · Giải pháp kết nối',
     to:'KÍNH GỬI',customerDefault:'Quý khách',addressDefault:'[Địa chỉ lắp đặt]',contactLine:'Liên hệ: ',
     need:'NHU CẦU SỬ DỤNG',needDefault:'Theo tư vấn và khảo sát thực tế',
@@ -30,33 +32,33 @@ const DICT = {
     specsLbl:'Thông số / thiết bị',cycle:'Chu kỳ thanh toán',content:'Nội dung',srcLbl:'Nguồn gói',upfrontLbl:'Thanh toán ban đầu',
   },
   en:{
-    draft:'DRAFT · INFORMATION NOT FULLY CONFIRMED',dateLabel:'Date',notSet:'Not set',regionUnset:'Area not selected',
+    draft:'DRAFT · INFORMATION NOT FULLY CONFIRMED',dateLabel:'Date: ',notSet:'Not set',regionUnset:'Area not selected',
     title:'CONNECTIVITY SOLUTION QUOTATION',intro:'Internet · TV · Camera · Connectivity solutions',
     to:'TO',customerDefault:'Valued customer',addressDefault:'[Installation address]',contactLine:'Phone: ',
-    need:'USAGE NEEDS',needDefault:'As consulted and surveyed on site',
+    need:'REQUIREMENTS',needDefault:'Based on consultation and on-site survey',
     proposal:'PROPOSED PLAN',packageDefault:'[Package / plan name]',specsDefault:'Specifications and equipment as per the confirmed plan.',
-    periodPostpaid:m=>'Postpaid · '+m+'-month billing cycle · Monthly fees are billed later, not included in the upfront payment',
-    periodPrepaid:(m,g,u)=>'Main package: '+m+' months charged · '+g+' months free · '+u+' months of service',
+    periodPostpaid:m=>'Postpaid · Billing cycle: '+enMonths(m)+' · Monthly fees are billed later and are not included in the upfront payment',
+    periodPrepaid:(m,g,u)=>'Main package: '+enMonths(m)+' paid · '+enMonths(g)+' free · '+enMonths(u)+' of service in total',
     upfront:'UPFRONT PAYMENT',upfrontNote:'Total payable at registration',details:'Cost breakdown',
     colItem:'Item',colDetail:'Details',colAmount:'Amount',
-    service:'Service fee',timesMonths:n=>' × '+n+' months',fee:'Connection / installation fee',once:'One-time',extraDefault:'Add-on service',
-    perMonthPostpaid:'/month · Postpaid',monthsWord:n=>n+' months',oneTime:'one-time',discount:'Discount',discountScope:'Applied to the whole plan',
+    service:'Service fee',timesMonths:n=>' × '+enMonths(n),fee:'Connection / installation fee',once:'One-time',extraDefault:'Add-on service',
+    perMonthPostpaid:'/month · Postpaid',monthsWord:enMonths,oneTime:'one-time',discount:'Discount',discountScope:'Applies to the entire plan',
     vatAfter:'Calculated after discount',totalRow:'TOTAL UPFRONT PAYMENT',
-    vatIncluded:'All prices in this table include VAT.',vatExcluded:'Unit prices exclude VAT; the total payment and post-promotion fees include VAT.',vatUnknown:'VAT not confirmed. Do not use this draft as an official quotation.',
+    vatIncluded:'All prices in this table include VAT.',vatExcluded:'Unit prices exclude VAT; the total payment includes VAT.',vatUnknown:'VAT not confirmed. Do not use this draft as an official quotation.',
     terms:'Terms & conditions',termsDefault:'Subject to the confirmed policy at the installation address and the infrastructure survey results.',
     advisor:'Sales consultant',advisorDefault:'[Consultant name]',phone:'PHONE / ZALO',
     sourceCustom:'Reference package from fpt.vn, price adjusted · Selected at ',sourceFpt:'Package source: fpt.vn · Selected at ',sourceManual:'Plan and prices confirmed by the consultant',
     multiFooter:'Source, VAT and conditions are stated separately for each option. ',
     policyDefault:'As per the confirmed policy',vatIncl:'VAT included',vatExcl:'VAT excluded · ',vatNone:'VAT not confirmed',perMonth:'/month',perOnce:'/one-time',none:'None',
     srcCustom:'Reference package, price adjusted',srcJson:'Manual JSON',srcFpt:'FPT price lookup',srcHand:'Manually entered plan',
-    cmpPostpaid:m=>'Postpaid · '+m+'-month cycle · Monthly fee not charged upfront',cmpPrepaid:(m,g)=>m+' months charged + '+g+' months free',
-    cmpTitle:n=>n+' OPTIONS FOR YOUR CHOICE',cmpNote:'Costs are calculated separately for each package; options are not added together.',
+    cmpPostpaid:m=>'Postpaid · Billing cycle: '+enMonths(m)+' · Monthly fee not charged upfront',cmpPrepaid:(m,g)=>enMonths(m)+' paid + '+enMonths(g)+' free',
+    cmpTitle:n=>n+' OPTIONS FOR YOU TO CHOOSE FROM',cmpNote:'Costs are calculated separately for each package; options are not added together.',
     option:n=>'OPTION '+n,optionsRange:(a,b)=>'Options '+a+'–'+b,noPackage:'No package selected',
     monthlyUnit:'Monthly fee',extrasLabel:'Add-on equipment / services',discountLbl:'Promotion / discount',conditions:'Terms & promotions',
     specsLbl:'Specifications / equipment',cycle:'Billing cycle',content:'Item',srcLbl:'Package source',upfrontLbl:'Upfront payment',
   },
   ko:{
-    draft:'초안 · 정보 미확인',dateLabel:'작성일',notSet:'미선택',regionUnset:'지역 미선택',
+    draft:'초안 · 일부 정보 미확인',dateLabel:'작성일: ',notSet:'미선택',regionUnset:'지역 미선택',
     title:'인터넷·통신 솔루션 견적서',intro:'인터넷 · TV · CCTV · 통신 솔루션',
     to:'수신',customerDefault:'고객님',addressDefault:'[설치 주소]',contactLine:'연락처: ',
     need:'사용 요구사항',needDefault:'상담 및 현장 조사 결과에 따름',
@@ -68,7 +70,7 @@ const DICT = {
     service:'서비스 요금',timesMonths:n=>' × '+n+'개월',fee:'가입비 / 설치비',once:'1회 청구',extraDefault:'부가 서비스',
     perMonthPostpaid:'/월 · 후불',monthsWord:n=>n+'개월',oneTime:'1회',discount:'할인',discountScope:'전체 요금제에 적용',
     vatAfter:'할인 후 계산',totalRow:'초기 결제 총액',
-    vatIncluded:'표의 모든 가격은 부가세(VAT) 포함입니다.',vatExcluded:'단가는 부가세 별도이며, 총 결제 금액과 혜택 후 요금에는 부가세가 포함되어 있습니다.',vatUnknown:'부가세 미확인. 이 초안을 공식 견적으로 사용하지 마십시오.',
+    vatIncluded:'표의 모든 가격은 부가세(VAT)가 포함된 금액입니다.',vatExcluded:'단가는 부가세(VAT) 별도이며, 총 결제 금액에는 부가세가 포함되어 있습니다.',vatUnknown:'부가세 미확인. 이 초안을 공식 견적으로 사용하지 마십시오.',
     terms:'적용 조건',termsDefault:'설치 주소에서 확인된 정책 및 인프라 조사 결과에 따름.',
     advisor:'담당 상담원',advisorDefault:'[상담원 이름]',phone:'전화 / ZALO',
     sourceCustom:'fpt.vn 참고 요금제, 가격 조정됨 · 선택 시각 ',sourceFpt:'요금제 출처: fpt.vn · 선택 시각 ',sourceManual:'상담원이 확인한 요금제 및 가격',
@@ -76,13 +78,13 @@ const DICT = {
     policyDefault:'확정된 정책에 따름',vatIncl:'부가세 포함',vatExcl:'부가세 별도 · ',vatNone:'부가세 미확인',perMonth:'/월',perOnce:'/1회',none:'없음',
     srcCustom:'참고 요금제, 가격 조정됨',srcJson:'수동 입력(JSON)',srcFpt:'FPT 요금 조회',srcHand:'수동 입력 요금제',
     cmpPostpaid:m=>'후불 · '+m+'개월 주기 · 월 요금 초기 미청구',cmpPrepaid:(m,g)=>m+'개월 선납 + '+g+'개월 무료',
-    cmpTitle:n=>'선택 가능한 '+n+'개 옵션',cmpNote:'비용은 요금제별로 따로 계산되며 옵션 간 합산하지 않습니다.',
+    cmpTitle:n=>'고객님께서 선택하실 수 있는 '+n+'가지 옵션',cmpNote:'비용은 요금제별로 따로 계산되며 옵션 간 합산하지 않습니다.',
     option:n=>'옵션 '+n,optionsRange:(a,b)=>'옵션 '+a+'–'+b,noPackage:'요금제 미선택',
     monthlyUnit:'월 요금',extrasLabel:'추가 장비 / 서비스',discountLbl:'혜택 / 할인',conditions:'조건 및 혜택',
     specsLbl:'사양 / 장비',cycle:'결제 주기',content:'항목',srcLbl:'요금제 출처',upfrontLbl:'초기 결제 금액',
   },
   zh:{
-    draft:'草稿 · 信息尚未完全确认',dateLabel:'日期',notSet:'未选择',regionUnset:'未选择地区',
+    draft:'草稿 · 信息尚未完全确认',dateLabel:'日期：',notSet:'未选择',regionUnset:'未选择地区',
     title:'网络连接解决方案报价单',intro:'宽带 · 电视 · 摄像头 · 连接解决方案',
     to:'致',customerDefault:'尊敬的客户',addressDefault:'[安装地址]',contactLine:'联系电话：',
     need:'使用需求',needDefault:'根据咨询及现场勘察结果',
@@ -94,7 +96,7 @@ const DICT = {
     service:'服务费',timesMonths:n=>' × '+n+'个月',fee:'开户费 / 安装费',once:'一次性收取',extraDefault:'增值服务',
     perMonthPostpaid:'/月 · 后付费',monthsWord:n=>n+'个月',oneTime:'一次性',discount:'优惠减免',discountScope:'适用于整个方案',
     vatAfter:'减免后计算',totalRow:'首期付款总额',
-    vatIncluded:'表中价格均已含增值税（VAT）。',vatExcluded:'单价不含增值税；付款总额及优惠后月费已含增值税。',vatUnknown:'增值税未确认，请勿将此草稿作为正式报价。',
+    vatIncluded:'表中价格均已含增值税（VAT）。',vatExcluded:'单价不含增值税；付款总额已含增值税。',vatUnknown:'增值税未确认，请勿将此草稿作为正式报价。',
     terms:'适用条件',termsDefault:'以安装地址确认的政策及网络基础设施勘察结果为准。',
     advisor:'客户顾问',advisorDefault:'[顾问姓名]',phone:'电话 / ZALO',
     sourceCustom:'参考 fpt.vn 套餐，价格已调整 · 选择时间 ',sourceFpt:'套餐来源：fpt.vn · 选择时间 ',sourceManual:'方案及价格由顾问确认',
@@ -109,6 +111,11 @@ const DICT = {
   },
 };
 
+export const quoteVatRow = (lang,rate) => lang==='ko'?'부가세 ('+rate+'%)':lang==='zh'?'增值税（'+rate+'%）':'VAT ('+rate+'%)';
+// Tiền: tiếng Việt giữ 1.000.000 ₫; tiếng nước ngoài dùng 1,000,000 VND để tránh nhầm dấu chấm thập phân.
+export const quoteMoneyIn = lang => value => !Number.isFinite(value) ? '—' : quoteLang(lang)==='vi' ? value.toLocaleString('vi-VN')+' ₫' : value.toLocaleString('en-US')+' VND';
+// Ngày: VI/EN dd/mm/yyyy, KO yyyy.mm.dd, ZH yyyy年m月d日.
+export function quoteDay(value,lang){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value||'');if(!m)return null;const l=quoteLang(lang);return l==='ko'?m[1]+'.'+m[2]+'.'+m[3]:l==='zh'?m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日':m[3]+'/'+m[2]+'/'+m[1];}
 export const quoteLang = lang => DICT[lang] ? lang : 'vi';
 export const quoteText = lang => DICT[quoteLang(lang)];
 export const quoteTime = (value,lang) => new Date(value).toLocaleString(LOCALES[quoteLang(lang)],{timeZone:'Asia/Ho_Chi_Minh'});

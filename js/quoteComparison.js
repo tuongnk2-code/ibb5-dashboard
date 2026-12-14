@@ -1,8 +1,8 @@
-import { quoteOptions,quoteTotals,quoteMoney as money } from './quoteModel.js';
-import { quoteText } from './quoteI18n.js';
+import { quoteOptions,quoteTotals } from './quoteModel.js';
+import { quoteText, quoteMoneyIn } from './quoteI18n.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function quoteComparison(quote){
-  const t=quoteText(quote.lang);
+  const t=quoteText(quote.lang),money=quoteMoneyIn(quote.lang);
   const text=value=>esc(value||t.policyDefault).replace(/\n/g,'<br>');
   const vatLabel=option=>option.vat==='included'?t.vatIncl:option.vat==='excluded'?t.vatExcl+option.vatRate+'%':t.vatNone;
   const total=totals=>money(totals.errors.length?null:totals.total);
