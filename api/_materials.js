@@ -24,7 +24,7 @@ export async function handleMaterials(req,res,{admin,caller}){
  const body=req.body||{};
  if(req.method==='GET'&&!req.query.id){
   const rows=[];for(let offset=0;;offset+=200){const batch=check(await admin.from(table).select('*').in('owner_id',ids).order('created_at',{ascending:false}).range(offset,offset+199));rows.push(...batch);if(batch.length<200)break;}
-  return res.status(200).json({records:rows.filter(r=>!r.data.deletedAt||['manager','lead'].includes(caller.role)).map(r=>{const owner=profileOf(r.owner_id);return {...publicRow(r),approver:owner?approverLabel(owner,all):'TP',canApprove:Boolean(owner)&&r.data.status==='requested'&&canApproveMaterial(caller,owner,all)};}),people,manager:caller.role==='manager'});
+  return res.status(200).json({records:rows.filter(r=>!r.data.deletedAt||['manager','lead'].includes(caller.role)).map(r=>{const owner=profileOf(r.owner_id);return {...publicRow(r),approver:owner?approverLabel(owner,all):'TP',canApprove:Boolean(owner)&&!r.data.deletedAt&&(r.data.status==='requested'||(!r.data.approval&&['issued','completed'].includes(r.data.status)))&&canApproveMaterial(caller,owner,all)};}),people,manager:caller.role==='manager'});
  }
  if(req.method==='POST'&&body.action==='create'){
   if(!uuid(body.id))return fail(400,'Mã phiếu không hợp lệ.');const ownerId=body.ownerId||caller.id;if(ownerId!==caller.id&&caller.role!=='manager')return fail(403,'Chỉ được ứng cho chính mình.');const owner=people.find(p=>p.id===ownerId);if(!owner)return fail(403,'Nhân sự ngoài quyền xem.');

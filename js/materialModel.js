@@ -28,6 +28,9 @@ export function changeMaterial(data,input,{manager=false,approver=manager,owner=
   result.issuedQuantity=quantity(input.quantity??data.quantity);if(result.issuedQuantity>data.quantity)throw Error('Số duyệt không được vượt số đề nghị.');result.status='issued';result.issuedAt=stamp;result.issuedBy=actor;result.approval={...(data.approval||{}),status:'approved',by:actor,at:stamp,seenAt:null};
  }else if(input.action==='reject-request'){
   if(!approver)throw Error('Chỉ Trưởng bầy của nhân sự hoặc Trưởng phòng được từ chối phiếu ứng.');if(data.status!=='requested')throw Error('Phiếu không thể từ chối.');result.status='rejected';result.reviewNote=text(input.note,'lý do từ chối',1000);result.reviewedBy=actor;result.reviewedAt=stamp;result.approval={...(data.approval||{}),status:'rejected',by:actor,at:stamp,note:result.reviewNote,seenAt:null};
+ }else if(input.action==='approve-existing'){
+  // Phiếu tạo trước khi có bước duyệt (đã xuất, chưa có thông tin duyệt): TB/TP xác nhận duyệt.
+  if(!approver)throw Error('Chỉ Trưởng bầy của nhân sự hoặc Trưởng phòng được duyệt phiếu ứng.');if(data.approval||!['issued','completed'].includes(data.status))throw Error('Phiếu không còn chờ duyệt.');result.approval={status:'approved',by:actor,at:stamp,legacy:true,seenAt:null};
  }else if(input.action==='approval-seen'){
   if(!owner)throw Error('Chỉ nhân sự ứng được đánh dấu đã xem.');if(['approved','rejected'].includes(result.approval?.status)&&!result.approval.seenAt)result.approval.seenAt=stamp;
  }else if(input.action==='receipt'){

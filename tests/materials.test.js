@@ -71,3 +71,11 @@ test('staff request waits for own team lead; team 2 and leads go to TP; bell not
  const id3='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';await f.invoke(lead,'POST',{action:'create',id:id3,item:'Mũ',quantity:1});assert.equal(f.records.get(id3).data.status,'requested');assert.ok((await materialInbox(f.admin,manager)).some(x=>x.id===id3));
  const id4='ffffffff-ffff-4fff-8fff-ffffffffffff';await f.invoke(manager,'POST',{action:'create',id:id4,ownerId:owner.id,item:'Mũ',quantity:1});assert.equal(f.records.get(id4).data.status,'issued');assert.ok(!(await materialInbox(f.admin,owner)).some(x=>x.id===id4));
 });
+test('records created before the approval step can be approved by the team lead and notify the owner',async()=>{
+ const f=fixture(),id='abababab-abab-4bab-8bab-abababababab';await f.invoke(manager,'POST',{action:'create',id,ownerId:owner.id,item:'Mũ',quantity:1});delete f.records.get(id).data.approval;
+ assert.equal((await f.invoke(lead)).body.records[0].canApprove,true);assert.equal((await f.invoke(owner)).body.records[0].canApprove,false);
+ assert.equal((await f.invoke(owner,'POST',{action:'approve-existing',id,revision:1})).code,400);
+ assert.equal((await f.invoke(lead,'POST',{action:'approve-existing',id,revision:1})).code,200);const d=f.records.get(id).data;assert.equal(d.approval.status,'approved');assert.equal(d.status,'issued');assert.equal(d.issuedQuantity,1);
+ assert.equal((await f.invoke(lead)).body.records[0].canApprove,false);assert.equal((await materialInbox(f.admin,owner))[0].kind,'approved');
+ assert.equal((await f.invoke(lead,'POST',{action:'approve-existing',id,revision:2})).code,400);
+});
