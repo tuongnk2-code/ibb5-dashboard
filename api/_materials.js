@@ -1,10 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import {canSeeReport,reportDay} from '../js/dailyReportModel.js';
-import {materialRequest,changeMaterial,materialApprovers,canApproveMaterial,MATERIAL_BUCKET,MATERIAL_PHOTO_LIMIT} from '../js/materialModel.js';
+import {materialRequest,changeMaterial,settleMaterial,materialApprovers,canApproveMaterial,MATERIAL_BUCKET,MATERIAL_PHOTO_LIMIT} from '../js/materialModel.js';
 const table='inventory_records';
 const check=r=>{if(r.error)throw r.error;return r.data;};
 const uuid=s=>typeof s==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(s);
-const publicRow=row=>({...row,data:{...row.data,photos:(row.data.photos||[]).map(({path,...p})=>p)}});
+const publicRow=row=>{const data=settleMaterial(row.data);return {...row,data:{...data,photos:(data.photos||[]).map(({path,...p})=>p)}};};
 const ACTIVE=['manager','lead','staff'];
 const approverLabel=(owner,all)=>materialApprovers(owner,all).map(p=>p.role==='manager'?'TP'+(p.acc?' '+p.acc:''):p.acc||p.full_name).join(', ')||'TP';
 // Thông báo chuông: phiếu ứng chờ mình duyệt và kết quả duyệt phiếu ứng của mình chưa xem.
@@ -33,7 +33,7 @@ export async function handleMaterials(req,res,{admin,caller}){
   const row=check(await admin.from(table).insert({id:body.id,owner_id:ownerId,data,revision:1}).select().single());return res.status(200).json({record:publicRow(row)});
  }
  const id=req.method==='GET'?req.query.id:body.id;if(!uuid(id))return fail(400,'Phiếu không hợp lệ.');
- const row=check(await admin.from(table).select('*').eq('id',id).maybeSingle());if(!row||!ids.includes(row.owner_id))return fail(403,'Không có quyền xem phiếu này.');
+ const row=check(await admin.from(table).select('*').eq('id',id).maybeSingle());if(!row||!ids.includes(row.owner_id))return fail(403,'Không có quyền xem phiếu này.');row.data=settleMaterial(row.data);
  if(req.method==='GET'){
   const photo=row.data.photos?.find(p=>p.id===req.query.photo&&p.status==='ready');if(!photo)return fail(404,'Không tìm thấy ảnh.');const signed=check(await admin.storage.from(MATERIAL_BUCKET).createSignedUrl(photo.path,300));return res.status(200).json({url:signed.signedUrl});
  }

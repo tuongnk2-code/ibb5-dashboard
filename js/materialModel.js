@@ -4,6 +4,13 @@ export const MATERIAL_BUCKET='sales-channel-documents';
 export const MATERIAL_PHOTO_LIMIT=3*1024*1024;
 export const MATERIAL_STATES={requested:'Chờ TB duyệt',issued:'Đang hoàn ứng',completed:'Đã hoàn ứng',rejected:'Từ chối'};
 export function materialTotals(data){const receipts=data.receipts||[];const approved=receipts.filter(r=>r.status==='approved').reduce((n,r)=>n+r.quantity,0),pending=receipts.filter(r=>r.status==='pending').reduce((n,r)=>n+r.quantity,0);const issued=data.issuedQuantity||0;return {issued,approved,pending,remaining:issued-approved,available:issued-approved-pending};}
+// Hoàn ứng gửi đủ HĐ, thông tin KH và ảnh được ghi nhận Đã hoàn ứng ngay, không cần duyệt (từ 14/12/2026).
+// Hoàn ứng cũ còn ở trạng thái chờ duyệt được chuyển sang đã hoàn khi đọc phiếu.
+export function settleMaterial(data){
+ if(!data?.receipts?.some(r=>r.status==='pending'))return data;const result=structuredClone(data);
+ for(const r of result.receipts)if(r.status==='pending'){r.status='approved';r.reviewedAt=r.submittedAt;r.reviewedBy='Tự động';r.auto=true;}
+ if(result.status==='issued'&&materialTotals(result).remaining<=0)result.status='completed';return result;
+}
 const text=(value,label,max=500)=>{if(typeof value!=='string'||value.trim().length>max||!value.trim())throw Error('Cần nhập '+label+'.');return value.trim();};
 const quantity=v=>{const n=Number(v);if(!Number.isInteger(n)||n<1||n>10000)throw Error('Số lượng phải từ 1 đến 10.000.');return n;};
 // Bầy do Trưởng phòng kiêm Trưởng bầy: phiếu ứng của bầy này do TP duyệt.
@@ -42,7 +49,8 @@ export function changeMaterial(data,input,{manager=false,approver=manager,owner=
   const cccd=String(input.cccd??'').trim();if(cccd&&!/^\d{12}$/.test(cccd))throw Error('CCCD KH phải gồm đúng 12 chữ số.');
   if(!Array.isArray(input.photoIds)||input.photoIds.length<1||input.photoIds.length>5||new Set(input.photoIds).size!==input.photoIds.length||input.photoIds.some(id=>!data.photos.some(p=>p.id===id&&p.status==='ready')))throw Error('Cần 1–5 ảnh minh chứng đã tải thành công.');
   const allocated=new Set(result.receipts.filter(r=>r.status!=='rejected').map(r=>r.contract));if(allocated.has(contract))throw Error('HĐ này đã được ghi nhận trong phiếu.');
-  result.receipts.push({id:input.receiptId,contract,customer:text(input.customer,'Họ Và Tên',180),cccd,phone:text(input.phone,'SĐT',30),address:text(input.address,'địa chỉ',500),quantity:count,date:input.date,photoIds:input.photoIds,note:String(input.note||'').slice(0,1500),status:'pending',submittedAt:stamp,submittedBy:actor});
+  result.receipts.push({id:input.receiptId,contract,customer:text(input.customer,'Họ Và Tên',180),cccd,phone:text(input.phone,'SĐT',30),address:text(input.address,'địa chỉ',500),quantity:count,date:input.date,photoIds:input.photoIds,note:String(input.note||'').slice(0,1500),status:'approved',submittedAt:stamp,submittedBy:actor,reviewedAt:stamp,reviewedBy:'Tự động',auto:true});
+  if(materialTotals(result).remaining<=0)result.status='completed';
  }else if(['approve','reject'].includes(input.action)){
   if(!manager)throw Error('Chỉ Trưởng phòng được duyệt hoàn ứng.');const receipt=result.receipts.find(r=>r.id===input.receiptId);if(!receipt||receipt.status!=='pending')throw Error('Hoàn ứng không còn chờ duyệt.');
   receipt.status=input.action==='approve'?'approved':'rejected';receipt.reviewNote=input.action==='reject'?text(input.note,'lý do yêu cầu bổ sung',1000):'';receipt.reviewedAt=stamp;receipt.reviewedBy=actor;

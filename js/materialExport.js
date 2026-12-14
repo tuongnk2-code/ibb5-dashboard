@@ -4,7 +4,7 @@ export function monthlyMaterialReceipts(records,month,ownerId=''){
  return records.filter(r=>!r.data.deletedAt&&(!ownerId||r.owner_id===ownerId)).flatMap(record=>(record.data.receipts||[]).filter(receipt=>receipt.status==='approved'&&receipt.date?.startsWith(month+'-')).map(receipt=>({record,receipt}))).sort((a,b)=>String(a.record.data.ownerAcc).localeCompare(String(b.record.data.ownerAcc),'vi')||a.receipt.date.localeCompare(b.receipt.date)||a.receipt.contract.localeCompare(b.receipt.contract));
 }
 export async function buildMaterialArchive(entries,{month,getPhoto,onProgress=()=>{},maxBytes=250*1024*1024,outputType='blob'}={}){
- if(!entries.length)throw Error('Không có hoàn ứng đã duyệt trong tháng đã chọn.');
+ if(!entries.length)throw Error('Không có hoàn ứng trong tháng đã chọn.');
  const [{default:JSZip},XLSX]=await Promise.all([import('jszip'),import('xlsx')]),zip=new JSZip();
  const rows=[['STT','Họ Và Tên','SĐT KH','CCCD KH','Địa chỉ','Mã HĐ','Loại quà','Số lượng quà','Ngày nhận','Nhân sự','Số ảnh','Ảnh đầu tiên','Thời gian duyệt','Người duyệt']],images=[['STT','Nhân sự','Mã HĐ','Tên ảnh','Mở ảnh']];
  const total=entries.reduce((n,e)=>n+(e.receipt.photoIds||[]).length,0);let done=0,bytes=0;const links=[],imageLinks=[];
@@ -26,6 +26,6 @@ export async function buildMaterialArchive(entries,{month,getPhoto,onProgress=()
  for(const link of imageLinks)photos[XLSX.utils.encode_cell({r:link.row,c:4})].l={Target:link.path};
  XLSX.utils.book_append_sheet(book,sheet,'Bang hoan ung');XLSX.utils.book_append_sheet(book,photos,'Danh sach anh');
  zip.file('Bang_hoan_ung_'+month+'.xlsx',XLSX.write(book,{type:'array',bookType:'xlsx'}));
- zip.file('HUONG_DAN.txt',`HOÀN ỨNG VẬT PHẨM THÁNG ${month}\n\nGồm ${entries.length} HĐ/phiếu hoàn ứng đã duyệt và ${done} ảnh.\nLọc theo ngày tặng/nhận quà của KH, không phải tháng ứng hay tháng duyệt. Không gồm phiếu đã xóa, hồ sơ chờ duyệt hoặc cần bổ sung.\n\nGiải nén toàn bộ file ZIP, giữ bảng Excel cùng thư mục Hinh_anh. Bảng Excel có liên kết mở ảnh, sheet Danh sach anh liệt kê đầy đủ từng ảnh.\nSĐT và CCCD được lưu dưới dạng văn bản để giữ số 0 đầu.\n`);
+ zip.file('HUONG_DAN.txt',`HOÀN ỨNG VẬT PHẨM THÁNG ${month}\n\nGồm ${entries.length} HĐ/phiếu hoàn ứng và ${done} ảnh.\nLọc theo ngày tặng/nhận quà của KH, không phải tháng ứng hay tháng duyệt. Không gồm phiếu đã xóa, hồ sơ chờ duyệt hoặc cần bổ sung.\n\nGiải nén toàn bộ file ZIP, giữ bảng Excel cùng thư mục Hinh_anh. Bảng Excel có liên kết mở ảnh, sheet Danh sach anh liệt kê đầy đủ từng ảnh.\nSĐT và CCCD được lưu dưới dạng văn bản để giữ số 0 đầu.\n`);
  onProgress({done,total,packing:true});return zip.generateAsync({type:outputType,compression:'STORE'});
 }

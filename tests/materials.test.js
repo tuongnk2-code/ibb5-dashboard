@@ -1,23 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {materialRequest,changeMaterial,materialTotals} from '../js/materialModel.js';
+import {materialRequest,changeMaterial,materialTotals,settleMaterial} from '../js/materialModel.js';
 import {handleMaterials,materialInbox} from '../api/_materials.js';
 const now=new Date('2026-12-02T10:00:00+07:00'),owner={id:'11111111-1111-4111-8111-111111111111',role:'staff',acc:'DNG.ChuongHM'},manager={id:'22222222-2222-4222-8222-222222222222',role:'manager',acc:''},other={id:'33333333-3333-4333-8333-333333333333',role:'staff',acc:'DNG.ManLM3'},lead={id:'44444444-4444-4444-8444-444444444444',role:'lead',acc:'DNG.Vypv'};
 const request=()=>({...materialRequest({item:'Mũ bảo hiểm',quantity:5,due:'2026-12-10'},now),status:'requested',issuedQuantity:0});
 const issued=()=>({...changeMaterial(request(),{action:'issue',quantity:5},{manager:true,actor:'TP',now}),photos:[{id:'photo',status:'ready',path:'private/path.jpg'}]});
 const receipt={action:'receipt',receiptId:'55555555-5555-4555-8555-555555555555',contract:'DAAAR123',customer:'Khách thử',phone:'0900000000',address:'Đà Nẵng',date:'2026-12-02',quantity:2,photoIds:['photo']};
-test('partial reconciliation reserves pending quantities and only approval completes an advance',()=>{
- let data=changeMaterial(issued(),receipt,{owner:true,actor:owner.acc,now});assert.deepEqual(materialTotals(data),{issued:5,approved:0,pending:2,remaining:5,available:3});
+test('a complete receipt (HĐ, customer, photos) counts as returned immediately; legacy pending receipts settle',()=>{
+ let data=changeMaterial(issued(),receipt,{owner:true,actor:owner.acc,now});assert.deepEqual(materialTotals(data),{issued:5,approved:2,pending:0,remaining:3,available:3});assert.equal(data.receipts[0].status,'approved');assert.equal(data.status,'issued');
  assert.throws(()=>changeMaterial(data,{...receipt,contract:'B',quantity:4},{owner:true,now}),/vượt/);
  assert.throws(()=>changeMaterial(data,receipt,{owner:true,now}),/đã được ghi nhận/);
- data=changeMaterial(data,{action:'approve',receiptId:receipt.receiptId},{manager:true,actor:'TP',now});assert.equal(materialTotals(data).remaining,3);
- data=changeMaterial(data,{...receipt,contract:'B',quantity:3,receiptId:'second'},{owner:true,now});data=changeMaterial(data,{action:'approve',receiptId:'second'},{manager:true,now});assert.equal(data.status,'completed');
+ const legacy=issued();legacy.receipts=[{...data.receipts[0],status:'pending'}];const settled=settleMaterial(legacy);assert.equal(settled.receipts[0].status,'approved');assert.equal(legacy.receipts[0].status,'pending');assert.equal(materialTotals(settled).remaining,3);
+ data=changeMaterial(data,{...receipt,contract:'B',quantity:3,receiptId:'second'},{owner:true,now});assert.equal(data.status,'completed');
 });
 test('proof, roles, dates and rejection are enforced; midnight uses Vietnam day',()=>{
  for(const input of [{...receipt,photoIds:[]},{...receipt,photoIds:['not-owned']},{...receipt,date:'2026-12-03'}])assert.throws(()=>changeMaterial(issued(),input,{owner:true,now}));
  assert.throws(()=>changeMaterial(issued(),receipt,{manager:true,now}),/Chỉ nhân sự/);
  assert.throws(()=>changeMaterial(request(),{action:'issue',quantity:1},{owner:true,now}),/Trưởng phòng/);
- let data=changeMaterial(issued(),receipt,{owner:true,now});assert.throws(()=>changeMaterial(data,{action:'approve',receiptId:receipt.receiptId},{owner:true,now}),/Trưởng phòng/);
- data=changeMaterial(data,{action:'reject',receiptId:receipt.receiptId,note:'Thiếu ảnh khách nhận'},{manager:true,now});assert.equal(materialTotals(data).available,5);
+ let data=changeMaterial(issued(),receipt,{owner:true,now});assert.equal(data.receipts[0].status,'approved');
+ assert.throws(()=>changeMaterial(data,{...receipt,receiptId:'x'},{owner:true,now}),/đã được ghi nhận/);
  const night=issued();night.issuedAt='2026-12-01T18:00:00Z';assert.throws(()=>changeMaterial(night,{...receipt,date:'2026-12-01'},{owner:true,now}),/Ngày tặng/);
  for(const q of [0,-1,1.2,10001])assert.throws(()=>materialRequest({item:'Mũ',quantity:q},now));
 });
