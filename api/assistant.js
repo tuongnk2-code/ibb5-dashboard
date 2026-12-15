@@ -1,20 +1,24 @@
 import { requireProfile } from './_supabaseAdmin.js';
 import { sharedRows } from './_dashboardState.js';
 import { unpackState } from '../js/dashboardStateModel.js';
-import { canSeeReport,reportDay } from '../js/dailyReportModel.js';
+import { canSeeReport,reportDay,shiftDay } from '../js/dailyReportModel.js';
+import { buildPeople360,rosterInView } from './_people360.js';
 import { assistantReport } from '../js/dashboardAssistantModel.js';
 import { STAFF_ROSTER } from '../js/staffRoster.js';
 import { askAI,planSchema,cleanPlan,cleanScope } from './_assistantAI.js';
-import { insightFacts,ruleActions,providerSchema,cleanInsight,insightKey,INSIGHT_INSTRUCTIONS } from '../js/aiInsightModel.js';
+import { insightFacts,ruleActions,providerSchema,cleanInsight,insightKey,INSIGHT_INSTRUCTIONS,cleanBriefInput,briefAISchema,cleanBriefAI,briefInstructions,BRIEF_AI_DAILY_LIMIT } from '../js/aiInsightModel.js';
 
 // Góc nhìn AI: lưu đệm theo số liệu (cùng số liệu trong ngày không gọi AI lại) và giới hạn lượt/ngày mỗi tài khoản để kiểm soát chi phí.
-const insightCache=new Map(),insightQuota=new Map();
+const insightCache=new Map(),insightQuota=new Map(),briefQuota=new Map();
 export const INSIGHT_DAILY_LIMIT=Number(process.env.AI_INSIGHT_DAILY_LIMIT)||10;
-async function loadReport(admin,scope,canView){
+async function loadState(admin){
   const state=unpackState(await sharedRows(admin));let data=state.snapshot?.data;
   if(!data){data=[];for(let from=0;;from+=1000){const result=await admin.from('contracts').select('*').order('id').range(from,from+999);if(result.error)throw result.error;data.push(...result.data);if(result.data.length<1000)break;}}
-  return assistantReport(data,{scope,notes:state.notes,commitments:state.commitments,canView});
+  return {data,notes:state.notes||{},commitments:state.commitments||{}};
 }
+async function loadReport(admin,scope,canView){const {data,notes,commitments}=await loadState(admin);return assistantReport(data,{scope,notes,commitments,canView});}
+// Hồ sơ 360° (tháng tới ngày chốt) của mọi nhân sự trong quyền xem.
+async function load360(admin,canView,asOf){const {data,notes,commitments}=await loadState(admin);return buildPeople360(admin,{data,notes,commitments,people:rosterInView(canView),start:asOf.slice(0,7)+'-01',asOf});}
 
 const limits=new Map();
 export default async function handler(req,res){
@@ -28,6 +32,20 @@ export default async function handler(req,res){
     const body=req.body||{};
     const norm=s=>String(s||'').trim().toLowerCase();
     const canView=row=>canSeeReport(caller,{id:caller.acc&&norm(row.staff)===norm(caller.acc)?caller.id:null,acc:row.staff,role:'staff'});
+    // Bản tin sáng (một chiều): mọi nhân sự trong phòng; mỗi tài khoản tối đa vài lượt AI/ngày.
+    if(body.mode==='brief'){
+      if(!['manager','lead','staff'].includes(caller.role))return fail(403,'Tài khoản không nhận bản tin sáng.');
+      const brief=cleanBriefInput(body.brief),day=reportDay();
+      for(const k of briefQuota.keys())if(!k.endsWith(':'+day))briefQuota.delete(k);
+      const quotaKey=caller.id+':'+day,used=briefQuota.get(quotaKey)||0;
+      if(used>=BRIEF_AI_DAILY_LIMIT)return fail(429,'Bản tin AI hôm nay đã được tạo.');
+      briefQuota.set(quotaKey,used+1);
+      const people360=await load360(admin,canView,shiftDay(day,-1));
+      const ai=cleanBriefAI(await askAI({schema:briefAISchema,schemaName:'morning_brief',maxTokens:900,instructions:briefInstructions(caller.role)+'\nHôm nay '+day+'.',input:{people360,brief}}));
+      return res.status(200).json({ai});
+    }
+    // Hỏi đáp và phân tích với trợ lý: chỉ Trưởng phòng.
+    if(caller.role!=='manager')return fail(403,'Mục hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.');
     if(body.mode==='insight'){
       const scope=cleanScope(body.scope),report=await loadReport(admin,scope,canView);
       if(report.future||!report.source.length)return fail(400,'Chưa có dữ liệu trong phạm vi đã chọn.');
@@ -38,7 +56,7 @@ export default async function handler(req,res){
       const quotaKey=caller.id+':'+day,used=insightQuota.get(quotaKey)||0;
       if(used>=INSIGHT_DAILY_LIMIT)return fail(429,`Đã dùng hết ${INSIGHT_DAILY_LIMIT} lượt phân tích AI hôm nay. Phần hành động theo quy tắc vẫn dùng được.`);
       insightQuota.set(quotaKey,used+1);
-      const insight=cleanInsight(await askAI({schema:providerSchema,schemaName:'insight',maxTokens:1200,instructions:INSIGHT_INSTRUCTIONS+'\nHôm nay '+day+', giờ Việt Nam.',input:{facts,ruleActions:ruleActions(facts)}}),facts);
+      const insight=cleanInsight(await askAI({schema:providerSchema,schemaName:'insight',maxTokens:1200,instructions:INSIGHT_INSTRUCTIONS+'\nHôm nay '+day+', giờ Việt Nam.',input:{facts,ruleActions:ruleActions(facts),people360:await load360(admin,canView,facts.asOf)}}),facts);
       const result={insight,asOf:facts.asOf,generatedAt:new Date().toISOString(),remaining:INSIGHT_DAILY_LIMIT-used-1};
       if(insightCache.size<500)insightCache.set(key,{day,result});
       return res.status(200).json(result);

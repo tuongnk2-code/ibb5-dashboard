@@ -24,6 +24,8 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   document.body.append(launcher,panel);
   const $=selector=>panel.querySelector(selector),log=$('.chat-messages'),input=$('textarea'),profile=getProfile();
   const visible=row=>!!profile&&canView(row);
+  // Hỏi đáp/tương tác với trợ lý chỉ dành cho Trưởng phòng; nhân sự khác chỉ nhận Bản tin sáng (một chiều).
+  const chatAllowed=()=>getProfile()?.role==='manager';
   STAFF_ROSTER.filter(person=>visible({staff:person.acc})).forEach(person=>{const option=element('option',person.acc);option.value=person.acc;$('[data-chat-staff]').append(option);});
   $('[data-chat-day]').value=reportDay();
   let busy=false,selectedRows=[],selectedTitle='',selectedDay=reportDay(),draftSerial=0;
@@ -33,7 +35,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   function renderAIMode(){aiMode.disabled=false;aiMode.textContent=aiConfigured?(aiEnabled?'AI: Bật':'AI: Tắt'):'Kết nối AI';aiMode.setAttribute('aria-pressed',String(aiEnabled));$('.chat-foot').textContent=aiEnabled?'AI phân tích câu hỏi và số liệu tổng hợp trong quyền xem. Anh kiểm tra bản nháp trước khi lưu.':sampleFoot;}
   async function checkAI(){try{aiMode.disabled=true;const status=await assistantAIRequest();aiConfigured=status.configured===true;aiEnabled=aiConfigured;renderAIMode();if(!aiConfigured)$('.chat-foot').textContent='AI chưa được cấu hình trên máy chủ. Hiện dùng câu hỏi mẫu.';}catch{aiConfigured=false;aiEnabled=false;renderAIMode();$('.chat-foot').textContent='Chưa kết nối được AI. Hiện dùng câu hỏi mẫu; bấm Kết nối AI để kiểm tra lại.';}}
   const details=installAgedContractDetails({button:null,id:'assistantContractDialog',getRows:()=>selectedRows,getAsOf:()=>selectedDay,canView:visible,getTitle:()=>selectedTitle,getDescription:()=> 'Dữ liệu lúc trả lời · Ngày chốt '+date(selectedDay)});
-  function open(){const fresh=launcher.classList.contains('has-brief');launcher.classList.remove('has-brief');launcher.removeAttribute('data-brief');markBriefRead();panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');input.focus({preventScroll:true});checkAI();const brief=[...log.querySelectorAll('.chat-brief')].at(-1);if(fresh&&brief)log.scrollTop=brief.offsetTop-log.offsetTop;}
+  function open(){const fresh=launcher.classList.contains('has-brief');launcher.classList.remove('has-brief');launcher.removeAttribute('data-brief');markBriefRead();panel.hidden=false;launcher.hidden=true;launcher.setAttribute('aria-expanded','true');if(chatAllowed()){input.focus({preventScroll:true});checkAI();}const brief=[...log.querySelectorAll('.chat-brief')].at(-1);if(fresh&&brief)log.scrollTop=brief.offsetTop-log.offsetTop;}
   function close(){panel.hidden=true;launcher.hidden=false;launcher.setAttribute('aria-expanded','false');launcher.focus();}
   $('[data-chat-close]').onclick=close;
   panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();close();}});
@@ -41,7 +43,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     const item=element('article',undefined,'chat-message chat-'+kind);item.append(element('strong',kind==='user'?'Anh':'Trợ lý IBB5','chat-author'));if(text)item.append(element('p',text));log.append(item);while(log.children.length>40)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;return item;
   }
   const note=text=>message(text);
-  function welcome(){note('Chào anh. Em có thể tóm tắt ngày/tuần/tháng, so sánh kết quả, xem đóng góp nhân sự, kênh bán và cảnh báo HĐ tồn. Để sửa, nhập “Cập nhật HĐ [mã HĐ]”. Mọi thay đổi đều cần anh xem và xác nhận trước khi lưu.');}
+  function welcome(){if(!chatAllowed()){note('Bản tin sáng của bạn sẽ hiện tại đây mỗi ngày lúc 08:00. Mục hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.');return;}note('Chào anh. Em có thể tóm tắt ngày/tuần/tháng, so sánh kết quả, xem đóng góp nhân sự, kênh bán và cảnh báo HĐ tồn. Để sửa, nhập “Cập nhật HĐ [mã HĐ]”. Mọi thay đổi đều cần anh xem và xác nhận trước khi lưu.');}
   welcome();
   $('[data-chat-clear]').onclick=()=>{if(busy)return;draftSerial++;aiHistory=[];log.replaceChildren();welcome();};
   const scope=()=>({period:$('[data-chat-period]').value,anchor:$('[data-chat-day]').value,team:$('[data-chat-team]').value,staff:$('[data-chat-staff]').value});
@@ -179,7 +181,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     });go.className='chat-insight-go';reply.append(go,element('small','Mỗi lần bấm dùng 1 lượt AI (chi phí rất nhỏ). Cùng số liệu trong ngày sẽ dùng lại kết quả đã lưu.'));
   }
   async function send(text){
-    text=text.trim();if(!text||busy)return;message(text,'user');input.value='';busy=true;$('.chat-composer button').disabled=true;
+    text=text.trim();if(!text||busy||!chatAllowed())return;message(text,'user');input.value='';busy=true;$('.chat-composer button').disabled=true;
     try{
       if(text===INSIGHT_LABEL){await insightReply();return;}
       if(aiEnabled){
@@ -235,9 +237,10 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   window.IBB5_OPEN_MORNING_BRIEF=()=>{launcher.classList.add('has-brief');open();};
   function renderBrief(record){
     const reply=message(record.brief.title+'\n'+record.who+' · gửi lúc '+record.sentAt+'.');reply.classList.add('chat-brief');
+    if(record.ai){const box=element('div',undefined,'chat-brief-ai');box.append(element('strong','Trọng tâm hôm nay'),element('p',record.ai.headline));const list=element('ol');record.ai.focus.forEach(f=>{const item=element('li');item.append(element('b',f.action));if(f.why)item.append(element('small',f.why));list.append(item);});box.append(list);if(record.ai.message)box.append(element('p',record.ai.message,'chat-brief-msg'));reply.append(box);}
     record.brief.sections.forEach(section=>{const block=element('p');if(section.tone)block.dataset.tone=section.tone;block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
     if(!record.lateLoaded)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
-    reply.append(element('small','Góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
+    reply.append(element('small',(record.ai?'Trọng tâm hôm nay do AI viết sau khi đọc hồ sơ 360° (hợp đồng, báo cáo ngày, cam kết, thị trường, việc giao, CSKH, KHTN, vật phẩm) trong quyền xem của bạn. ':'')+'Số liệu theo quy tắc cố định từ dữ liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
   }
   function showBriefBadge(){if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
   let briefBusy=false;
@@ -261,8 +264,9 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
       const brief=role==='manager'?buildMorningBrief(data,late):role==='lead'?buildLeadBrief(data,acc,late):buildStaffBrief(data,acc,late);
       if(role!=='manager'&&normalize(acc)===LATE_FEE_TRACKER)brief.sections.push(lateFeeSection(late,asOf));
       if(!brief.sections.length)return false;
+      let ai=null;try{ai=(await assistantAIRequest({mode:'brief',brief}))?.ai||null;}catch{ai=null;}
       const who=role==='manager'?'Toàn phòng · chỉ Trưởng phòng xem được':role==='lead'?'Bầy của bạn và kết quả cá nhân · chỉ bạn xem được':'Kết quả cá nhân · chỉ bạn xem được';
-      const record={day,brief,who,lateLoaded:!!late,sentAt:new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}),read:manual||!panel.hidden};
+      const record={day,brief,ai,who,lateLoaded:!!late,sentAt:new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}),read:manual||!panel.hidden};
       renderBrief(record);if(day===reportDay())saveBriefRecord(record);briefChanged();
       return true;
     }catch(err){if(manual)note('Chưa tạo được bản tin: '+err.message);return false;}
@@ -279,6 +283,8 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     const stored=briefRole()&&readBriefRecord();if(stored){renderBrief(stored);if(!stored.read)showBriefBadge();briefChanged();}
     setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!briefRole();briefTick();},60000);
   }
+  function applyChatAccess(){const allowed=chatAllowed();['.chat-scope','.chat-quick','.chat-composer','[data-chat-clear]'].forEach(sel=>{const el=$(sel);if(el)el.hidden=!allowed;});aiMode.hidden=!allowed;$('header small').textContent=allowed?'Tra cứu · Phân tích · Cập nhật HĐ':'Bản tin sáng · gửi một chiều';if(!allowed)$('.chat-foot').textContent='Bản tin sáng tự gửi mỗi ngày. Hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.';}
+  applyChatAccess();
   $('.chat-composer').onsubmit=event=>{event.preventDefault();send(input.value);};
   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();send(input.value);}});
 }

@@ -48,7 +48,7 @@ test('insight API: one AI call, grounded in authorized data, cached, quota-bound
   const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY;
   process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only'; process.env.OPENAI_API_KEY = 'test-openai-secret';
   const today = reportDay(), net = (id, staff) => ({ id, type: 'Internet', status: 'Bình thường', staff, created: today.slice(0, 7) + '-01', date: today, customer: 'PRIVATE CUSTOMER', phone: '0900000000' });
-  let caller = { id: 'staff1', role: 'staff', acc: 'DNG.ManLM3' }, calls = [], online = 1;
+  let caller = { id: 'mgr1', role: 'manager', acc: 'DNG.ManLM3' }, calls = [], online = 1;
   const state = () => [{ key: 'snapshot', revision: 1, data: { data: [net('OWN', 'DNG.ManLM3'), net('FOREIGN', 'DNG.Vypv'), ...Array.from({ length: online - 1 }, (_, k) => net('EXTRA' + k, 'DNG.ManLM3'))] } }];
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input), json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
@@ -59,6 +59,7 @@ test('insight API: one AI call, grounded in authorized data, cached, quota-bound
       calls.push(JSON.parse(init.body));
       return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ overview: 'Tốt', strengths: [], risks: [], actions: [{ owner: 'DNG.ManLM3', action: 'Gọi lại', metric: '1→0', due: 'Hôm nay' }, { owner: 'DNG.Vypv', action: 'X', metric: '', due: '' }] }) }] }] });
     }
+    if (url.pathname.startsWith('/rest/v1/')) return json([]);
     throw Error('Unexpected URL ' + url);
   };
   try {
@@ -70,8 +71,9 @@ test('insight API: one AI call, grounded in authorized data, cached, quota-bound
     assert.equal(calls.length, 1);
     assert.equal(calls[0].text.format.name, 'insight');
     assert.equal(calls[0].store, false);
-    assert.doesNotMatch(JSON.stringify(calls), /PRIVATE CUSTOMER|0900000000|DNG.Vypv|FOREIGN/);
-    assert.deepEqual(first.body.insight.actions.map(a => a.owner), ['DNG.ManLM3']);
+    assert.doesNotMatch(JSON.stringify(calls), /PRIVATE CUSTOMER|0900000000/);
+    assert.deepEqual(first.body.insight.actions.map(a => a.owner), ['DNG.ManLM3', 'DNG.Vypv']);
+    const p360 = JSON.parse(calls[0].input).people360; assert.ok(p360.people.find(p => p.acc === 'DNG.ManLM3').contracts); assert.ok(p360.sources.read.length >= 1);
     const again = await invoke({ mode: 'insight', scope });
     assert.equal(again.body.cached, true); assert.equal(calls.length, 1);
     for (let i = 1; i < INSIGHT_DAILY_LIMIT; i++) { online = i + 1; assert.equal((await invoke({ mode: 'insight', scope })).code, 200); }
@@ -79,7 +81,43 @@ test('insight API: one AI call, grounded in authorized data, cached, quota-bound
     online = 99; const over = await invoke({ mode: 'insight', scope });
     assert.equal(over.code, 429); assert.equal(calls.length, INSIGHT_DAILY_LIMIT);
     assert.doesNotMatch(JSON.stringify(over.body), /test-openai-secret/);
+    caller = { id: 'staff9', role: 'staff', acc: 'DNG.ManLM3' };
+    assert.equal((await invoke({ mode: 'insight', scope })).code, 403);
     caller = { id: 'ctv', role: 'ctv', acc: 'DNG.Ctv' };
     assert.ok([400, 403].includes((await invoke({ mode: 'insight', scope })).code));
+  } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});
+
+test('morning brief AI: one-way for every role, grounded in the brief, bounded per day; chat stays manager-only', async () => {
+  const { cleanBriefInput, cleanBriefAI } = await import('../js/aiInsightModel.js');
+  assert.throws(() => cleanBriefInput({ sections: [] }));
+  assert.throws(() => cleanBriefAI({ headline: 'x', focus: [] }));
+  assert.equal(cleanBriefAI({ headline: 'x', focus: [1, 2, 3, 4].map(n => ({ action: 'Làm ' + n, why: '' })), message: '' }).focus.length, 3);
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY;
+  process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only'; process.env.OPENAI_API_KEY = 'test-openai-secret';
+  let caller = { id: 'brief-staff', role: 'staff', acc: 'DNG.ManLM3' }; const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input instanceof Request ? input.url : input), json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
+    if (url.pathname === '/auth/v1/user') return json({ id: caller.id });
+    if (url.pathname === '/rest/v1/profiles') return json(caller);
+    if (url.pathname === '/rest/v1/dashboard_shared_state') return json([]);
+    if (url.hostname === 'api.openai.com') { calls.push(JSON.parse(init.body)); return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ headline: 'Đang chậm nhịp.', focus: [{ action: 'Chốt lịch 2 HĐ quá hẹn', why: 'Quá hẹn 2' }], message: 'Cố lên!' }) }] }] }); }
+    if (url.pathname.startsWith('/rest/v1/')) return json([]);
+    throw Error('Unexpected URL ' + url);
+  };
+  try {
+    const { default: handler } = await import('../api/assistant.js');
+    const invoke = async body => { const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(v) { this.body = v; return this; } }; await handler({ method: 'POST', body, headers: { authorization: 'Bearer test' } }, res); return res; };
+    const brief = { title: 'Bản tin sáng', sections: [{ title: 'Kết quả', lines: ['Online tháng: 3/10'] }] };
+    const ok = await invoke({ mode: 'brief', brief });
+    assert.equal(ok.code, 200, JSON.stringify(ok.body)); assert.equal(ok.body.ai.focus.length, 1);
+    assert.equal(calls.length, 1); assert.equal(calls[0].text.format.name, 'morning_brief'); assert.match(calls[0].instructions, /Nhân viên/);
+    assert.equal((await invoke({ mode: 'brief', brief: { sections: 'x' } })).code, 400);
+    await invoke({ mode: 'brief', brief }); await invoke({ mode: 'brief', brief });
+    assert.equal((await invoke({ mode: 'brief', brief })).code, 429);
+    assert.equal((await invoke({ message: 'Tóm tắt', scope: { period: 'month', anchor: reportDay(), team: '', staff: '' } })).code, 403);
+    caller = { id: 'brief-lead', role: 'lead', acc: 'DNG.ManLM3' };
+    assert.equal((await invoke({ mode: 'brief', brief })).code, 200);
+    assert.match(calls.at(-1).instructions, /Trưởng bầy/);
   } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
 });
