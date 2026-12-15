@@ -7,7 +7,7 @@ import { morningBriefPushDecision } from '../js/phonePushModel.js';
 const at = iso => Date.parse(iso);
 const staff = { id: 's', role: 'staff', acc: 'DNG.ManLM3' }, manager = { id: 'm', role: 'manager', acc: '' };
 
-test('brief push: once per device per day, at the role time, before noon, not Sunday, not CTV/outside roster', () => {
+test('brief push: once per device per day, at the role time, before noon (Sunday included), not CTV/outside roster', () => {
   // 15/12/2026 là thứ Ba.
   assert.equal(morningBriefPushDecision({}, staff, at('2026-12-15T07:59:00+07:00')), null);
   const d = morningBriefPushDecision({}, staff, at('2026-12-15T08:00:00+07:00'));
@@ -17,7 +17,7 @@ test('brief push: once per device per day, at the role time, before noon, not Su
   assert.equal(morningBriefPushDecision({}, manager, at('2026-12-15T08:30:00+07:00')), null);
   assert.ok(morningBriefPushDecision({}, manager, at('2026-12-15T08:45:00+07:00')));
   assert.equal(morningBriefPushDecision({}, staff, at('2026-12-15T12:00:00+07:00')), null);
-  assert.equal(morningBriefPushDecision({}, staff, at('2026-12-20T08:30:00+07:00')), null); // Chủ nhật
+  assert.ok(morningBriefPushDecision({}, staff, at('2026-12-20T08:30:00+07:00'))); // Chủ nhật vẫn gửi
   assert.equal(morningBriefPushDecision({}, { ...staff, role: 'ctv' }, at('2026-12-15T08:30:00+07:00')), null);
   assert.equal(morningBriefPushDecision({}, { ...staff, acc: 'DNG.KhongCo' }, at('2026-12-15T08:30:00+07:00')), null);
 });

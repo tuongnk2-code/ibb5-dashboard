@@ -33,8 +33,8 @@ Tài liệu: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipad
 
 ## Bản tin sáng (thêm 15/12/2026)
 
-- Bộ gửi `ibb5-phone-push` gửi thêm một thông báo **"IBB5 · Bản tin sáng"** mỗi thiết bị mỗi ngày: Trưởng phòng từ 08:45, trưởng bầy/nhân viên (có trong danh sách nhân sự) từ 08:00, chỉ trước 12:00, không gửi Chủ nhật, không gửi CTV (`morningBriefPushDecision` trong `js/phonePushModel.js`). Nội dung không chứa số liệu hay thông tin khách hàng vì hiện trên màn hình khóa.
+- Bộ gửi `ibb5-phone-push` gửi thêm một thông báo **"IBB5 · Bản tin sáng"** mỗi thiết bị mỗi ngày: Trưởng phòng từ 08:45, trưởng bầy/nhân viên (có trong danh sách nhân sự) từ 08:00, chỉ trước 12:00, gửi cả Chủ nhật, không gửi CTV (`morningBriefPushDecision` trong `js/phonePushModel.js`). Nội dung không chứa số liệu hay thông tin khách hàng vì hiện trên màn hình khóa.
 - Ngày đã gửi lưu ở cột `push_subscriptions.last_brief_day` (`supabase/morning-brief-push.sql`), ghi sau khi dịch vụ push chấp nhận.
 - Service worker hiện thông báo bản tin với tag riêng `ibb5-morning-brief`, không đụng huy hiệu hay thông báo tóm tắt. Bấm vào: app đang mở thì mở trợ lý và bản tin; app đóng thì mở `/?brief=1`. Bản tin (kèm "Trọng tâm hôm nay" nếu đã bật AI) được tạo ngay khi mở nếu đã tới giờ.
 - **Thứ tự triển khai:** chạy `supabase/morning-brief-push.sql` trước, rồi triển khai lại Edge Function. Phần frontend lên qua Vercel và không phụ thuộc thứ tự này.
-- Trạng thái: frontend đã lên Vercel; **SQL và Edge Function chưa triển khai** tại thời điểm commit (chưa có quyền truy cập Supabase từ máy làm việc).
+- Trạng thái (15/12/2026): đã chạy migration `morning_brief_push` (cột `last_brief_day`) và triển khai lại Edge Function **ibb5-phone-push phiên bản 7** qua Supabase connector. Lần gửi bản tin đầu tiên: 08:00 ngày 16/12/2026.
