@@ -18,10 +18,10 @@ export function cleanPlan(value){
   if(patch.expected&&!validDay(patch.expected))throw new Error('AI đọc ngày hẹn chưa hợp lệ. Anh nhập rõ ngày/tháng/năm.');
   return {intent:value.intent,scope:cleanScope(value.scope),query:value.query,contractId:value.contractId.trim().toUpperCase(),patch};
 }
-export async function askAI({instructions,input,schema,maxTokens=800}){
+export async function askAI({instructions,input,schema,schemaName='dashboard_plan',maxTokens=800}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{
-    const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4.1-mini',store:false,instructions,input:JSON.stringify(input),max_output_tokens:maxTokens,...(schema?{text:{format:{type:'json_schema',name:'dashboard_plan',strict:true,schema}}}:{})})});
+    const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4.1-mini',store:false,instructions,input:JSON.stringify(input),max_output_tokens:maxTokens,...(schema?{text:{format:{type:'json_schema',name:schemaName,strict:true,schema}}}:{})})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(response.status===429?'Dịch vụ AI đang giới hạn lượt dùng hoặc hết hạn mức. Anh thử lại sau.':'Chưa kết nối được dịch vụ AI. Vui lòng kiểm tra cấu hình máy chủ.');
     const text=(result.output||[]).flatMap(item=>item.content||[]).filter(part=>part.type==='output_text').map(part=>part.text).join('');

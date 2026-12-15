@@ -7,6 +7,7 @@ import { dailyReportRollup } from './dailyReportRollupModel.js';
 import { assistantAIRequest } from './assistantAIClient.js';
 import { buildMorningBrief, buildLeadBrief, buildStaffBrief, lateFeeSection, morningBriefDue, briefTimeFor, LATE_FEE_TRACKER } from './morningBriefModel.js';
 import { dailyLateSummary, latePaymentBalance } from './dailyLateModel.js';
+import { INSIGHT_LABEL, insightFacts, ruleActions, insightKey } from './aiInsightModel.js';
 import './dashboardAssistant.css';
 
 const labels={sold:'NET bán mới',online:'NET Online',camera:'Camera Online',vvip:'V.VIP Online',pending:'HĐ tồn',aged:'Tồn >7 ngày',overdue:'Quá ngày hẹn',missing:'Thiếu ngày hẹn',stale:'Quá 3 ngày chưa cập nhật'};
@@ -19,7 +20,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   const mascot=document.createElement('img');mascot.src='/images/ibb5-assistant-robot.png';mascot.alt='';mascot.width=88;mascot.height=88;mascot.draggable=false;mascot.className='assistant-robot-body';
   const pose=element('span',undefined,'assistant-robot-pose'),hand=mascot.cloneNode();hand.className='assistant-robot-hand';pose.setAttribute('aria-hidden','true');pose.append(mascot,hand);launcher.append(pose);
   const panel=element('section',undefined,'ibb-assistant');panel.id='ibbAssistant';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','false');panel.setAttribute('aria-labelledby','ibbAssistantTitle');
-  panel.innerHTML=`<header><div><strong id="ibbAssistantTitle">Trợ lý IBB5</strong><small>Tra cứu · Phân tích · Cập nhật HĐ</small></div><button type="button" data-chat-clear aria-label="Xóa nội dung chat">Xóa chat</button><button type="button" data-chat-close aria-label="Đóng trợ lý">×</button></header><div class="chat-scope"><label>Kỳ<select data-chat-period><option value="day">Ngày</option><option value="week">Tuần</option><option value="month" selected>Tháng</option></select></label><label>Ngày tham chiếu<input type="date" data-chat-day></label><label>Bầy<select data-chat-team><option value="">Trong quyền xem</option><option>1</option><option>2</option><option>3</option></select></label><label>Nhân viên<select data-chat-staff><option value="">Tất cả trong quyền</option></select></label></div><div class="chat-messages" role="log" aria-label="Nội dung trao đổi" aria-live="polite" aria-relevant="additions"></div><div class="chat-quick"><button type="button">Tóm tắt tháng này</button><button type="button">Nhân sự cần hỗ trợ</button><button type="button">Kênh bán</button><button type="button">Hướng dẫn cập nhật HĐ</button></div><form class="chat-composer"><label for="ibbAssistantInput" class="chat-sr">Câu hỏi cho trợ lý</label><textarea id="ibbAssistantInput" rows="2" maxlength="1000" placeholder="Ví dụ: HĐ tồn bầy 2; Tìm DAAAR5872"></textarea><button type="submit">Gửi</button></form><p class="chat-foot">Bản chưa kết nối AI · Hỗ trợ các câu hỏi mẫu. Số liệu theo dữ liệu đã đồng bộ và quyền tài khoản.</p>`;
+  panel.innerHTML=`<header><div><strong id="ibbAssistantTitle">Trợ lý IBB5</strong><small>Tra cứu · Phân tích · Cập nhật HĐ</small></div><button type="button" data-chat-clear aria-label="Xóa nội dung chat">Xóa chat</button><button type="button" data-chat-close aria-label="Đóng trợ lý">×</button></header><div class="chat-scope"><label>Kỳ<select data-chat-period><option value="day">Ngày</option><option value="week">Tuần</option><option value="month" selected>Tháng</option></select></label><label>Ngày tham chiếu<input type="date" data-chat-day></label><label>Bầy<select data-chat-team><option value="">Trong quyền xem</option><option>1</option><option>2</option><option>3</option></select></label><label>Nhân viên<select data-chat-staff><option value="">Tất cả trong quyền</option></select></label></div><div class="chat-messages" role="log" aria-label="Nội dung trao đổi" aria-live="polite" aria-relevant="additions"></div><div class="chat-quick"><button type="button" class="chat-insight-btn">Góc nhìn AI</button><button type="button">Tóm tắt tháng này</button><button type="button">Nhân sự cần hỗ trợ</button><button type="button">Kênh bán</button><button type="button">Hướng dẫn cập nhật HĐ</button></div><form class="chat-composer"><label for="ibbAssistantInput" class="chat-sr">Câu hỏi cho trợ lý</label><textarea id="ibbAssistantInput" rows="2" maxlength="1000" placeholder="Ví dụ: HĐ tồn bầy 2; Tìm DAAAR5872"></textarea><button type="submit">Gửi</button></form><p class="chat-foot">Bản chưa kết nối AI · Hỗ trợ các câu hỏi mẫu. Số liệu theo dữ liệu đã đồng bộ và quyền tài khoản.</p>`;
   document.body.append(launcher,panel);
   const $=selector=>panel.querySelector(selector),log=$('.chat-messages'),input=$('textarea'),profile=getProfile();
   const visible=row=>!!profile&&canView(row);
@@ -147,9 +148,40 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     catch(err){note('Chưa lưu: '+err.message+' Anh tạo lại bản nháp sau khi đồng bộ.');}
     finally{busy=false;}
   }
+  // ---- Góc nhìn AI: hành động theo quy tắc (miễn phí, có ngay) + phân tích sâu bằng AI khi bấm (1 lượt gọi, lưu đệm trên máy) ----
+  const insightStoreKey=facts=>'ibb5_ai_insight:'+(getProfile()?.id||'me')+':'+(getProfile()?.role||'')+':'+insightKey(facts);
+  const actionTable=(actions,withDue)=>{const list=element('ol',undefined,'chat-actions');actions.forEach(a=>{const item=element('li');item.append(element('b',a.owner),document.createTextNode(' · '+a.action));const meta=[a.metric&&'Đo: '+a.metric,withDue&&a.due&&'Hạn: '+a.due].filter(Boolean).join(' · ');if(meta)item.append(element('small',meta));list.append(item);});return list;};
+  function renderInsight(reply,result,cached){
+    const box=element('div',undefined,'chat-insight');const i=result.insight;
+    box.append(element('strong','Nhận định của AI'+(cached?' · đã lưu, không tốn thêm lượt':'')),element('p',i.overview));
+    if(i.strengths.length)box.append(element('p','Điểm tốt:\n'+i.strengths.map(x=>'• '+x).join('\n')));
+    if(i.risks.length)box.append(element('p','Rủi ro cần chú ý:\n'+i.risks.map(x=>'• '+x).join('\n')));
+    if(i.actions.length){box.append(element('p','Hành động AI đề xuất:'));box.append(actionTable(i.actions,true));}
+    box.append(element('small','AI chỉ nhận số liệu tổng hợp trong quyền xem (không có tên, SĐT, địa chỉ khách hàng). Kiểm tra lại trước khi giao việc.'+(Number.isInteger(result.remaining)?' Còn '+result.remaining+' lượt phân tích hôm nay.':'')));
+    reply.append(box);log.scrollTop=log.scrollHeight;
+  }
+  async function insightReply(){
+    await refresh();const s=scope(),report=assistantReport(getData(),{scope:s,notes:getNotes(),canView:visible,commitments:getCommitments()});
+    if(report.future||!report.source.length){note('Chưa có dữ liệu trong phạm vi đã chọn.');return;}
+    const facts=insightFacts(report,{role:getProfile()?.role,scope:s}),actions=ruleActions(facts),t=facts.totals;
+    const reply=message(`Góc nhìn · ${date(report.start)} – ${date(report.asOf)} · ${scopeLabel(s)}\nOnline ${t.online} (kỳ trước ${t.previousOnline}, ${t.change>0?'+':''}${t.change}) · Bán mới ${t.sold} · HĐ tồn ${t.pending} · Quá hẹn ${t.overdue} · Thiếu hẹn ${t.missing} · Chậm cập nhật ${t.stale}`);
+    reply.append(element('strong','Việc cần làm ngay · theo quy tắc, miễn phí'));
+    if(actions.length)reply.append(actionTable(actions,false));else reply.append(element('p','Chưa phát hiện việc cần xử lý gấp theo các điều kiện: quá hẹn, thiếu hẹn, chậm cập nhật, thiếu cam kết.'));
+    const key=insightStoreKey(facts);let saved=null;try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    if(saved?.insight){renderInsight(reply,saved,true);return;}
+    if(!aiConfigured){reply.append(element('small','Phân tích sâu bằng AI chưa bật trên máy chủ. Phần việc cần làm ở trên vẫn dùng đầy đủ.'));return;}
+    const go=button('Phân tích sâu bằng AI',async()=>{
+      go.disabled=true;go.textContent='AI đang phân tích…';
+      try{const result=await assistantAIRequest({mode:'insight',scope:s});
+        try{for(const k of Object.keys(localStorage))if(k.startsWith('ibb5_ai_insight:')&&!k.includes(':'+reportDay()+':')&&!k.endsWith(insightKey(facts)))localStorage.removeItem(k);localStorage.setItem(key,JSON.stringify(result));}catch{}
+        go.remove();renderInsight(reply,result,!!result.cached);
+      }catch(err){go.disabled=false;go.textContent='Phân tích sâu bằng AI';reply.append(element('small','Chưa phân tích được: '+err.message));}
+    });go.className='chat-insight-go';reply.append(go,element('small','Mỗi lần bấm dùng 1 lượt AI (chi phí rất nhỏ). Cùng số liệu trong ngày sẽ dùng lại kết quả đã lưu.'));
+  }
   async function send(text){
     text=text.trim();if(!text||busy)return;message(text,'user');input.value='';busy=true;$('.chat-composer button').disabled=true;
     try{
+      if(text===INSIGHT_LABEL){await insightReply();return;}
       if(aiEnabled){
         await refresh();const result=await assistantAIRequest({message:text,scope:scope(),history:aiHistory}),plan=result.plan;
         if(!plan)throw new Error('AI chưa trả kế hoạch hợp lệ.');
