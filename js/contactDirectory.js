@@ -9,6 +9,12 @@ export function installContactDirectory(contacts) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ct-contact-dialog'; dialog.setAttribute('aria-labelledby', 'ctContactName');
   document.body.append(dialog);
+  const closeDialog = () => { if (dialog.open) dialog.close(); };
+  dialog.addEventListener('click', event => {
+    const r = dialog.getBoundingClientRect();
+    const outside = event.target === dialog && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom);
+    if (event.target.closest('[data-ct-close]') || outside) { event.preventDefault(); event.stopPropagation(); closeDialog(); }
+  });
   let regions = [], people = new Map(), openRegions = new Set(['dng']);
   const personButton = person => '<button type="button" class="ct-person" data-contact="'+person.key+'" aria-label="Xem liên hệ '+escape(person.name)+'"><strong>'+escape(person.name || 'Chưa có họ tên')+'</strong><span>'+escape(person.role || 'Chưa có chức danh')+'</span></button>';
   function regionBody(region) {
@@ -39,7 +45,7 @@ export function installContactDirectory(contacts) {
     const phone=String(person.phone||''),digits=phone.replace(/[^0-9+]/g,''),email=String(person.email||'');
     const phoneHtml=/^\+?\d{9,13}$/.test(digits)?'<a href="tel:'+escape(digits)+'">'+escape(phone)+'</a>':escape(phone||'Chưa có thông tin');
     const emailHtml=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)?'<a href="mailto:'+escape(encodeURIComponent(email))+'">'+escape(email)+'</a>':escape(email||'Chưa có thông tin');
-    dialog.innerHTML='<div class="ct-dialog-heading"><div><p>'+escape(person.group||'Chưa ghi Phòng / Khu vực')+'</p><h3 id="ctContactName">'+escape(person.name)+'</h3><p>'+escape(person.role||'Chưa có chức danh')+'</p></div><form method="dialog"><button aria-label="Đóng thông tin liên hệ">✕</button></form></div><dl><div><dt>Di động</dt><dd>'+phoneHtml+'</dd></div><div><dt>Máy lẻ / IPP</dt><dd>'+escape(person.ext||'Chưa có thông tin')+'</dd></div><div><dt>Email</dt><dd>'+emailHtml+'</dd></div><div><dt>Ghi chú / Phụ trách</dt><dd>'+escape(person.note||'Chưa có thông tin')+'</dd></div><div><dt>Nguồn danh bạ</dt><dd>'+escape([person.source,person.sheet].filter(Boolean).join(' · '))+'</dd></div></dl>';
+    dialog.innerHTML='<div class="ct-dialog-heading"><div><p>'+escape(person.group||'Chưa ghi Phòng / Khu vực')+'</p><h3 id="ctContactName">'+escape(person.name)+'</h3><p>'+escape(person.role||'Chưa có chức danh')+'</p></div><button type="button" class="ct-dialog-close" data-ct-close aria-label="Đóng thông tin liên hệ" title="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg></button></div><dl><div><dt>Di động</dt><dd>'+phoneHtml+'</dd></div><div><dt>Máy lẻ / IPP</dt><dd>'+escape(person.ext||'Chưa có thông tin')+'</dd></div><div><dt>Email</dt><dd>'+emailHtml+'</dd></div><div><dt>Ghi chú / Phụ trách</dt><dd>'+escape(person.note||'Chưa có thông tin')+'</dd></div><div><dt>Nguồn danh bạ</dt><dd>'+escape([person.source,person.sheet].filter(Boolean).join(' · '))+'</dd></div></dl>';
     dialog.showModal();
   }
   root.addEventListener('click',event=>{

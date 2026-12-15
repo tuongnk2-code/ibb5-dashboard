@@ -39,6 +39,8 @@
 .ct-contact-dialog h3{font-size:22px;line-height:1.4;margin:5px 0}
 .ct-contact-dialog p{color:#637f9e;font-size:13px;margin:0}
 .ct-contact-dialog form{margin:0}
+.ct-contact-dialog .ct-dialog-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0}
+.ct-contact-dialog .ct-dialog-close:hover{background:#dcebfa}
 .ct-contact-dialog button{background:#eef5fc;border:1px solid #d0e0f1;border-radius:8px;padding:9px 12px;color:#214f7c;cursor:pointer}
 .ct-contact-dialog dl{display:grid;gap:0;margin:18px 0 0}
 .ct-contact-dialog dl>div{display:grid;grid-template-columns:125px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid #e0eaf6}
