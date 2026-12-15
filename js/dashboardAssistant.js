@@ -234,7 +234,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   const briefChanged=()=>document.dispatchEvent(new Event('ibb5-morning-brief-updated'));
   function markBriefRead(){const record=readBriefRecord();if(record&&!record.read){saveBriefRecord({...record,read:true});briefChanged();}}
   window.IBB5_MORNING_BRIEF_STATE=()=>{const record=readBriefRecord();return record?{day:record.day,title:record.brief.title,unread:!record.read}:null;};
-  window.IBB5_OPEN_MORNING_BRIEF=()=>{launcher.classList.add('has-brief');open();};
+  window.IBB5_OPEN_MORNING_BRIEF=()=>{launcher.classList.add('has-brief');open();briefTick();};
   function renderBrief(record){
     const reply=message(record.brief.title+'\n'+record.who+' · gửi lúc '+record.sentAt+'.');reply.classList.add('chat-brief');
     if(record.ai){const box=element('div',undefined,'chat-brief-ai');box.append(element('strong','Trọng tâm hôm nay'),element('p',record.ai.headline));const list=element('ol');record.ai.focus.forEach(f=>{const item=element('li');item.append(element('b',f.action));if(f.why)item.append(element('small',f.why));list.append(item);});box.append(list);if(record.ai.message)box.append(element('p',record.ai.message,'chat-brief-msg'));reply.append(box);}

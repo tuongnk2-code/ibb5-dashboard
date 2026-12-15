@@ -8,5 +8,5 @@ test('background push shows a visible notification and app badge; tap focuses th
  clients=[];handlers.notificationclick({notification:{close(){}},waitUntil:p=>pending=p});await pending;assert.deepEqual(opened,['/?inbox=1']);
  handlers.push({data:{json:()=>{throw Error('bad payload')}},waitUntil:p=>pending=p});await pending;assert.equal(badge,0);assert.equal(notifications.length,2);
  handlers.message({data:{type:'IBB5_SYNC_BADGE',count:7},source:{url:'https://ibb5.test/#overview'},waitUntil:p=>pending=p});await pending;assert.equal(badge,7);
- handlers.message({data:{type:'IBB5_SYNC_BADGE',count:0},source:{url:'https://ibb5.test/#overview'},waitUntil:p=>pending=p});await pending;assert.equal(badge,0);assert.equal(closed,1);
+ closed=0;handlers.message({data:{type:'IBB5_SYNC_BADGE',count:0},source:{url:'https://ibb5.test/#overview'},waitUntil:p=>pending=p});await pending;assert.equal(badge,0);assert.equal(closed,1);
 });

@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.118.0';
 import webpush from 'npm:web-push@3.6.7';
-import {phoneAlertState,phonePushDecision} from '../../../js/phonePushModel.js';
+import {phoneAlertState,phonePushDecision,morningBriefPushDecision} from '../../../js/phonePushModel.js';
 import {canSeeReport} from '../../../js/dailyReportModel.js';
 
 const check=(result:any)=>{if(result.error)throw result.error;return result.data;};
@@ -29,10 +29,12 @@ Deno.serve(async(req:Request)=>{
    if(!alerts.has(person.id))alerts.set(person.id,phoneAlertState(person,state,now,reads.get(person.id)||{}));
    const visible=unreadState.filter((n:any)=>n.recipient_id===person.id&&byId.has(n.subject_id)&&canSeeReport(person,byId.get(n.subject_id)));
    const unread=visible.reduce((sum:number,n:any)=>sum+n.unread,0),tasks=visible.reduce((sum:number,n:any)=>sum+(n.tasks||0),0),latest=visible.map((n:any)=>n.latest).sort((a:string,b:string)=>Date.parse(b)-Date.parse(a))[0]||null;
-   const decision=phonePushDecision(subscription,{alerts:alerts.get(person.id),unread,tasks,latest,now});if(!decision)return;
+   const decisions=[morningBriefPushDecision(subscription,person,now),phonePushDecision(subscription,{alerts:alerts.get(person.id),unread,tasks,latest,now})].filter(Boolean);if(!decisions.length)return;
    try{
-    await webpush.sendNotification({endpoint:subscription.endpoint,keys:{p256dh:subscription.p256dh,auth:subscription.auth}},JSON.stringify(decision.payload),{TTL:3600,urgency:'normal',timeout:6000});
-    check(await admin.from('push_subscriptions').update({...decision.update,failures:0,next_attempt_at:new Date(now).toISOString(),last_sent_at:new Date(now).toISOString()}).eq('id',subscription.id));sent++;
+    for(const decision of decisions){
+     await webpush.sendNotification({endpoint:subscription.endpoint,keys:{p256dh:subscription.p256dh,auth:subscription.auth}},JSON.stringify(decision.payload),{TTL:3600,urgency:'normal',timeout:6000});
+     check(await admin.from('push_subscriptions').update({...decision.update,failures:0,next_attempt_at:new Date(now).toISOString(),last_sent_at:new Date(now).toISOString()}).eq('id',subscription.id));sent++;
+    }
    }catch(error:any){
     if([404,410].includes(error.statusCode)){check(await admin.from('push_subscriptions').delete().eq('id',subscription.id));removed++;}
     else{const failures=subscription.failures+1;check(await admin.from('push_subscriptions').update({failures,next_attempt_at:new Date(now+Math.min(3600000,60000*2**Math.min(failures,6))).toISOString()}).eq('id',subscription.id));failed++;}

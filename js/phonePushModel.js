@@ -1,6 +1,20 @@
 import {canSeeReport,reportDay} from './dailyReportModel.js';
 import {contractAlerts} from './contractAlertModel.js';
 import {unreadContractAlerts} from './contractAlertReadModel.js';
+import {briefTimeFor} from './morningBriefModel.js';
+import {STAFF_ROSTER} from './staffRoster.js';
+const BRIEF_BODY={manager:'Bản tin toàn phòng đã sẵn sàng: kết quả hôm qua, nhân sự cần kèm và việc trọng tâm hôm nay. Bấm để xem.',lead:'Bản tin của bầy đã sẵn sàng: kết quả hôm qua và việc trọng tâm của bầy hôm nay. Bấm để xem.',staff:'Bản tin của bạn đã sẵn sàng: kết quả hôm qua và việc trọng tâm hôm nay. Bấm để xem.'};
+// Bản tin sáng: mỗi thiết bị một thông báo/ngày, từ giờ bản tin (TP 08:45, TB/NV 08:00) tới trước 12:00; không gửi Chủ nhật; không gửi CTV.
+// Nội dung không chứa số liệu hay tên khách hàng vì hiện trên màn hình khóa.
+export function morningBriefPushDecision(subscription,person,now=Date.now()){
+ if(!person||!['manager','lead','staff'].includes(person.role))return null;
+ if(person.role!=='manager'&&!STAFF_ROSTER.some(s=>norm(s.acc)===norm(person.acc)))return null;
+ const date=new Date(now),today=reportDay(date);
+ if(new Date(today+'T12:00:00Z').getUTCDay()===0||subscription.last_brief_day===today)return null;
+ const hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+ if(hm<briefTimeFor(person.role)||hm>='12:00')return null;
+ return {payload:{title:'IBB5 · Bản tin sáng',body:BRIEF_BODY[person.role],kind:'brief'},update:{last_brief_day:today}};
+}
 const norm=value=>String(value||'').trim().toLowerCase();
 export function scopedContractAlerts(profile,state,now=Date.now()){
  return contractAlerts({...state,now,asOf:reportDay(new Date(now)),canView:row=>canSeeReport(profile,{id:norm(profile.acc)&&norm(profile.acc)===norm(row.staff)?profile.id:'other',acc:row.staff,role:'staff'})});

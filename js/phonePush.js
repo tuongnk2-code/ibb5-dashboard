@@ -65,7 +65,11 @@ export function installPhonePush(root,onOpen,{compact=false}={}){
  const url=new URL(location.href);if(url.searchParams.has('inbox')){pendingOpen=true;url.searchParams.delete('inbox');history.replaceState(null,'',url.pathname+url.search+url.hash);}
  if(pendingOpen){pendingOpen=false;queueMicrotask(onOpen);}
 }
+// Bấm thông báo Bản tin sáng: mở trợ lý và tạo bản tin nếu chưa có (chờ trợ lý sẵn sàng sau khi đăng nhập).
+function openMorningBrief(tries=0){if(window.IBB5_OPEN_MORNING_BRIEF)window.IBB5_OPEN_MORNING_BRIEF();else if(tries<60)setTimeout(()=>openMorningBrief(tries+1),500);}
+{const url=new URL(location.href);if(url.searchParams.has('brief')){url.searchParams.delete('brief');history.replaceState(null,'',url.pathname+url.search+url.hash);openMorningBrief();}}
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',event=>{
+ if(event.data?.type==='IBB5_OPEN_MORNING_BRIEF')openMorningBrief();
  if(event.data?.type==='IBB5_OPEN_NOTIFICATIONS'){if(openInbox)openInbox();else pendingOpen=true;}
  if(event.data?.type==='IBB5_PUSH_RECEIVED'){document.dispatchEvent(new Event('ibb5-report-comments-updated'));if(event.data.kind==='test')testStatus?.();}
 });

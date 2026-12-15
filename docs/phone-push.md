@@ -30,3 +30,11 @@ Worker source tại `supabase/functions/ibb5-phone-push/index.ts`. Khi triển k
 Kiểm tra quyền và job trên máy chủ bằng truy vấn chỉ đọc; worker đã khởi động và từ chối phương thức không được hỗ trợ. Thử gửi trực tiếp trên production và ghi thử transaction bị phê duyệt tự động từ chối do có thể kích hoạt gửi tới thiết bị thật. Chưa xác nhận giao nhận end-to-end trên iPhone; người dùng tự bấm **Gửi thông báo thử** sau khi cấp quyền. Không coi kết quả giả lập hay HTTP 202 là bằng chứng điện thoại đã nhận thông báo.
 
 Tài liệu: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/ và https://supabase.com/docs/guides/cron/quickstart
+
+## Bản tin sáng (thêm 15/12/2026)
+
+- Bộ gửi `ibb5-phone-push` gửi thêm một thông báo **"IBB5 · Bản tin sáng"** mỗi thiết bị mỗi ngày: Trưởng phòng từ 08:45, trưởng bầy/nhân viên (có trong danh sách nhân sự) từ 08:00, chỉ trước 12:00, không gửi Chủ nhật, không gửi CTV (`morningBriefPushDecision` trong `js/phonePushModel.js`). Nội dung không chứa số liệu hay thông tin khách hàng vì hiện trên màn hình khóa.
+- Ngày đã gửi lưu ở cột `push_subscriptions.last_brief_day` (`supabase/morning-brief-push.sql`), ghi sau khi dịch vụ push chấp nhận.
+- Service worker hiện thông báo bản tin với tag riêng `ibb5-morning-brief`, không đụng huy hiệu hay thông báo tóm tắt. Bấm vào: app đang mở thì mở trợ lý và bản tin; app đóng thì mở `/?brief=1`. Bản tin (kèm "Trọng tâm hôm nay" nếu đã bật AI) được tạo ngay khi mở nếu đã tới giờ.
+- **Thứ tự triển khai:** chạy `supabase/morning-brief-push.sql` trước, rồi triển khai lại Edge Function. Phần frontend lên qua Vercel và không phụ thuộc thứ tự này.
+- Trạng thái: frontend đã lên Vercel; **SQL và Edge Function chưa triển khai** tại thời điểm commit (chưa có quyền truy cập Supabase từ máy làm việc).

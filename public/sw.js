@@ -10,6 +10,10 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('push',event=>{
  event.waitUntil((async()=>{
   let data={};try{data=event.data?.json()||{};}catch{}
+  if(data.kind==='brief'){
+   await self.registration.showNotification(typeof data.title==='string'?data.title.slice(0,80):'IBB5 · Bản tin sáng',{body:typeof data.body==='string'?data.body.slice(0,220):'Bản tin sáng đã sẵn sàng. Bấm để xem.',icon:'/icons/ibb5-192.png',tag:'ibb5-morning-brief',renotify:true,data:{brief:true},timestamp:Date.now()});
+   return;
+  }
   const badge=Number.isInteger(data.badge)?Math.max(0,Math.min(data.badge,99999)):0;
   // iPhone chỉ báo (rung/hiện băng rôn) khi có thông báo mới; thay thế cùng tag có thể diễn ra im lặng.
   try{(await self.registration.getNotifications({tag:'ibb5-phone-summary'})).forEach(n=>n.close());}catch{}
@@ -21,7 +25,8 @@ self.addEventListener('push',event=>{
 self.addEventListener('notificationclick',event=>{
  event.notification.close();event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true}),client=windows.find(client=>new URL(client.url).origin===self.location.origin);
-  if(client){await client.focus();client.postMessage({type:'IBB5_OPEN_NOTIFICATIONS'});}else await self.clients.openWindow('/?inbox=1');
+  const brief=event.notification.data?.brief===true;
+  if(client){await client.focus();client.postMessage({type:brief?'IBB5_OPEN_MORNING_BRIEF':'IBB5_OPEN_NOTIFICATIONS'});}else await self.clients.openWindow(brief?'/?brief=1':'/?inbox=1');
  })());
 });
 self.addEventListener('message',event=>{
