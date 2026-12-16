@@ -1,5 +1,6 @@
 // Tiếp cận Zalo (Digital Worker) – thống kê chiến dịch Chốt Care và phản hồi KHTN / đối tác. Chỉ Trưởng phòng.
 import { getSession } from './auth.js';
+import './outreachPanel.css';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const time = v => v ? new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
 const n = v => Number(v || 0).toLocaleString('vi-VN');
@@ -21,7 +22,8 @@ export function outreachStats(campaigns, contacts, includeTest = false) {
   return { camps, total, bySeg, byCamp, byModel, sent };
 }
 
-export function installOutreachPanel(root) {
+// place(section): chèn bảng vào trang; mặc định sau .lw-notice (Kho dữ liệu)
+export function installOutreachPanel(root, place = s => root.querySelector('.lw-notice').after(s)) {
   const section = document.createElement('section');
   section.className = 'or-panel';
   section.innerHTML = `<details open><summary><b>📨 Tiếp cận Zalo – Digital Worker</b><span data-or-sub>Chiến dịch gửi qua Chốt Care từ GM Scanner · phản hồi tự cập nhật</span>
@@ -30,7 +32,7 @@ export function installOutreachPanel(root) {
    <div class="or-grid"><div><h4>Phản hồi cần xử lý</h4><div class="or-scroll"><table><thead><tr><th>Khách / Đối tác</th><th>Tin trả lời</th><th>Trạng thái</th></tr></thead><tbody data-or-replies></tbody></table></div></div>
    <div><h4>Theo chiến dịch</h4><div class="or-scroll"><table><thead><tr><th>Chiến dịch</th><th>Số</th><th>Gửi OK</th><th>Phản hồi</th></tr></thead><tbody data-or-camps></tbody></table></div>
    <h4>Theo mô hình kinh doanh</h4><div class="or-scroll"><table><thead><tr><th>Mô hình</th><th>Số</th><th>Phản hồi</th><th>Tỷ lệ</th></tr></thead><tbody data-or-models></tbody></table></div></div></div></details>`;
-  root.querySelector('.lw-notice').after(section);
+  place(section);
   const $ = s => section.querySelector(s), msg = t => { $('.or-msg').textContent = t; };
   let data = null, loading = false;
   async function api(body) {
@@ -38,6 +40,7 @@ export function installOutreachPanel(root) {
     if (!session?.access_token) throw Error('Vui lòng đăng nhập lại.');
     const r = await fetch('/api/lead-warehouse?mode=outreach', { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) { section.hidden = true; throw Error(''); }   // chỉ Trưởng phòng
     if (!r.ok) throw Error(j.error || 'Chưa tải được dữ liệu tiếp cận.');
     return j;
   }
@@ -62,7 +65,7 @@ export function installOutreachPanel(root) {
   }
   async function load() {
     if (loading) return; loading = true; msg('');
-    try { data = await api(); draw(); } catch (e) { msg(e.message); } finally { loading = false; }
+    try { data = await api(); section.hidden = false; draw(); } catch (e) { msg(e.message); } finally { loading = false; }
   }
   async function save(id) {
     const status = $(`[data-or-id="${id}"]`).value, note = $(`[data-or-note="${id}"]`).value;

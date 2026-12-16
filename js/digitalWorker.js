@@ -1,4 +1,5 @@
 import { installOnlineCareUI } from './onlineCareUI.js';
+import {installOutreachPanel} from './outreachPanel.js';
 import { getSession } from './auth.js';
 import { WORKER_CHANNELS,WORKER_CHANNEL_URLS,WORKER_STATES,canManageWorker,workerOnline,parseWorkerCommand,workerSupportsTask } from './digitalWorkerModel.js';
 import './digitalWorker.css';
@@ -28,6 +29,7 @@ export function renderDigitalWorker(root,me){
  async function load(quiet=false){if(loading)return;loading=true;try{data=await api();loaded=true;draw();if(data.aiConfigured===false)$('.dw-plan-status').textContent='AI hiểu yêu cầu tự do chưa được kích hoạt trên máy chủ.';if(!quiet)tell('Đã tải tác vụ và kết quả theo quyền tài khoản.');}catch(error){tell(error.message);}finally{loading=false;}}
  async function save(body){if(busy)return;busy=true;try{const result=await api(body);await load(true);return result;}finally{busy=false;}}
  function ownerOptions(manage=false){return data.people.filter(p=>!manage||canManageWorker(me,p)).map(p=>`<option value="${esc(p.id)}">${esc(p.full_name||p.acc||'Trưởng phòng')}${p.acc?' · '+esc(p.acc):''}</option>`).join('');}
+ if(me.role==='manager')installOutreachPanel(root,s=>root.querySelector('.dw-heading').after(s));
  const onlineCare=installOnlineCareUI(root,{api,save,canApprove:()=>me.role==='manager',getTask:id=>data.tasks.find(t=>t.id===id)});
  function draw(){
   const tasks=filtered(data.tasks),runs=filtered(data.runs),devices=filtered(data.devices);
