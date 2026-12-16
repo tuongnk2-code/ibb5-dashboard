@@ -8,7 +8,7 @@ const cases=[
  {role:'lead',acc:'DNG.HoaNTB6',time:'2026-12-13T01:05:00Z',expect:[/Bản tin sáng Bầy 3/,/Thành viên/,/DNG\.LanMH2/,/Kết quả \(của bạn\)/,/Theo dõi nộp phạt toàn phòng/,/Vi phạm báo cáo ngày 12\/12\/2026: DNG\.Vypv \(quá hạn chưa gửi\)/],reject:[/Tienna2|Hoantt/]},
  {role:'lead',acc:'DNG.Namnh170',time:'2026-12-13T01:05:00Z',expect:[/Bản tin sáng Bầy 2/],reject:[/Theo dõi nộp phạt/,/LanMH2/]},
  {role:'staff',acc:'DNG.LanMH2',width:390,time:'2026-12-13T01:05:00Z',expect:[/Bản tin sáng của DNG\.LanMH2/,/Xếp hạng Online trong phòng: \d+\/17/,/Dự Kiến Hủy/,/Lời nhắn/],reject:[/Tienna2|Hoantt|Vypv|Theo dõi nộp phạt/]},
- {role:'staff',acc:'DNG.LanMH2',time:'2026-12-13T00:55:00Z',expect:null,button:true},
+ {role:'staff',acc:'DNG.LanMH2',time:'2026-12-13T00:55:00Z',expect:null,button:false},
  {role:'ctv',acc:'',time:'2026-12-13T01:50:00Z',expect:null,button:false},
 ];
 (async()=>{
@@ -51,7 +51,7 @@ const cases=[
    }else{
     await page.waitForTimeout(7000);
     assert.equal(await page.locator('#ibbAssistantLauncher.has-brief').count(),0,label+' không được nhận bản tin');
-    await launcher.click();assert.doesNotMatch(await log.innerText(),/Bản tin sáng/,label);
+    await launcher.click();assert.equal(await page.locator('#ibbAssistant .chat-brief').count(),0,label);
     assert.equal(await page.locator('#ibbAssistant .chat-quick button',{hasText:'Bản tin sáng'}).isVisible(),c.button,label);
    }
    assert.deepEqual(errors,[],label);await page.close();

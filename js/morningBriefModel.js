@@ -13,6 +13,15 @@ export function morningBriefDue(now, lastSentDay, time = MORNING_BRIEF_TIME) {
   return p.hour + ':' + p.minute >= time && lastSentDay !== day ? day : null;
 }
 
+// Bản tin luôn dùng dữ liệu mới nhất lúc gửi: nếu tệp dữ liệu HĐ được cập nhật sau khi bản tin
+// trong ngày đã tạo (và còn trước 12:00 giờ VN), bản tin được tổng hợp lại theo dữ liệu mới.
+export function briefNeedsRefresh(record, dataAt, now = new Date()) {
+  if (!record?.dataAt || !Number.isFinite(Date.parse(dataAt)) || Date.parse(dataAt) <= Date.parse(record.dataAt)) return false;
+  const p = vnParts(now);
+  return record.day === p.year + '-' + p.month + '-' + p.day && p.hour + ':' + p.minute < '12:00';
+}
+export const briefDataTime = dataAt => { if (!Number.isFinite(Date.parse(dataAt))) return ''; const p = vnParts(new Date(dataAt)); return p.hour + ':' + p.minute + ' ' + p.day + '/' + p.month; };
+
 const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : null;
 const show = day => day.split('-').reverse().join('/');
 const money = n => n.toLocaleString('vi-VN') + 'đ';

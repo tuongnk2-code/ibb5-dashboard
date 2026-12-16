@@ -5,7 +5,7 @@ import { installAgedContractDetails } from './agedContractDetails.js';
 import { getSession } from './auth.js';
 import { dailyReportRollup } from './dailyReportRollupModel.js';
 import { assistantAIRequest } from './assistantAIClient.js';
-import { buildMorningBrief, buildLeadBrief, buildStaffBrief, lateFeeSection, morningBriefDue, briefTimeFor, LATE_FEE_TRACKER } from './morningBriefModel.js';
+import { buildMorningBrief, buildLeadBrief, buildStaffBrief, lateFeeSection, morningBriefDue, briefTimeFor, LATE_FEE_TRACKER, briefNeedsRefresh, briefDataTime } from './morningBriefModel.js';
 import { dailyLateSummary, latePaymentBalance } from './dailyLateModel.js';
 import { INSIGHT_LABEL, insightFacts, ruleActions, insightKey } from './aiInsightModel.js';
 import './dashboardAssistant.css';
@@ -236,11 +236,12 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   window.IBB5_MORNING_BRIEF_STATE=()=>{const record=readBriefRecord();return record?{day:record.day,title:record.brief.title,unread:!record.read}:null;};
   window.IBB5_OPEN_MORNING_BRIEF=()=>{launcher.classList.add('has-brief');open();briefTick();};
   function renderBrief(record){
+    if(record.refreshed)log.querySelectorAll('.chat-brief').forEach(old=>old.remove());
     const reply=message(record.brief.title+'\n'+record.who+' · gửi lúc '+record.sentAt+'.');reply.classList.add('chat-brief');
     if(record.ai){const box=element('div',undefined,'chat-brief-ai');box.append(element('strong','Trọng tâm hôm nay'),element('p',record.ai.headline));const list=element('ol');record.ai.focus.forEach(f=>{const item=element('li');item.append(element('b',f.action));if(f.why)item.append(element('small',f.why));list.append(item);});box.append(list);if(record.ai.message)box.append(element('p',record.ai.message,'chat-brief-msg'));reply.append(box);}
     record.brief.sections.forEach(section=>{const block=element('p');if(section.tone)block.dataset.tone=section.tone;block.append(element('strong',section.title),document.createTextNode('\n'+section.lines.map(line=>'• '+line).join('\n')));reply.append(block);});
     if(!record.lateLoaded)reply.append(element('small','Chưa tải được phần Báo cáo ngày cho bản tin này.'));
-    reply.append(element('small',(record.ai?'Trọng tâm hôm nay do AI viết sau khi đọc hồ sơ 360° (hợp đồng, báo cáo ngày, cam kết, thị trường, việc giao, CSKH, KHTN, vật phẩm) trong quyền xem của bạn. ':'')+'Số liệu theo quy tắc cố định từ dữ liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
+    reply.append(element('small',(record.ai?'Trọng tâm hôm nay do AI viết sau khi đọc hồ sơ 360° (hợp đồng, báo cáo ngày, cam kết, thị trường, việc giao, CSKH, KHTN, vật phẩm) trong quyền xem của bạn. ':'')+(record.dataAt?'Dữ liệu HĐ cập nhật lúc '+briefDataTime(record.dataAt)+'. ':'')+(record.refreshed?'Bản tin đã tổng hợp lại theo dữ liệu mới. ':'')+'Số liệu theo quy tắc cố định từ dữ liệu đã chốt hôm trước; xem chi tiết HĐ ở các tab Hiệu suất, HĐ tồn, Báo cáo ngày.'));
   }
   function showBriefBadge(){if(panel.hidden){launcher.classList.add('has-brief');launcher.dataset.brief='1';launcher.title='Trợ lý IBB5 · có Bản tin sáng mới';}}
   let briefBusy=false;
@@ -254,19 +255,19 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     return {count:result.total.count,paid:debtors.reduce((s,d)=>s+d.paid,0),remaining:debtors.reduce((s,d)=>s+d.remaining,0),debtors,violatorsYesterday,
       missingYesterday:violatorsYesterday.filter(v=>v.state==='overdue').map(v=>v.acc)};
   }
-  async function postMorningBrief(day,{manual=false}={}){
+  async function postMorningBrief(day,{manual=false,refreshed=false}={}){
     const role=briefRole(),acc=getProfile()?.acc;
     if(briefBusy||!role||!getMorningBriefInput)return false;briefBusy=true;
     try{
       await refresh();if(!getData().length){if(manual)note('Dữ liệu chưa tải xong, vui lòng thử lại sau ít giây.');return false;}
       const asOf=shiftDay(day,-1);let late=null;try{late=await lateFor(asOf);}catch{late=null;}
-      const data=getMorningBriefInput(asOf);
+      const data=getMorningBriefInput(asOf),dataAt=window.IBB5_IMPORT_META?.updated||'';
       const brief=role==='manager'?buildMorningBrief(data,late):role==='lead'?buildLeadBrief(data,acc,late):buildStaffBrief(data,acc,late);
       if(role!=='manager'&&normalize(acc)===LATE_FEE_TRACKER)brief.sections.push(lateFeeSection(late,asOf));
       if(!brief.sections.length)return false;
       let ai=null;try{ai=(await assistantAIRequest({mode:'brief',brief}))?.ai||null;}catch{ai=null;}
       const who=role==='manager'?'Toàn phòng · chỉ Trưởng phòng xem được':role==='lead'?'Bầy của bạn và kết quả cá nhân · chỉ bạn xem được':'Kết quả cá nhân · chỉ bạn xem được';
-      const record={day,brief,ai,who,lateLoaded:!!late,sentAt:new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}),read:manual||!panel.hidden};
+      const record={day,brief,ai,who,dataAt,refreshed,lateLoaded:!!late,sentAt:new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}),read:manual||!panel.hidden};
       renderBrief(record);if(day===reportDay())saveBriefRecord(record);briefChanged();
       return true;
     }catch(err){if(manual)note('Chưa tạo được bản tin: '+err.message);return false;}
@@ -274,14 +275,16 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
   }
   async function briefTick(){
     const role=briefRole();if(!role)return;
-    const day=morningBriefDue(new Date(),readBriefRecord()?.day||null,briefTimeFor(role));if(!day)return;
+    const stored=readBriefRecord();
+    if(briefNeedsRefresh(stored,window.IBB5_IMPORT_META?.updated,new Date())){if(await postMorningBrief(stored.day,{refreshed:true})&&!readBriefRecord()?.read)showBriefBadge();return;}
+    const day=morningBriefDue(new Date(),stored?.day||null,briefTimeFor(role));if(!day)return;
     if(await postMorningBrief(day)&&!readBriefRecord()?.read)showBriefBadge();
   }
   if(getMorningBriefInput){
     const quick=$('.chat-quick'),briefButton=element('button','Bản tin sáng');briefButton.type='button';briefButton.hidden=!briefRole();
     briefButton.onclick=()=>{message('Bản tin sáng','user');postMorningBrief(reportDay(),{manual:true});};quick.prepend(briefButton);
     const stored=briefRole()&&readBriefRecord();if(stored){renderBrief(stored);if(!stored.read)showBriefBadge();briefChanged();}
-    setTimeout(briefTick,5000);setInterval(()=>{briefButton.hidden=!briefRole();briefTick();},60000);
+    setTimeout(briefTick,5000);document.addEventListener('ibb5-snapshot-updated',()=>setTimeout(briefTick,1000));setInterval(()=>{briefButton.hidden=!briefRole();briefTick();},60000);
   }
   function applyChatAccess(){const allowed=chatAllowed();['.chat-scope','.chat-quick','.chat-composer','[data-chat-clear]'].forEach(sel=>{const el=$(sel);if(el)el.hidden=!allowed;});aiMode.hidden=!allowed;$('header small').textContent=allowed?'Tra cứu · Phân tích · Cập nhật HĐ':'Bản tin sáng · gửi một chiều';if(!allowed)$('.chat-foot').textContent='Bản tin sáng tự gửi mỗi ngày. Hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.';}
   applyChatAccess();

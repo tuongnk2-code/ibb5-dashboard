@@ -100,3 +100,16 @@ test('late-fee tracker section lists whole department debtors and yesterday viol
   assert.match(text, /Vi phạm báo cáo ngày 12\/12\/2026: DNG\.Tienna2 \(quá hạn chưa gửi\), DNG\.LanMH2 \(gửi trễ\)/);
   assert.match(lateFeeSection(null, '2026-12-12').lines[0], /Chưa tải được/);
 });
+
+import { briefNeedsRefresh, briefDataTime } from '../js/morningBriefModel.js';
+test('brief is rebuilt when newer contract data arrives the same morning', () => {
+  const record = { day: '2026-12-16', dataAt: '2026-12-16T00:29:49Z' };
+  const at = s => new Date(s);
+  assert.equal(briefNeedsRefresh(record, '2026-12-16T00:29:49Z', at('2026-12-16T02:00:00Z')), false); // same data
+  assert.equal(briefNeedsRefresh(record, '2026-12-16T01:40:00Z', at('2026-12-16T02:00:00Z')), true); // new import 08:40, now 09:00
+  assert.equal(briefNeedsRefresh(record, '2026-12-16T05:10:00Z', at('2026-12-16T05:10:00Z')), false); // after 12:00 VN
+  assert.equal(briefNeedsRefresh({ ...record, day: '2026-12-15' }, '2026-12-16T01:40:00Z', at('2026-12-16T02:00:00Z')), false); // other day
+  assert.equal(briefNeedsRefresh({ day: '2026-12-16' }, '2026-12-16T01:40:00Z', at('2026-12-16T02:00:00Z')), false); // old record without stamp
+  assert.equal(briefNeedsRefresh(record, '', at('2026-12-16T02:00:00Z')), false);
+  assert.equal(briefDataTime('2026-12-16T00:29:49Z'), '07:29 16/12');
+});
