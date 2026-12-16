@@ -58,7 +58,7 @@ test('phone push: new tasks trigger a summary at any hour and count in badge wit
 
 test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
   const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
-  let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [];
+  let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [], reactions = [], patched = [];
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -70,6 +70,14 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     if (url.pathname === '/rest/v1/staff_task_assignees' && (init.method || 'GET') === 'GET' && url.searchParams.get('task_id') && url.searchParams.get('assignee_id')?.startsWith('eq.')) return json(taskRow && [tien.id, nam.id].includes(url.searchParams.get('assignee_id').slice(3)) ? { task_id: taskRow.id } : null);
     if (url.pathname === '/rest/v1/staff_task_messages' && init.method === 'POST') { inserted.push(JSON.parse(init.body)); return json(null, 201); }
     if (url.pathname === '/rest/v1/staff_task_messages' && url.searchParams.get('request_id')) return json(null);
+    if (url.pathname === '/rest/v1/staff_task_messages' && url.searchParams.get('id')) return json(url.searchParams.get('id') === 'eq.0' ? { id: '0' } : null);
+    if (url.pathname === '/rest/v1/staff_task_reactions') {
+      const m = init.method || 'GET';
+      if (m === 'POST') { const row = JSON.parse(init.body); reactions = reactions.filter(x => !(x.message_id === row.message_id && x.user_id === row.user_id)).concat(row); return json(null, 201); }
+      if (m === 'DELETE') { const u = url.searchParams.get('user_id').slice(3); reactions = reactions.filter(x => x.user_id !== u); return json(null, 204); }
+      return json(reactions);
+    }
+    if (url.pathname === '/rest/v1/staff_task_assignees' && init.method === 'PATCH') { patched.push({ assignee: url.searchParams.get('assignee_id')?.slice(3), body: JSON.parse(init.body) }); return json([{ task_id: 'x' }]); }
     if (url.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: url.pathname.replace('/storage/v1', '') + '?token=tok' });
     if (url.pathname === '/rest/v1/staff_task_messages') return json(inserted.map((m, i) => ({ id: String(i), ...m, created_at: '2026-12-12T10:00:00Z' })));
     return json([]);
@@ -98,6 +106,19 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     r = await call('POST', { action: 'task-file-prepare', fileName: 'Bao gia.pdf', size: 2048 }); assert.equal(r.status, 200); assert.ok(r.payload.path.startsWith(tien.id + '/')); assert.ok(r.payload.path.endsWith('.pdf')); assert.equal(r.payload.token, 'tok');
     r = await call('POST', { action: 'task-file-prepare', fileName: 'virus.exe', size: 2048 }); assert.equal(r.status, 400);
     r = await call('POST', { action: 'task-file-prepare', fileName: 'big.jpg', size: 30 * 1024 * 1024 }); assert.equal(r.status, 400);
+    // Cảm xúc kiểu Facebook: thêm, đổi, bỏ; tin ngoài luồng bị từ chối; người ngoài luồng không thả được.
+    const msg0 = (await call('POST', { action: 'task-thread', task_id: taskId })).payload.messages[0]; assert.equal(msg0.id, '0'); assert.deepEqual(msg0.reactions.counts, {});
+    r = await call('POST', { action: 'task-react', task_id: taskId, message_id: 'abc', kind: 'like' }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-react', task_id: taskId, message_id: randomUUID(), kind: 'like' }); assert.equal(r.status, 404);
+    reactions = []; const realId = randomUUID();
+    caller = vy; r = await call('POST', { action: 'task-react', task_id: taskId, assignee_id: tien.id, message_id: realId, kind: 'like' }); assert.equal(r.status, 403);
+    caller = tien; r = await call('POST', { action: 'task-react', task_id: taskId, message_id: realId, kind: 'boom' }); assert.equal(r.status, 400);
+    reactions = [{ message_id: '0', user_id: lead2.id, kind: 'love' }, { message_id: '0', user_id: tien.id, kind: 'like' }];
+    r = await call('POST', { action: 'task-thread', task_id: taskId }); assert.deepEqual(r.payload.messages[0].reactions.counts, { like: 1, love: 1 }); assert.equal(r.payload.messages[0].reactions.mine, 'like');
+    // Hoàn tất: người giao bấm thay nhân sự; nhân sự khác không được.
+    patched = []; caller = lead2; r = await call('POST', { action: 'task-done', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200); assert.equal(patched[0].assignee, tien.id); assert.ok(patched[0].body.done_at); assert.match(patched[0].body.done_note, /Người giao/);
+    caller = nam; r = await call('POST', { action: 'task-done', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 403);
+    caller = tien;
     taskRow = { ...taskRow, cancelled_at: '2026-12-12T00:00:00Z' }; r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', request_id: randomUUID() }); assert.equal(r.status, 409);
     missing = true; r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 503); assert.equal(r.payload.ready, false);
   } finally { globalThis.fetch = oldFetch; }

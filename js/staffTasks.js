@@ -6,6 +6,7 @@ import './staffTasks.css';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = value => value ? value.split('-').reverse().join('/') : '';
 const time = value => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(x => [x.type, x.value])); return p.hour + ':' + p.minute + ' ' + p.day + '/' + p.month; };
+const REACTIONS = { like: ['👍', 'Thích'], love: ['❤️', 'Yêu thích'], haha: ['😆', 'Haha'], wow: ['😮', 'Wow'], sad: ['😢', 'Buồn'], angry: ['😡', 'Phẫn nộ'] };
 
 const fileSize = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const shortUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, '').slice(0, 48); } catch { return String(u).slice(0, 48); } };
@@ -85,13 +86,37 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       + (data.repliesInbox || []).reduce((n, r) => n + (openThreads.has(key(r.task_id, r.assignee_id)) ? 0 : r.unread), 0);
   }
 
+  // Cảm xúc kiểu Facebook dưới mỗi tin: bấm "Thích" = 👍 (bấm lại để bỏ), rê chuột / bấm ▾ để chọn cảm xúc khác.
+  function reactSummary(r) {
+    const kinds = Object.keys(r?.counts || {}); if (!kinds.length) return '';
+    const total = kinds.reduce((n, k) => n + r.counts[k], 0);
+    return '<span class="st-react-sum" title="' + esc((r.names || []).join(', ')) + '">' + kinds.sort((a, b) => r.counts[b] - r.counts[a]).slice(0, 3).map(k => '<i>' + REACTIONS[k][0] + '</i>').join('') + '<b>' + total + '</b></span>';
+  }
+  function reactBar(m) {
+    if (!m.id) return '';
+    const mine = m.reactions?.mine, cur = mine && REACTIONS[mine];
+    return '<div class="st-react" data-react-msg="' + esc(m.id) + '"><button type="button" class="st-react-btn' + (mine ? ' st-react-' + mine : '') + '" data-react="' + (mine ? '' : 'like') + '">' + (cur ? cur[0] + ' ' + cur[1] : '👍 Thích') + '</button>'
+      + '<button type="button" class="st-react-more" data-react-more aria-label="Chọn cảm xúc">▾</button><span class="st-react-pick">' + Object.entries(REACTIONS).map(([k, [e, label]]) => '<button type="button" data-react="' + k + '" title="' + label + '"' + (k === mine ? ' class="st-on"' : '') + '>' + e + '</button>').join('') + '</span></div>';
+  }
+  async function react(k, messageId, kind, el) {
+    const [task, assignee] = k.split(':'), list = threads.get(k), m = list?.find(x => x.id === messageId); if (!m) return;
+    const before = m.reactions; const r = { counts: { ...(before?.counts || {}) }, mine: kind || null, names: before?.names || [] };
+    if (before?.mine) { r.counts[before.mine]--; if (!r.counts[before.mine]) delete r.counts[before.mine]; }
+    if (kind) r.counts[kind] = (r.counts[kind] || 0) + 1;
+    m.reactions = r; draw();
+    try {
+      const result = await api('POST', { action: 'task-react', task_id: task, ...(assignee !== 'me' ? { assignee_id: assignee } : {}), message_id: messageId, kind: kind || '' });
+      threads.set(k, result.messages); draw();
+    } catch (error) { m.reactions = before; draw(); const msg = root.querySelector('[data-thread="' + CSS.escape(k) + '"] .st-msg'); if (msg) msg.textContent = error.message; }
+  }
+
   function threadHtml(k) {
     const messages = threads.get(k);
     return '<div class="st-thread" data-thread="' + esc(k) + '"><div class="st-messages">'
-      + (messages === undefined ? '<p class="st-empty">Đang tải trao đổi…</p>' : messages.length ? messages.map(m => '<div class="st-msg-item' + (m.mine ? ' st-mine-msg' : '') + '"><b>' + esc(m.mine ? 'Bạn' : m.author) + '</b> <small>' + time(m.created_at) + '</small>' + (m.body ? '<p>' + rich(m.body) + '</p>' : '') + filesHtml(m.attachments, k.split(':')[0]) + '</div>').join('') : '<p class="st-empty">Chưa có trao đổi. Nhập nội dung để trả lời.</p>')
+      + (messages === undefined ? '<p class="st-empty">Đang tải trao đổi…</p>' : messages.length ? messages.map(m => '<div class="st-msg-wrap' + (m.mine ? ' st-mine-wrap' : '') + '"><div class="st-msg-item' + (m.mine ? ' st-mine-msg' : '') + '"><b>' + esc(m.mine ? 'Bạn' : m.author) + '</b> <small>' + time(m.created_at) + '</small>' + (m.body ? '<p>' + rich(m.body) + '</p>' : '') + filesHtml(m.attachments, k.split(':')[0]) + reactSummary(m.reactions) + '</div>' + reactBar(m) + '</div>').join('') : '<p class="st-empty">Chưa có trao đổi. Nhập nội dung để trả lời.</p>')
       + '</div><form class="st-reply"><textarea data-thread-input="' + esc(k) + '" maxlength="2000" rows="2" placeholder="Nhập trả lời, báo vướng mắc hoặc kết quả…"></textarea><button type="submit" class="st-primary">Gửi</button></form>' + composerHtml(k) + '<span class="st-msg" role="status"></span></div>';
   }
-  const replyButton = (k, count, unread) => '<button type="button" class="st-reply-btn' + (unread ? ' st-has-unread' : '') + '" data-thread-toggle="' + esc(k) + '" aria-expanded="' + openThreads.has(k) + '">Trao đổi' + (count ? ' (' + count + ')' : '') + (unread ? ' · ' + unread + ' mới' : '') + '</button>';
+  const replyButton = (k, count, unread) => '<button type="button" class="st-reply-btn' + (unread ? ' st-has-unread' : '') + '" data-thread-toggle="' + esc(k) + '" aria-expanded="' + openThreads.has(k) + '">💬 ' + (count ? count + ' bình luận' : 'Bình luận') + (unread ? ' · ' + unread + ' mới' : '') + '</button>';
 
   function card(task, done) {
     const overdue = !done && isOverdue(task, data.today), k = key(task.id);
@@ -154,7 +179,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
         + assigneeChips(task)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
-        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div>' + replyButton(k, a.reply_count, a.unread) + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row"><button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
+        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
     }).join('') : '<p class="st-empty">' + (createdFilter === 'lead' ? 'Trưởng Bầy chưa giao việc nào.' : 'Chưa có việc nào được giao.') + '</p>';
   }
@@ -264,6 +289,27 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     if (fileButton) {
       const win = window.open('', '_blank'); if (win) win.opener = null;
       fileUrl(fileButton.dataset.fileTask, fileButton.dataset.file).then(url => { if (win) win.location.href = url; else location.href = url; }).catch(error => { win?.close(); alert(error.message); });
+      return;
+    }
+    const reactBox = event.target.closest('[data-react-msg]');
+    if (reactBox) {
+      if (event.target.closest('[data-react-more]')) { reactBox.classList.toggle('st-react-open'); return; }
+      const b = event.target.closest('[data-react]'); if (!b) return;
+      const k = reactBox.closest('[data-thread]').dataset.thread, msgId = reactBox.dataset.reactMsg, cur = threads.get(k)?.find(x => x.id === msgId)?.reactions?.mine;
+      react(k, msgId, b.dataset.react === cur ? '' : b.dataset.react, b); return;
+    }
+    const completeAll = event.target.closest('[data-task-complete]');
+    if (completeAll && created) {
+      const task = data.created.find(t => t.id === created.dataset.created), left = task?.assignees.filter(a => !a.done_at) || [];
+      if (!left.length || !confirm('Xác nhận hoàn tất việc này cho ' + left.length + ' nhân sự chưa xong?')) return;
+      completeAll.disabled = true;
+      (async () => { try { for (const a of left) await api('POST', { action: 'task-done', task_id: task.id, assignee_id: a.assignee_id }); } catch (error) { alert(error.message); } lastJson = ''; await load(); })();
+      return;
+    }
+    const personDone = event.target.closest('[data-person-done],[data-person-undo]');
+    if (personDone && created) {
+      const done = personDone.hasAttribute('data-person-done'), who = personDone.dataset.personDone || personDone.dataset.personUndo;
+      if (done ? confirm('Xác nhận nhân sự này đã hoàn tất việc?') : confirm('Mở lại việc cho nhân sự này?')) act({ action: done ? 'task-done' : 'task-undo', task_id: created.dataset.created, assignee_id: who }, personDone);
       return;
     }
     const inboxItem = event.target.closest('[data-open-reply]');

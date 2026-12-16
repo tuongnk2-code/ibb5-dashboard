@@ -7,6 +7,12 @@ const check = result => { if (result.error) throw result.error; return result.da
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
 const TASK_FIELDS = 'id,title,body,due_date,due_time,scope,target_team,created_by,created_at,cancelled_at,attachments';
+export const REACTION_KINDS = ['like', 'love', 'haha', 'wow', 'sad', 'angry'];
+const reactionSummary = (list, me, people) => ({
+  counts: Object.fromEntries(REACTION_KINDS.map(k => [k, list.filter(x => x.kind === k).length]).filter(([, n]) => n)),
+  mine: list.find(x => x.user_id === me)?.kind || null,
+  names: list.map(x => displayName(people.get(x.user_id)))
+});
 export const NOT_READY_CODES = ['42P01', 'PGRST205', 'PGRST202', '42883'];
 
 export const isTaskRequest = req => (req.method === 'GET' && req.query?.tasks === 'mine') || (req.method === 'POST' && typeof req.body?.action === 'string' && req.body.action.startsWith('task-'));
@@ -86,13 +92,18 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       if (!uuid(input.task_id)) return fail(res, 400, 'Công việc không hợp lệ.');
       const note = typeof input.note === 'string' ? input.note.trim() : '';
       if (note.length > 1000) return fail(res, 400, 'Ghi chú tối đa 1.000 ký tự.');
-      const task = check(await admin.from('staff_tasks').select('id,cancelled_at').eq('id', input.task_id).maybeSingle());
+      const task = check(await admin.from('staff_tasks').select('id,cancelled_at,created_by').eq('id', input.task_id).maybeSingle());
       if (!task || task.cancelled_at) return fail(res, 409, 'Công việc đã được hủy hoặc không còn tồn tại.');
+      // Người giao việc (hoặc Trưởng phòng) bấm Hoàn tất / Mở lại thay cho từng nhân sự.
+      const target = input.assignee_id || caller.id;
+      if (!uuid(target)) return fail(res, 400, 'Công việc không hợp lệ.');
+      if (target !== caller.id && caller.id !== task.created_by && caller.role !== 'manager') return fail(res, 403, 'Chỉ người giao việc được xác nhận hoàn tất.');
       const now = new Date().toISOString();
-      const patch = input.action === 'task-done' ? { done_at: now, done_note: note || null } : { done_at: null, done_note: null };
-      const rows = check(await admin.from('staff_task_assignees').update(patch).eq('task_id', input.task_id).eq('assignee_id', caller.id).select('task_id'));
+      const byOther = target !== caller.id ? 'Người giao xác nhận hoàn tất' : '';
+      const patch = input.action === 'task-done' ? { done_at: now, done_note: note || byOther || null } : { done_at: null, done_note: null };
+      const rows = check(await admin.from('staff_task_assignees').update(patch).eq('task_id', input.task_id).eq('assignee_id', target).select('task_id'));
       if (!rows.length) return fail(res, 403, 'Công việc này không giao cho anh/chị.');
-      await admin.from('staff_task_assignees').update({ seen_at: now }).eq('task_id', input.task_id).eq('assignee_id', caller.id).is('seen_at', null);
+      if (target === caller.id) await admin.from('staff_task_assignees').update({ seen_at: now }).eq('task_id', input.task_id).eq('assignee_id', caller.id).is('seen_at', null);
       return res.status(200).json({ ok: true });
     }
     if (input.action === 'task-seen') {
@@ -100,7 +111,7 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       if (input.task_ids.length) check(await admin.from('staff_task_assignees').update({ seen_at: new Date().toISOString() }).eq('assignee_id', caller.id).is('seen_at', null).in('task_id', input.task_ids));
       return res.status(200).json({ ok: true });
     }
-    if (['task-thread', 'task-reply'].includes(input.action)) {
+    if (['task-thread', 'task-reply', 'task-react'].includes(input.action)) {
       const assigneeId = input.assignee_id || caller.id;
       if (!uuid(input.task_id) || !uuid(assigneeId)) return fail(res, 400, 'Công việc không hợp lệ.');
       const task = check(await admin.from('staff_tasks').select('id,created_by,cancelled_at').eq('id', input.task_id).maybeSingle());
@@ -120,12 +131,26 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
           if (result.error && result.error.code !== '23505') throw result.error;
         }
       }
+      if (input.action === 'task-react') {
+        // Cảm xúc kiểu Facebook: mỗi người 1 cảm xúc / tin; kind rỗng = bỏ cảm xúc.
+        if (!uuid(input.message_id) || (input.kind && !REACTION_KINDS.includes(input.kind))) return fail(res, 400, 'Cảm xúc không hợp lệ.');
+        const msg = check(await admin.from('staff_task_messages').select('id').eq('id', input.message_id).eq('task_id', task.id).eq('assignee_id', assigneeId).maybeSingle());
+        if (!msg) return fail(res, 404, 'Không tìm thấy tin trao đổi.');
+        if (input.kind) check(await admin.from('staff_task_reactions').upsert({ message_id: msg.id, user_id: caller.id, kind: input.kind, created_at: new Date().toISOString() }, { onConflict: 'message_id,user_id' }));
+        else check(await admin.from('staff_task_reactions').delete().eq('message_id', msg.id).eq('user_id', caller.id));
+      }
       const messages = check(await admin.from('staff_task_messages').select('id,author_id,body,attachments,created_at').eq('task_id', task.id).eq('assignee_id', assigneeId).order('created_at').limit(300));
+      let reactions = [];
+      if (messages.length) {
+        const r = await admin.from('staff_task_reactions').select('message_id,user_id,kind').in('message_id', messages.map(m => m.id));
+        if (r.error && !NOT_READY_CODES.includes(r.error.code)) throw r.error;
+        reactions = Array.isArray(r.data) ? r.data : [];
+      }
       const now = new Date().toISOString();
       if (caller.id === assigneeId) check(await admin.from('staff_task_assignees').update({ assignee_read_at: now, seen_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
       else if (caller.id === task.created_by) check(await admin.from('staff_task_assignees').update({ creator_read_at: now }).eq('task_id', task.id).eq('assignee_id', assigneeId));
       const people = new Map((await loadProfiles(admin)).map(p => [p.id, p]));
-      return res.status(200).json({ messages: messages.map(m => ({ ...m, attachments: publicAttachments(m.attachments), author: displayName(people.get(m.author_id)), mine: m.author_id === caller.id })) });
+      return res.status(200).json({ messages: messages.map(m => ({ ...m, attachments: publicAttachments(m.attachments), author: displayName(people.get(m.author_id)), mine: m.author_id === caller.id, reactions: reactionSummary(reactions.filter(x => x.message_id === m.id), caller.id, people) })) });
     }
     if (input.action === 'task-cancel') {
       if (!uuid(input.task_id)) return fail(res, 400, 'Công việc không hợp lệ.');
