@@ -91,3 +91,7 @@
 }
 @media(max-width:600px){.st-form{grid-template-columns:1fr}.st-done{flex-direction:column}}
 .st-task header>strong{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.st-chips{flex:0 0 auto}
+
+/* Hạn hoàn thành: ngày + giờ trên một hàng, cả trên điện thoại. */
+.st-form .st-due-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st-form .st-due-row input{width:100%;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;min-height:38px;background:#fff}

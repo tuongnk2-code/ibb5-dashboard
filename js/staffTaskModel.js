@@ -18,8 +18,11 @@ export function validateTask(input) {
   if (body.length > 2000) throw new Error('Nội dung tối đa 2.000 ký tự.');
   const due = input.due_date ? input.due_date : null;
   if (due !== null && !validDay(due)) throw new Error('Hạn hoàn thành không hợp lệ.');
+  const dueTime = input.due_time ? String(input.due_time).slice(0, 5) : null;
+  if (dueTime !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(dueTime)) throw new Error('Giờ hạn không hợp lệ.');
+  if (dueTime !== null && due === null) throw new Error('Chọn ngày hạn trước khi chọn giờ hạn.');
   if (!TASK_SCOPES.includes(input.scope)) throw new Error('Chọn người nhận việc.');
-  return { title, body, due_date: due, scope: input.scope };
+  return { title, body, due_date: due, due_time: dueTime, scope: input.scope };
 }
 
 // Returns the recipient ids and team for a task, limited to what the caller may assign.
@@ -62,4 +65,8 @@ export function normalizeLink(value) {
 }
 
 export const taskProgress = assignees => ({ done: assignees.filter(a => a.done_at).length, total: assignees.length });
-export const isOverdue = (task, today) => !!task.due_date && task.due_date < today;
+// Quá hạn: qua ngày hạn, hoặc đúng ngày hạn mà đã qua giờ hạn (giờ Việt Nam). Không có giờ hạn = hết ngày đó.
+export const vnClock = (now = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+export const isOverdue = (task, today, clock = vnClock()) => !!task.due_date && (task.due_date < today || (task.due_date === today && !!task.due_time && String(task.due_time).slice(0, 5) < clock));
+// Nhãn hạn: "16/12 17:00" hoặc "16/12" khi không có giờ.
+export const dueLabel = task => !task?.due_date ? '' : task.due_date.split('-').reverse().slice(0, 2).join('/') + (task.due_time ? ' ' + String(task.due_time).slice(0, 5) : '');

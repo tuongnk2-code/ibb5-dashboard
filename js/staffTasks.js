@@ -1,5 +1,5 @@
 import { getSession } from './auth.js';
-import { taskProgress, isOverdue, TASK_SCOPE_LABEL, TASK_FILE_ACCEPT, TASK_ATTACHMENT_MAX, validateTaskFile, normalizeLink, isTaskImage } from './staffTaskModel.js';
+import { taskProgress, isOverdue, dueLabel, vnClock, TASK_SCOPE_LABEL, TASK_FILE_ACCEPT, TASK_ATTACHMENT_MAX, validateTaskFile, normalizeLink, isTaskImage } from './staffTaskModel.js';
 import { DOCUMENT_TYPES } from './channelDocumentModel.js';
 import './staffTasks.css';
 
@@ -96,7 +96,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   function card(task, done) {
     const overdue = !done && isOverdue(task, data.today), k = key(task.id);
     return '<article class="st-task' + (overdue ? ' st-overdue' : '') + ((!done && !task.seen_at) || task.unread_replies ? ' st-new' : '') + '" data-task="' + esc(task.id) + '">'
-      + '<header><strong>' + esc(task.title) + '</strong>' + (task.due_date ? '<span class="st-due">' + (overdue ? 'Quá hạn ' : 'Hạn ') + day(task.due_date) + '</span>' : '') + '</header>'
+      + '<header><strong>' + esc(task.title) + '</strong>' + (task.due_date ? '<span class="st-due">' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) + '</span>' : '') + '</header>'
       + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
       + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + (done ? ' · Đã xong ' + time(task.done_at) : '') + '</small>'
       + (done && task.done_note ? '<p class="st-note">Ghi chú: ' + rich(task.done_note) + '</p>' : '')
@@ -128,7 +128,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       + '<label class="st-wide">Tên công việc<input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
       + '<label class="st-wide">Nội dung<textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
       + '<div class="st-wide">' + composerHtml('new') + '</div>'
-      + '<label>Hạn hoàn thành<input type="date" name="due_date" min="' + data.today + '"></label>'
+      + '<div class="st-wide st-due-row"><label>Ngày hạn<input type="date" name="due_date" min="' + data.today + '"></label><label>Giờ hạn<input type="time" name="due_time" step="300"></label></div>'
       + '<fieldset><legend>Giao cho</legend><div class="st-scopes">' + scopes + '<label><input type="radio" name="scope" value="person"> Chọn nhân sự</label></div>'
       + '<div class="st-people" hidden>' + teams.map(t => '<div><b>Bầy ' + t + '</b>' + data.people.filter(p => p.team === t).map(p => '<label><input type="checkbox" name="person" value="' + esc(p.id) + '"> ' + esc(p.acc.replace(/^DNG\./, '')) + '</label>').join('') + '</div>').join('') + '</div></fieldset>'
       + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><span class="st-msg" role="status"></span></div></form></div>';
@@ -152,7 +152,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip" title="' + unread + ' trả lời mới">💬 ' + unread + ' mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
         + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
         + assigneeChips(task)
-        + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + day(task.due_date) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
+        + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
         + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div>' + replyButton(k, a.reply_count, a.unread) + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row"><button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
@@ -293,8 +293,10 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     }
     if (form.classList.contains('st-done')) { const id = form.closest('[data-task]').dataset.task; if (await act({ action: 'task-done', task_id: id, note: form.querySelector('input').value }, form.querySelector('button'))) { doneOpen.delete(id); drafts.delete('done:' + id); } return; }
     const fd = new FormData(form), msg = form.querySelector('.st-msg'), button = form.querySelector('[type=submit]');
-    const payload = { action: 'task-create', title: fd.get('title'), body: fd.get('body'), due_date: fd.get('due_date') || null, scope: fd.get('scope'), team: Number(fd.get('team')) || null, assignee_ids: fd.getAll('person') };
+    const payload = { action: 'task-create', title: fd.get('title'), body: fd.get('body'), due_date: fd.get('due_date') || null, due_time: fd.get('due_time') || null, scope: fd.get('scope'), team: Number(fd.get('team')) || null, assignee_ids: fd.getAll('person') };
     if (payload.scope === 'person' && !payload.assignee_ids.length) { msg.textContent = 'Chọn ít nhất 1 nhân sự.'; return; }
+    if (payload.due_time && !payload.due_date) { msg.textContent = 'Chọn ngày hạn trước khi chọn giờ hạn.'; return; }
+    if (payload.due_time && payload.due_date === data.today && payload.due_time <= vnClock()) { msg.textContent = 'Giờ hạn hôm nay đã qua, chọn giờ muộn hơn.'; return; }
     const k = JSON.stringify(payload) + '|' + (attachQueue.get('new') || []).map(a => a.url || a.name + a.size).join(','); if (k !== lastPayload) { requestId = crypto.randomUUID(); lastPayload = k; }
     button.disabled = true; msg.textContent = 'Đang giao việc…';
     try {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { assignableProfiles, resolveAssignees, validateTask, taskProgress, isOverdue } from '../js/staffTaskModel.js';
+import { assignableProfiles, resolveAssignees, validateTask, taskProgress, isOverdue, dueLabel } from '../js/staffTaskModel.js';
 
 const manager = { id: randomUUID(), role: 'manager', acc: '' };
 const lead2 = { id: randomUUID(), role: 'lead', acc: 'DNG.Hoantt' };
@@ -30,13 +30,21 @@ test('resolve recipients for cả phòng, một bầy và từng nhân sự', ()
 });
 
 test('validate task input', () => {
-  assert.deepEqual(validateTask({ title: '  Gọi khách  ', body: '', due_date: '', scope: 'all' }), { title: 'Gọi khách', body: '', due_date: null, scope: 'all' });
+  assert.deepEqual(validateTask({ title: '  Gọi khách  ', body: '', due_date: '', scope: 'all' }), { title: 'Gọi khách', body: '', due_date: null, due_time: null, scope: 'all' });
+  assert.equal(validateTask({ title: 'x', scope: 'all', due_date: '2026-12-16', due_time: '17:00' }).due_time, '17:00');
+  assert.throws(() => validateTask({ title: 'x', scope: 'all', due_date: '2026-12-16', due_time: '25:00' }), /Giờ hạn/);
+  assert.throws(() => validateTask({ title: 'x', scope: 'all', due_time: '17:00' }), /ngày hạn/);
   assert.throws(() => validateTask({ title: ' ', scope: 'all' }), /tên công việc/);
   assert.throws(() => validateTask({ title: 'x', scope: 'all', due_date: '2026-02-30' }), /Hạn/);
   assert.throws(() => validateTask({ title: 'x', scope: 'nobody' }), /người nhận/);
   assert.deepEqual(taskProgress([{ done_at: 'x' }, { done_at: null }]), { done: 1, total: 2 });
   assert.equal(isOverdue({ due_date: '2026-12-11' }, '2026-12-12'), true);
   assert.equal(isOverdue({ due_date: '2026-12-12' }, '2026-12-12'), false);
+  assert.equal(isOverdue({ due_date: '2026-12-12', due_time: '17:00:00' }, '2026-12-12', '16:59'), false);
+  assert.equal(isOverdue({ due_date: '2026-12-12', due_time: '17:00:00' }, '2026-12-12', '17:01'), true);
+  assert.equal(isOverdue({ due_date: '2026-12-12' }, '2026-12-12', '23:59'), false);
+  assert.equal(dueLabel({ due_date: '2026-12-16', due_time: '17:00:00' }), '16/12 17:00');
+  assert.equal(dueLabel({ due_date: '2026-12-16' }), '16/12');
 });
 
 test('phone push: new tasks trigger a summary at any hour and count in badge without leaking content', async () => {

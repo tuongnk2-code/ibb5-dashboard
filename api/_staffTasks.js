@@ -6,7 +6,7 @@ import { DOCUMENT_TYPES, matchesDocumentHeader } from '../js/channelDocumentMode
 const check = result => { if (result.error) throw result.error; return result.data; };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
-const TASK_FIELDS = 'id,title,body,due_date,scope,target_team,created_by,created_at,cancelled_at,attachments';
+const TASK_FIELDS = 'id,title,body,due_date,due_time,scope,target_team,created_by,created_at,cancelled_at,attachments';
 export const NOT_READY_CODES = ['42P01', 'PGRST205', 'PGRST202', '42883'];
 
 export const isTaskRequest = req => (req.method === 'GET' && req.query?.tasks === 'mine') || (req.method === 'POST' && typeof req.body?.action === 'string' && req.body.action.startsWith('task-'));
@@ -54,7 +54,8 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
       catch (error) { if (error.code) throw error; return fail(res, 400, error.message); }
       const attachments = await readAttachments(admin, caller, input.attachments);
       const id = check(await admin.rpc('create_staff_task', { p_title: task.title, p_body: task.body, p_due: task.due_date, p_scope: task.scope, p_team: target.team, p_creator: caller.id, p_request: input.request_id, p_assignees: target.ids }));
-      if (attachments.length) check(await admin.from('staff_tasks').update({ attachments }).eq('id', id).eq('created_by', caller.id));
+      const extra = { ...(attachments.length ? { attachments } : {}), ...(task.due_time ? { due_time: task.due_time } : {}) };
+      if (Object.keys(extra).length) check(await admin.from('staff_tasks').update(extra).eq('id', id).eq('created_by', caller.id));
       return res.status(201).json({ id, assigned: target.ids.length });
     }
     if (input.action === 'task-file-prepare') {
