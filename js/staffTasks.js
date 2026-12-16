@@ -27,7 +27,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   const root = document.createElement('section'); root.className = 'st-root'; root.hidden = true; before.before(root);
   const mineBox = document.createElement('div'); mineBox.className = 'st-mine'; root.append(mineBox);
   const manageBox = document.createElement('div'); manageBox.className = 'st-manage'; manageBox.hidden = true; root.append(manageBox);
-  let data = null, lastJson = '', view = 'unread', busy = false, pending = false, tabAdded = false, formReady = false, requestId = crypto.randomUUID(), lastPayload = '';
+  let data = null, lastJson = '', view = 'unread', createdFilter = 'all', busy = false, pending = false, tabAdded = false, formReady = false, requestId = crypto.randomUUID(), lastPayload = '';
   const expanded = new Set(), seenSent = new Set(), openThreads = new Set(), threads = new Map(), drafts = new Map(), replyIds = new Map(), doneOpen = new Set();
   const key = (task, assignee) => task + ':' + (assignee || 'me');
   const attachQueue = new Map(), thumbs = new Map();
@@ -144,7 +144,9 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
 
   function drawCreated() {
     const list = manageBox.querySelector('.st-created');
-    list.innerHTML = data.created.length ? data.created.map(task => {
+    // Trưởng phòng sees every task; the filter splits own tasks from those Trưởng Bầy assigned.
+    const shown = data.created.filter(t => createdFilter === 'all' || (createdFilter === 'own') === !!t.own);
+    list.innerHTML = shown.length ? shown.map(task => {
       const p = taskProgress(task.assignees), scope = task.scope === 'team' ? 'Bầy ' + task.target_team : TASK_SCOPE_LABEL[task.scope];
       const overdue = p.done < p.total && isOverdue(task, data.today), unread = task.assignees.reduce((n, a) => n + (a.unread || 0), 0);
       return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip" title="' + unread + ' trả lời mới">💬 ' + unread + ' mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
@@ -154,17 +156,21 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
         + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div>' + replyButton(k, a.reply_count, a.unread) + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row"><button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
-    }).join('') : '<p class="st-empty">Chưa có việc nào được giao.</p>';
+    }).join('') : '<p class="st-empty">' + (createdFilter === 'lead' ? 'Trưởng Bầy chưa giao việc nào.' : 'Chưa có việc nào được giao.') + '</p>';
   }
 
   // Tab "Giao việc" shows only the form; tab "Việc đã giao" shows only the list with progress.
   function drawManage() {
     manageBox.hidden = !['new', 'assigned'].includes(view) || !data?.canAssign;
     if (manageBox.hidden || !data) return;
-    if (!formReady) { manageBox.innerHTML = '<div class="st-new-wrap"><h4>Giao việc mới</h4>' + formHtml() + '</div><div class="st-assigned-wrap"><h4>Việc đã giao <span class="st-count"></span></h4><div class="st-created"></div></div>'; formReady = true; }
+    if (!formReady) { manageBox.innerHTML = '<div class="st-new-wrap"><h4>Giao việc mới</h4>' + formHtml() + '</div><div class="st-assigned-wrap"><h4>Việc đã giao <span class="st-count"></span></h4><div class="st-filter" hidden></div><div class="st-created"></div></div>'; formReady = true; }
     manageBox.querySelector('.st-new-wrap').hidden = view !== 'new';
     manageBox.querySelector('.st-assigned-wrap').hidden = view !== 'assigned';
     manageBox.querySelector('.st-count').textContent = data.created.length ? '· ' + data.created.length : '';
+    const filter = manageBox.querySelector('.st-filter'), own = data.created.filter(t => t.own).length;
+    filter.hidden = !data.isManager;
+    if (data.isManager) filter.innerHTML = [['all', 'Tất cả', data.created.length], ['own', 'TP giao', own], ['lead', 'Trưởng Bầy giao', data.created.length - own]]
+      .map(([v, label, n]) => '<button type="button" data-created-filter="' + v + '" aria-pressed="' + (createdFilter === v) + '">' + label + ' <b>' + n + '</b></button>').join('');
     drawCreated();
   }
   function addTabs() {
@@ -264,6 +270,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     if (inboxItem) { openReply(inboxItem.dataset.openReply, inboxItem.dataset.assignee); return; }
     if (event.target.closest('[data-task-done-open]')) { doneOpen.add(article.dataset.task); draw(); root.querySelector('[data-done-input="' + CSS.escape(article.dataset.task) + '"]')?.focus(); return; }
     if (event.target.closest('[data-task-undo]')) { act({ action: 'task-undo', task_id: article.dataset.task }, event.target); return; }
+    const filterButton = event.target.closest('[data-created-filter]');
+    if (filterButton) { createdFilter = filterButton.dataset.createdFilter; drawManage(); return; }
     if (event.target.closest('[data-task-expand]')) { const id = created.dataset.created; expanded.has(id) ? expanded.delete(id) : expanded.add(id); drawCreated(); return; }
     if (event.target.closest('[data-task-cancel]') && confirm('Hủy việc này? Nhân sự sẽ không còn thấy việc trong chuông.')) act({ action: 'task-cancel', task_id: created.dataset.created }, event.target);
   });

@@ -166,7 +166,7 @@ async function readTasks(admin, caller) {
     return { ...row.task, attachments: publicAttachments(row.task.attachments), seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
   });
   const repliesInbox = [];
-  const createdOut = created.map(task => ({ ...task, attachments: publicAttachments(task.attachments), from: name(task.created_by), assignees: task.assignees.map(a => {
+  const createdOut = created.map(task => ({ ...task, attachments: publicAttachments(task.attachments), from: name(task.created_by), own: task.created_by === caller.id, assignees: task.assignees.map(a => {
     const thread = createdMessages.filter(m => m.task_id === task.id && m.assignee_id === a.assignee_id);
     const unread = task.created_by === caller.id ? thread.filter(m => m.author_id === a.assignee_id && after(m.created_at, a.creator_read_at)) : [];
     if (unread.length) repliesInbox.push({ task_id: task.id, title: task.title, assignee_id: a.assignee_id, name: name(a.assignee_id), unread: unread.length, last_body: unread.at(-1).body.slice(0, 200) || 'Đã gửi đính kèm', last_at: unread.at(-1).created_at });
