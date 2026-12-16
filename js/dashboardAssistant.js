@@ -225,7 +225,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     finally{busy=false;$('.chat-composer button').disabled=false;log.scrollTop=log.scrollHeight;}
   }
   panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
-  // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 08:00 (bầy + cá nhân) · Nhân viên 07:45 (cá nhân) ----
+  // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 07:45 (bầy + cá nhân) · Nhân viên 07:45 (cá nhân) ----
   const briefRole=()=>{const p=getProfile();if(p?.role==='manager')return 'manager';if(!p?.acc||!STAFF_ROSTER.some(s=>normalize(s.acc)===normalize(p.acc)))return null;return p.role==='lead'?'lead':p.role==='staff'?'staff':null;};
   // Bản tin trong ngày được lưu trên thiết bị để mở lại app (điện thoại) vẫn còn, và chuông biết còn bản tin chưa xem.
   const briefKey=()=>'ibb5_morning_brief_v2:'+(getProfile()?.id||getProfile()?.acc||'manager');

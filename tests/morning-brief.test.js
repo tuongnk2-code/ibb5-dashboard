@@ -57,7 +57,7 @@ const late = { count: 3, paid: 20000, remaining: 40000, debtors: [{ acc: 'DNG.Ti
   violatorsYesterday: [{ acc: 'DNG.Tienna2', state: 'overdue' }, { acc: 'DNG.LanMH2', state: 'late' }], missingYesterday: ['DNG.Tienna2'] };
 
 test('send times, tone bands and department rank', () => {
-  assert.equal(briefTimeFor('manager'), '08:45'); assert.equal(briefTimeFor('lead'), '08:00'); assert.equal(briefTimeFor('staff'), '07:45');
+  assert.equal(briefTimeFor('manager'), '08:45'); assert.equal(briefTimeFor('lead'), '07:45'); assert.equal(briefTimeFor('staff'), '07:45');
   assert.deepEqual(['praise', 'encourage', 'remind', 'direct', 'neutral'], [132, 90, 70, 40, null].map(briefTone));
   assert.deepEqual(departmentRank(full.people, 'dng.tienna2'), { rank: 3, total: 4 });
 });

@@ -12,8 +12,8 @@ test('brief push: once per device per day, at the role time, before noon (Sunday
   assert.equal(morningBriefPushDecision({}, staff, at('2026-12-15T07:44:00+07:00')), null);
   const d = morningBriefPushDecision({}, staff, at('2026-12-15T07:45:00+07:00'));
   const lead = { id: 'l', role: 'lead', acc: 'DNG.Vypv' };
-  assert.equal(morningBriefPushDecision({}, lead, at('2026-12-15T07:59:00+07:00')), null);
-  assert.ok(morningBriefPushDecision({}, lead, at('2026-12-15T08:00:00+07:00')));
+  assert.equal(morningBriefPushDecision({}, lead, at('2026-12-15T07:44:00+07:00')), null);
+  assert.ok(morningBriefPushDecision({}, lead, at('2026-12-15T07:45:00+07:00')));
   assert.equal(d.payload.kind, 'brief'); assert.equal(d.update.last_brief_day, '2026-12-15');
   assert.doesNotMatch(d.payload.body, /\d/); // không lộ số liệu trên màn hình khóa
   assert.equal(morningBriefPushDecision({ last_brief_day: '2026-12-15' }, staff, at('2026-12-15T09:00:00+07:00')), null);
