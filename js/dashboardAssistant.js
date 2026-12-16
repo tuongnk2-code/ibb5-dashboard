@@ -43,7 +43,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     const item=element('article',undefined,'chat-message chat-'+kind);item.append(element('strong',kind==='user'?'Anh':'Trợ lý IBB5','chat-author'));if(text)item.append(element('p',text));log.append(item);while(log.children.length>40)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;return item;
   }
   const note=text=>message(text);
-  function welcome(){if(!chatAllowed()){note('Bản tin sáng của bạn sẽ hiện tại đây mỗi ngày lúc 08:00. Mục hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.');return;}note('Chào anh. Em có thể tóm tắt ngày/tuần/tháng, so sánh kết quả, xem đóng góp nhân sự, kênh bán và cảnh báo HĐ tồn. Để sửa, nhập “Cập nhật HĐ [mã HĐ]”. Mọi thay đổi đều cần anh xem và xác nhận trước khi lưu.');}
+  function welcome(){if(!chatAllowed()){note('Bản tin sáng của bạn sẽ hiện tại đây mỗi ngày lúc '+briefTimeFor(getProfile()?.role)+'. Mục hỏi đáp với trợ lý chỉ dành cho Trưởng phòng.');return;}note('Chào anh. Em có thể tóm tắt ngày/tuần/tháng, so sánh kết quả, xem đóng góp nhân sự, kênh bán và cảnh báo HĐ tồn. Để sửa, nhập “Cập nhật HĐ [mã HĐ]”. Mọi thay đổi đều cần anh xem và xác nhận trước khi lưu.');}
   welcome();
   $('[data-chat-clear]').onclick=()=>{if(busy)return;draftSerial++;aiHistory=[];log.replaceChildren();welcome();};
   const scope=()=>({period:$('[data-chat-period]').value,anchor:$('[data-chat-day]').value,team:$('[data-chat-team]').value,staff:$('[data-chat-staff]').value});
@@ -225,7 +225,7 @@ export function installDashboardAssistant({getData,getNotes,canView,getProfile,g
     finally{busy=false;$('.chat-composer button').disabled=false;log.scrollTop=log.scrollHeight;}
   }
   panel.querySelectorAll('.chat-quick button').forEach(b=>b.onclick=()=>send(b.textContent));
-  // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 08:00 (bầy + cá nhân) · Nhân viên 08:00 (cá nhân) ----
+  // ---- Bản tin sáng: Trưởng phòng 08:45 (toàn phòng) · Trưởng bầy 08:00 (bầy + cá nhân) · Nhân viên 07:45 (cá nhân) ----
   const briefRole=()=>{const p=getProfile();if(p?.role==='manager')return 'manager';if(!p?.acc||!STAFF_ROSTER.some(s=>normalize(s.acc)===normalize(p.acc)))return null;return p.role==='lead'?'lead':p.role==='staff'?'staff':null;};
   // Bản tin trong ngày được lưu trên thiết bị để mở lại app (điện thoại) vẫn còn, và chuông biết còn bản tin chưa xem.
   const briefKey=()=>'ibb5_morning_brief_v2:'+(getProfile()?.id||getProfile()?.acc||'manager');

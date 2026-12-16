@@ -1,7 +1,8 @@
 // Bản tin sáng: góp ý theo quy tắc cố định từ số liệu đã chốt hôm trước.
-// Trưởng phòng nhận lúc 08:45; trưởng bầy và nhân viên nhận lúc 08:00.
+// Trưởng phòng nhận lúc 08:45; trưởng bầy nhận lúc 08:00; nhân viên nhận lúc 07:45.
 export const MORNING_BRIEF_TIME = '08:45';
-export const briefTimeFor = role => role === 'manager' ? MORNING_BRIEF_TIME : '08:00';
+export const STAFF_BRIEF_TIME = '07:45';
+export const briefTimeFor = role => role === 'manager' ? MORNING_BRIEF_TIME : role === 'staff' ? STAFF_BRIEF_TIME : '08:00';
 export const LATE_FEE_TRACKER = 'dng.hoantb6';
 
 const vnParts = now => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(p => [p.type, p.value]));

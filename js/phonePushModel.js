@@ -4,7 +4,7 @@ import {unreadContractAlerts} from './contractAlertReadModel.js';
 import {briefTimeFor} from './morningBriefModel.js';
 import {STAFF_ROSTER} from './staffRoster.js';
 const BRIEF_BODY={manager:'Bản tin toàn phòng đã sẵn sàng: kết quả hôm qua, nhân sự cần kèm và việc trọng tâm hôm nay. Bấm để xem.',lead:'Bản tin của bầy đã sẵn sàng: kết quả hôm qua và việc trọng tâm của bầy hôm nay. Bấm để xem.',staff:'Bản tin của bạn đã sẵn sàng: kết quả hôm qua và việc trọng tâm hôm nay. Bấm để xem.'};
-// Bản tin sáng: mỗi thiết bị một thông báo/ngày, từ giờ bản tin (TP 08:45, TB/NV 08:00) tới trước 12:00, gửi cả Chủ nhật; không gửi CTV.
+// Bản tin sáng: mỗi thiết bị một thông báo/ngày, từ giờ bản tin (TP 08:45, TB 08:00, NV 07:45) tới trước 12:00, gửi cả Chủ nhật; không gửi CTV.
 // Nội dung không chứa số liệu hay tên khách hàng vì hiện trên màn hình khóa.
 export function morningBriefPushDecision(subscription,person,now=Date.now()){
  if(!person||!['manager','lead','staff'].includes(person.role))return null;
