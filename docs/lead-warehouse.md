@@ -37,3 +37,15 @@ spreadsheet formula prefixes. No prospect/contract/shared-state tables change.
 Apply `supabase/lead-warehouse.sql`, then `supabase/lead-warehouse-indexes.sql` before publishing the app. Tests:
 `node --test tests/lead-warehouse.test.js`, browser test, and transaction-only
 `tests/lead-warehouse.rollback.sql`. Never commit real business test records.
+
+## Tiếp cận Zalo (Digital Worker)
+
+The "Tiếp cận Zalo" panel at the top of `#leadWarehouse` (manager-only) shows Chốt Care
+campaigns started from GM Scanner via Telegram (`/gui`) and the replies of KHTN / partners.
+Data flow: GM Scanner extension → local Telegram gateway (`E:\n8n`, `/gm/dash`) →
+`POST /api/lead-warehouse?mode=outreach-ingest` with header `x-outreach-key`. Only the
+SHA-256 of that key is stored (`outreach_ingest_keys`); revoke by setting `revoked_at`.
+Ingest upserts by campaign + phone and never overwrites a status the manager set
+(agreed/assigned/won/lost). `GET/POST ?mode=outreach` read stats and update status/note.
+Tables (`supabase/outreach.sql`) are service-role-only with RLS. Tests: `node --test tests/outreach.test.js`.
+No Zalo cookies, Chốt Care tokens or message-sending happen in the dashboard.

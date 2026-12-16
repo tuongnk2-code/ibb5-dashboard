@@ -1,0 +1,109 @@
+// Tiếp cận Zalo (Digital Worker): nhận dữ liệu chiến dịch / phản hồi từ tổng đài Telegram trên máy Trưởng phòng
+// và phục vụ màn hình thống kê. Bảng chỉ cho service role; khóa nạp dữ liệu chỉ lưu dạng SHA-256.
+import { createHash } from 'node:crypto';
+import { getSupabaseAdmin } from './_supabaseAdmin.js';
+
+export const OUTREACH_STATUS = { sent: 'Đã gửi', replied: 'Đã phản hồi', agreed: 'Đồng ý tư vấn', assigned: 'Đã giao NV', won: 'Đã ký HĐ', lost: 'Không quan tâm' };
+const AUTO_STATUS = new Set(['sent', 'replied']);
+const checked = r => { if (r.error) throw r.error; return r.data; };
+const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max);
+const iso = v => { const n = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(n) && n > 1.5e12 && n < 4.2e12 ? new Date(n).toISOString() : null; };
+const int = v => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : null);
+const phoneOf = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('84')) d = '0' + d.slice(2); return /^0[35789]\d{8}$/.test(d) ? d : ''; };
+const ccIdOf = v => (Number.isSafeInteger(Number(v)) && Number(v) > 0 && Number(v) < 1e12 ? Number(v) : null);
+
+export function cleanCampaign(c) {
+  const ccId = ccIdOf(c?.ccId);
+  if (!ccId) throw Error('Mã chiến dịch Chốt Care không hợp lệ.');
+  if (!['partner', 'customer'].includes(c.segment)) throw Error('Nhóm chiến dịch không hợp lệ.');
+  const started = iso(c.startedAt);
+  if (!started) throw Error('Thời điểm chạy không hợp lệ.');
+  return { id: 'cc-' + ccId, cc_id: ccId, name: str(c.name, 200) || 'Chiến dịch #' + ccId, segment: c.segment, is_test: c.test === true,
+    template_id: ccIdOf(c.template), template_name: str(c.templateName, 200), keywords: str(c.keywords, 300), area: str(c.area, 300),
+    created_by: str(c.createdBy, 100), started_at: started, phones_count: int(c.phonesCount) ?? 0,
+    sent_success: int(c.sentSuccess), sent_failed: int(c.sentFailed), cc_status: Number.isInteger(c.ccStatus) ? c.ccStatus : null };
+}
+
+export function cleanContact(c) {
+  const ccId = ccIdOf(c?.ccId), phone = phoneOf(c?.phone);
+  if (!ccId || !phone) throw Error('Liên hệ thiếu mã chiến dịch hoặc SĐT di động.');
+  const first = iso(c.firstReplyAt), last = iso(c.lastReplyAt) || first;
+  return { campaign_id: 'cc-' + ccId, phone, place_id: str(c.placeId, 200) || null, name: str(c.name, 200), category: str(c.category, 150),
+    model: str(c.model, 100), offer: str(c.offer, 200), address: str(c.address, 300), ward: str(c.ward, 150), province: str(c.province, 150),
+    maps_url: /^https:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(c.mapsUrl || '') ? str(c.mapsUrl, 600) : '',
+    first_reply_at: first, last_reply_at: last, reply_count: int(c.replyCount) ?? (last ? 1 : 0), reply_text: str(c.replyText, 1000), zalo_account: str(c.zaloAccount, 100) };
+}
+
+async function keyCaller(req, admin) {
+  const key = String(req.headers['x-outreach-key'] || '');
+  if (key.length < 32 || key.length > 200) return null;
+  const hash = createHash('sha256').update(key).digest('hex');
+  const row = checked(await admin.from('outreach_ingest_keys').select('id,actor_id,revoked_at').eq('key_hash', hash).maybeSingle());
+  if (!row || row.revoked_at) return null;
+  await admin.from('outreach_ingest_keys').update({ last_used_at: new Date().toISOString() }).eq('id', row.id);
+  return row;
+}
+
+// POST ?mode=outreach-ingest  (header x-outreach-key) body {campaigns:[], contacts:[]}
+export async function outreachIngest(req, res, adminOverride) {
+  res.setHeader('Cache-Control', 'no-store');
+  const fail = (s, error) => res.status(s).json({ error });
+  try {
+    if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
+    const admin = adminOverride || getSupabaseAdmin();
+    if (!(await keyCaller(req, admin))) return fail(401, 'Khóa nạp dữ liệu không hợp lệ.');
+    const body = req.body || {};
+    if (JSON.stringify(body).length > 2_000_000) return fail(400, 'Yêu cầu quá lớn.');
+    const campaigns = Array.isArray(body.campaigns) ? body.campaigns : [], contacts = Array.isArray(body.contacts) ? body.contacts : [];
+    if (campaigns.length > 200 || contacts.length > 3000) return fail(400, 'Mỗi lượt tối đa 200 chiến dịch và 3.000 liên hệ.');
+    const now = new Date().toISOString();
+    const camps = campaigns.map(cleanCampaign).map(c => ({ ...c, updated_at: now }));
+    if (camps.length) checked(await admin.from('outreach_campaigns').upsert(camps, { onConflict: 'id' }));
+    let saved = 0;
+    const rows = []; const seen = new Set();
+    for (const c of contacts) { const r = cleanContact(c); const k = r.campaign_id + '|' + r.phone; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    for (let i = 0; i < rows.length; i += 500) {
+      const part = rows.slice(i, i + 500);
+      const ids = [...new Set(part.map(r => r.campaign_id))];
+      const old = checked(await admin.from('outreach_contacts').select('campaign_id,phone,status,first_reply_at,reply_count').in('campaign_id', ids).in('phone', part.map(r => r.phone)));
+      const byKey = new Map(old.map(o => [o.campaign_id + '|' + o.phone, o]));
+      const up = part.map(r => {
+        const o = byKey.get(r.campaign_id + '|' + r.phone);
+        // Trạng thái Trưởng phòng đã cập nhật (đồng ý / đã giao / ký HĐ / không quan tâm) không bị ghi đè.
+        const status = o && !AUTO_STATUS.has(o.status) ? o.status : r.last_reply_at ? 'replied' : 'sent';
+        return { ...r, status, first_reply_at: o?.first_reply_at || r.first_reply_at, reply_count: Math.max(o?.reply_count || 0, r.reply_count), updated_at: now };
+      });
+      checked(await admin.from('outreach_contacts').upsert(up, { onConflict: 'campaign_id,phone' }));
+      saved += up.length;
+    }
+    return res.status(200).json({ campaigns: camps.length, contacts: saved });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) return fail(503, 'Bảng tiếp cận Zalo chưa được chuẩn bị.');
+    if (error.code === '23503') return fail(400, 'Liên hệ thuộc chiến dịch chưa được gửi lên.');
+    if (!error.code && error instanceof Error && error.name === 'Error') return fail(400, error.message);
+    console.error('outreach-ingest:', error.code || error.name);
+    return fail(500, 'Chưa lưu được dữ liệu tiếp cận.');
+  }
+}
+
+// GET ?mode=outreach → chiến dịch + phản hồi + thống kê; POST ?mode=outreach {id, status, note} (Trưởng phòng)
+export async function outreachManager(req, res, admin) {
+  const fail = (s, error) => res.status(s).json({ error });
+  if (req.method === 'POST') {
+    const { id, status, note } = req.body || {};
+    if (!Number.isSafeInteger(id) || !Object.hasOwn(OUTREACH_STATUS, status)) return fail(400, 'Dữ liệu cập nhật không hợp lệ.');
+    const row = checked(await admin.from('outreach_contacts').update({ status, note: str(note, 1000), updated_at: new Date().toISOString() }).eq('id', id).select('id,status,note').maybeSingle());
+    if (!row) return fail(404, 'Không tìm thấy liên hệ.');
+    return res.status(200).json({ contact: row });
+  }
+  if (req.method !== 'GET') return fail(405, 'Phương thức không hỗ trợ.');
+  const campaigns = checked(await admin.from('outreach_campaigns').select('*').order('started_at', { ascending: false }).limit(300));
+  const light = [];
+  for (let p = 0; p < 20; p++) {
+    const part = checked(await admin.from('outreach_contacts').select('campaign_id,status,model,province').order('id').range(p * 1000, p * 1000 + 999));
+    light.push(...part);
+    if (part.length < 1000) break;
+  }
+  const replies = checked(await admin.from('outreach_contacts').select('*').neq('status', 'sent').order('last_reply_at', { ascending: false, nullsFirst: false }).limit(500));
+  return res.status(200).json({ campaigns, contacts: light, replies, statuses: OUTREACH_STATUS });
+}
