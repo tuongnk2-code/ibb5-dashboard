@@ -57,3 +57,5 @@
 .rc-inbox .rc-inbox-tabs .t-short{display:none}@media(max-width:600px){.rc-inbox .rc-inbox-tabs .t-full{display:none}.rc-inbox .rc-inbox-tabs .t-short{display:inline}}
 @media(max-width:600px){.rc-inbox .rc-inbox-tabs button{white-space:nowrap}}
 .rc-inbox .rc-push-devices{margin:8px 0;padding:6px 10px;border:1px solid #dbe5f0;border-radius:10px;font-size:13px}.rc-inbox .rc-push-devices summary{cursor:pointer;font-weight:700;color:#0b3d7a}.rc-inbox .rc-push-devices p{margin:6px 0;line-height:1.5}
+/* Phone: smaller floating bell + assistant so they cover less of the KPI cards. */
+@media(max-width:600px){.ibb-floating-actions{gap:6px;right:10px;bottom:max(12px,env(safe-area-inset-bottom))}.ibb-floating-actions .rc-bell{flex-basis:44px;width:44px;height:44px}.ibb-floating-actions .rc-bell-icon{width:44px;height:44px}.ibb-floating-actions .rc-bell b{min-width:20px;height:20px;font-size:11px}.ibb-floating-actions>#ibbAssistantLauncher{width:64px!important;height:64px!important}.ibb-floating-actions>#ibbAssistantLauncher svg{max-width:100%;max-height:100%}.content{padding-bottom:96px!important}}

@@ -21,3 +21,15 @@
 #cancelled .ibbc-kpis #ibbcRate .metric-progress{height:38px!important;border-radius:10px}
 #cancelled .ibbc-kpis #ibbcRate .metric-progress-text{font-size:29px!important;font-weight:900!important}
 @media(max-width:600px){#cancelled .ibbc-kpis .ibbc-stat>strong{min-height:32px}#cancelled .ibbc-kpis #ibbcRate .metric-progress{height:32px!important}#cancelled .ibbc-kpis #ibbcRate .metric-progress-text{font-size:23px!important}}
+/* Phone: show headline progress labels above a thin track so the text never straddles two colours. */
+@media(max-width:650px){
+#overview :is(#rate,#forecastRatio,#growth) .metric-progress{height:auto!important;min-height:0!important;padding-bottom:16px!important;background:transparent!important;border-radius:0!important;overflow:visible!important}
+#overview :is(#rate,#forecastRatio,#growth) .metric-progress::before{content:'';position:absolute;left:0;right:0;bottom:0;height:8px;border-radius:4px;background:#e0e7ef;z-index:0}
+#overview :is(#rate,#forecastRatio,#growth) .metric-progress-fill{top:auto!important;bottom:0!important;height:8px!important;border-radius:4px!important}
+#overview :is(#rate,#forecastRatio,#growth) .metric-progress-text{height:auto!important;white-space:normal!important;line-height:1.25!important;padding:0!important;text-wrap:balance}
+#overview #rate .metric-progress-text{font-size:16px!important;color:#e8f1fb!important}
+#overview #forecastRatio .metric-progress-text{font-size:13px!important;justify-content:flex-start!important;text-align:left}
+#overview .overview-five #growth .metric-progress{height:auto!important;padding-bottom:18px!important}
+#overview .overview-five #growth .metric-progress-text{font-size:32px!important;line-height:1.1!important}
+#overview #growth .metric-progress-change::after{top:auto;bottom:-3px;height:14px;width:2px;border-radius:1px}
+}
