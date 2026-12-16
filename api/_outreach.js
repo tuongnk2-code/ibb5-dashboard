@@ -112,7 +112,8 @@ export async function outreachIngest(req, res, adminOverride, aiOverride) {
     }
     // AI gợi ý trả lời cho tin mới (tối đa AI_PER_CALL/lượt; phần còn lại được soạn ở lượt đồng bộ sau)
     let ai = { suggestions: [], aiError: '' };
-    if (rows.some(r => r.reply_text)) {
+    // Tạm dừng theo yêu cầu anh Tường (16/12/2026): sale tự xử lý từ Telegram. Bật lại bằng biến môi trường OUTREACH_AI=on.
+    if ((process.env.OUTREACH_AI === 'on' || aiOverride) && rows.some(r => r.reply_text)) {
       const ids = [...new Set(rows.filter(r => r.reply_text).map(r => r.campaign_id))];
       const cur = checked(await admin.from('outreach_contacts').select('id,campaign_id,phone,name,category,model,offer,address,reply_text,status,ai_for').in('campaign_id', ids).in('phone', rows.filter(r => r.reply_text).map(r => r.phone)).neq('reply_text', ''));
       const segs = new Map(checked(await admin.from('outreach_campaigns').select('id,segment').in('id', ids)).map(c => [c.id, c.segment]));
