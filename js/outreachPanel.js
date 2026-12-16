@@ -31,7 +31,9 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
    <p class="or-msg" role="status" aria-live="polite"></p><div class="or-kpis"></div>
    <div class="or-grid"><div><h4>Phản hồi cần xử lý</h4><div class="or-scroll"><table><thead><tr><th>Khách / Đối tác</th><th>Tin trả lời</th><th>Trạng thái</th></tr></thead><tbody data-or-replies></tbody></table></div></div>
    <div><h4>Theo chiến dịch</h4><div class="or-scroll"><table><thead><tr><th>Chiến dịch</th><th>Số</th><th>Gửi OK</th><th>Phản hồi</th></tr></thead><tbody data-or-camps></tbody></table></div>
-   <h4>Theo mô hình kinh doanh</h4><div class="or-scroll"><table><thead><tr><th>Mô hình</th><th>Số</th><th>Phản hồi</th><th>Tỷ lệ</th></tr></thead><tbody data-or-models></tbody></table></div></div></div></details>`;
+   <h4>Theo mô hình kinh doanh</h4><div class="or-scroll"><table><thead><tr><th>Mô hình</th><th>Số</th><th>Phản hồi</th><th>Tỷ lệ</th></tr></thead><tbody data-or-models></tbody></table></div></div></div>
+   <details class="or-com"><summary>💰 Chính sách hoa hồng đối tác (AI dùng khi trả lời đối tác)</summary><table><thead><tr><th>Dịch vụ</th><th>Hoa hồng (đ)</th><th>Đơn vị</th><th></th></tr></thead><tbody data-or-com></tbody></table>
+   <div class="or-com-actions"><button type="button" data-or="com-add">＋ Thêm dòng</button><button type="button" data-or="com-save" class="primary">Lưu chính sách</button></div></details></details>`;
   place(section);
   const $ = s => section.querySelector(s), msg = t => { $('.or-msg').textContent = t; };
   let data = null, loading = false;
@@ -44,6 +46,17 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     if (!r.ok) throw Error(j.error || 'Chưa tải được dữ liệu tiếp cận.');
     return j;
   }
+  function aiBox(r) {
+    if (!r.ai_reply) return `<div class="or-ai"><button type="button" data-or-suggest="${r.id}">🤖 AI soạn gợi ý trả lời</button></div>`;
+    return `<div class="or-ai"><b>🤖 Gợi ý · ${esc((data.intents || {})[r.ai_intent] || '')}${r.ai_package ? ' · ' + esc(r.ai_package) : ''}</b><p>${esc(r.ai_reply)}</p>${r.ai_next ? `<small>➡ ${esc(r.ai_next)}</small>` : ''}<span><button type="button" data-or-copy="${r.id}">Sao chép</button><button type="button" data-or-suggest="${r.id}">Soạn lại</button></span></div>`;
+  }
+  function drawCommission() {
+    const rows = (data && data.commission) || [];
+    $('[data-or-com]').innerHTML = rows.map((r, i) => `<tr><td><input data-com-s="${i}" value="${esc(r.service)}" maxlength="120"></td><td><input data-com-a="${i}" value="${esc(r.amount)}" inputmode="numeric"></td><td><input data-com-u="${i}" value="${esc(r.unit)}" maxlength="40"></td><td><button type="button" data-com-del="${i}">✕</button></td></tr>`).join('');
+  }
+  function readCommission() {
+    return [...section.querySelectorAll('[data-com-s]')].map(el => { const i = el.dataset.comS; return { service: el.value.trim(), amount: Number(String(section.querySelector(`[data-com-a="${i}"]`).value).replace(/\D/g, '')), unit: section.querySelector(`[data-com-u="${i}"]`).value.trim() }; });
+  }
   function draw() {
     if (!data) return;
     const withTest = $('[data-or-test]').checked, s = outreachStats(data.campaigns, data.contacts, withTest), ids = new Set(s.camps.map(c => c.id));
@@ -55,7 +68,7 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     const camp = new Map(data.campaigns.map(c => [c.id, c]));
     const replies = data.replies.filter(r => ids.has(r.campaign_id));
     $('[data-or-replies]').innerHTML = replies.length ? replies.map(r => { const c = camp.get(r.campaign_id) || {}; return `<tr><td><b>${esc(r.name || r.phone)}</b><small>${esc(r.phone)} · ${SEG[c.segment] || ''}${c.is_test ? ' · thử' : ''}</small><small>${esc([r.model, r.category].filter(Boolean).join(' · '))}</small>${r.offer ? `<small>Gợi ý: ${esc(r.offer)}</small>` : ''}${r.address ? `<small>📍 ${esc(r.address)}</small>` : ''}</td>
-      <td>“${esc(r.reply_text)}”<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>#${esc(c.cc_id)} ${esc(c.name || '')}</small></td>
+      <td>“${esc(r.reply_text)}”<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>#${esc(c.cc_id)} ${esc(c.name || '')}</small>${aiBox(r)}</td>
       <td><select data-or-id="${r.id}">${Object.entries(data.statuses).map(([k, v]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-or-note="${r.id}" value="${esc(r.note)}" placeholder="Ghi chú" maxlength="1000"></td></tr>`; }).join('')
       : '<tr><td colspan="3">Chưa có phản hồi nào.</td></tr>';
     $('[data-or-camps]').innerHTML = s.camps.length ? s.camps.map(c => { const b = s.byCamp[c.id] || { contacts: 0, replied: 0 }; return `<tr><td><b>#${esc(c.cc_id)}</b> ${esc(c.name)}<small>${SEG[c.segment]}${c.is_test ? ' · gửi thử' : ''} · ${time(c.started_at)}${c.created_by ? ' · ' + esc(c.created_by) : ''}</small></td><td>${n(c.phones_count || b.contacts)}</td><td>${c.sent_success == null ? '—' : n(c.sent_success)}${c.sent_failed ? `<small>lỗi ${n(c.sent_failed)}</small>` : ''}</td><td>${n(b.replied)}<small>${pct(b.replied, c.sent_success || b.contacts)}</small></td></tr>`; }).join('')
@@ -65,14 +78,22 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
   }
   async function load() {
     if (loading) return; loading = true; msg('');
-    try { data = await api(); section.hidden = false; draw(); } catch (e) { msg(e.message); } finally { loading = false; }
+    try { data = await api(); section.hidden = false; draw(); drawCommission(); } catch (e) { msg(e.message); } finally { loading = false; }
   }
   async function save(id) {
     const status = $(`[data-or-id="${id}"]`).value, note = $(`[data-or-note="${id}"]`).value;
     try { await api({ id, status, note }); await load(); msg('Đã lưu trạng thái.'); } catch (e) { msg(e.message); }
   }
-  section.addEventListener('change', e => { const id = Number(e.target.dataset.orId || e.target.dataset.orNote); if (e.target.matches('[data-or-test]')) draw(); else if (id) save(id); });
+  section.addEventListener('change', e => { if (e.target.closest('.or-com')) return; const id = Number(e.target.dataset.orId || e.target.dataset.orNote); if (e.target.matches('[data-or-test]')) draw(); else if (id) save(id); });
   $('[data-or="reload"]').addEventListener('click', e => { e.preventDefault(); load(); });
+  section.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || !data) return;
+    if (b.dataset.orCopy) { const r = data.replies.find(x => x.id === Number(b.dataset.orCopy)); try { await navigator.clipboard.writeText(r.ai_reply); msg('Đã sao chép gợi ý. Dán vào Zalo / Chốt Care, xem lại rồi gửi.'); } catch { msg('Trình duyệt chặn sao chép, anh bôi đen nội dung để chép.'); } return; }
+    if (b.dataset.orSuggest) { b.disabled = true; b.textContent = 'AI đang soạn…'; try { await api({ action: 'suggest', id: Number(b.dataset.orSuggest) }); await load(); msg('AI đã soạn gợi ý. Anh xem lại trước khi gửi.'); } catch (err) { msg(err.message); b.disabled = false; b.textContent = '🤖 Thử lại'; } return; }
+    if (b.dataset.comDel) { data.commission = readCommission().filter((_, i) => i !== Number(b.dataset.comDel)); drawCommission(); return; }
+    if (b.dataset.or === 'com-add') { data.commission = readCommission().concat({ service: '', amount: 0, unit: 'Dịch vụ' }); drawCommission(); return; }
+    if (b.dataset.or === 'com-save') { try { const r = await api({ action: 'commission', rows: readCommission() }); data.commission = r.commission; drawCommission(); msg('Đã lưu chính sách hoa hồng.'); } catch (err) { msg(err.message); } }
+  });
   load();
   return { reload: load, clear() { data = null; $('[data-or-replies]').textContent = ''; $('[data-or-camps]').textContent = ''; $('.or-kpis').textContent = ''; } };
 }

@@ -49,3 +49,9 @@ Ingest upserts by campaign + phone and never overwrites a status the manager set
 (agreed/assigned/won/lost). `GET/POST ?mode=outreach` read stats and update status/note.
 Tables (`supabase/outreach.sql`) are service-role-only with RLS. Tests: `node --test tests/outreach.test.js`.
 No Zalo cookies, Chốt Care tokens or message-sending happen in the dashboard.
+
+AI reply drafts: when a contact's reply text is new, ingest asks `askAI` (OPENAI_API_KEY, up to 3 per
+call) for a Vietnamese Zalo reply using live FPT packages for Đà Nẵng (apis.fpt.vn public API, cached 6h)
+and, for partners, the commission policy in `outreach_settings` (editable in the panel). Drafts are stored
+on the contact (`ai_*`) and returned to the gateway so GM Scanner posts them to Telegram. Nothing is sent
+to customers automatically; staff copy, review and send. Tests: `node --test tests/outreach.test.js`.

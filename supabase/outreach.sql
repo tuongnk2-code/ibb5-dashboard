@@ -67,3 +67,16 @@ create policy outreach_keys_server_only on public.outreach_ingest_keys for all t
 create policy outreach_campaigns_server_only on public.outreach_campaigns for all to authenticated using (false) with check (false);
 create policy outreach_contacts_server_only on public.outreach_contacts for all to authenticated using (false) with check (false);
 commit;
+
+-- 16/12/2026: AI gợi ý trả lời + chính sách hoa hồng (sửa trên dashboard)
+alter table public.outreach_contacts
+ add column ai_intent text not null default '', add column ai_reply text not null default '',
+ add column ai_package text not null default '', add column ai_next text not null default '',
+ add column ai_for text, add column ai_at timestamptz;
+create table public.outreach_settings(key text primary key check (key in ('commission')), value jsonb not null,
+ updated_at timestamptz not null default now(), updated_by uuid references public.profiles(id));
+alter table public.outreach_settings enable row level security;
+revoke all on public.outreach_settings from public, anon, authenticated;
+grant all on public.outreach_settings to service_role;
+create policy outreach_settings_server_only on public.outreach_settings for all to authenticated using (false) with check (false);
+insert into public.outreach_settings(key, value) values ('commission', '[{"service":"Combo (ITN + FPL)","amount":400000,"unit":"Combo"},{"service":"Internet Only","amount":300000,"unit":"Dịch vụ"}]'::jsonb);

@@ -2,6 +2,40 @@
 // và phục vụ màn hình thống kê. Bảng chỉ cho service role; khóa nạp dữ liệu chỉ lưu dạng SHA-256.
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
+import { suggestReply, packagesDaNang, INTENT_TEXT } from './_outreachAI.js';
+
+const AI_PER_CALL = 3;
+async function commissionOf(admin) {
+  const row = checked(await admin.from('outreach_settings').select('value').eq('key', 'commission').maybeSingle());
+  return Array.isArray(row?.value) ? row.value : [];
+}
+export function cleanCommission(rows) {
+  if (!Array.isArray(rows) || rows.length > 20) throw Error('Chính sách hoa hồng tối đa 20 dòng.');
+  return rows.map((r, i) => {
+    const service = str(r?.service, 120), unit = str(r?.unit, 40), amount = Number(r?.amount);
+    if (!service || !Number.isInteger(amount) || amount < 0 || amount > 1e9) throw Error('Dòng hoa hồng ' + (i + 1) + ' chưa hợp lệ.');
+    return { service, amount, unit: unit || 'Dịch vụ' };
+  });
+}
+// Soạn gợi ý cho các liên hệ có tin trả lời mới chưa được AI xử lý. Lỗi AI không làm hỏng việc lưu dữ liệu.
+async function suggestFor(admin, rows, segOf, limit = AI_PER_CALL, deps) {
+  const ai = deps?.ai || suggestReply, loadPackages = deps?.packages || packagesDaNang;
+  const todo = rows.filter(r => r.reply_text && r.ai_for !== r.reply_text && !['won', 'lost'].includes(r.status)).slice(0, limit);
+  if (!todo.length) return { suggestions: [], aiError: '' };
+  let commission, packages;
+  try { [commission, packages] = await Promise.all([commissionOf(admin), loadPackages()]); }
+  catch (e) { return { suggestions: [], aiError: e.message || 'Chưa đọc được bảng giá.' }; }
+  const out = []; let aiError = '';
+  await Promise.all(todo.map(async r => {
+    try {
+      const s = await ai(r, segOf(r.campaign_id), commission, packages);
+      const row = { ...s, ai_for: r.reply_text, ai_at: new Date().toISOString() };
+      checked(await admin.from('outreach_contacts').update(row).eq('id', r.id));
+      out.push({ id: r.id, phone: r.phone, name: r.name, campaignId: r.campaign_id, intent: INTENT_TEXT[s.ai_intent], reply: s.ai_reply, package: s.ai_package, next: s.ai_next });
+    } catch (e) { aiError = e.message || 'AI chưa trả lời.'; }
+  }));
+  return { suggestions: out, aiError };
+}
 
 export const OUTREACH_STATUS = { sent: 'Đã gửi', replied: 'Đã phản hồi', agreed: 'Đồng ý tư vấn', assigned: 'Đã giao NV', won: 'Đã ký HĐ', lost: 'Không quan tâm' };
 const AUTO_STATUS = new Set(['sent', 'replied']);
@@ -45,7 +79,7 @@ async function keyCaller(req, admin) {
 }
 
 // POST ?mode=outreach-ingest  (header x-outreach-key) body {campaigns:[], contacts:[]}
-export async function outreachIngest(req, res, adminOverride) {
+export async function outreachIngest(req, res, adminOverride, aiOverride) {
   res.setHeader('Cache-Control', 'no-store');
   const fail = (s, error) => res.status(s).json({ error });
   try {
@@ -76,7 +110,15 @@ export async function outreachIngest(req, res, adminOverride) {
       checked(await admin.from('outreach_contacts').upsert(up, { onConflict: 'campaign_id,phone' }));
       saved += up.length;
     }
-    return res.status(200).json({ campaigns: camps.length, contacts: saved });
+    // AI gợi ý trả lời cho tin mới (tối đa AI_PER_CALL/lượt; phần còn lại được soạn ở lượt đồng bộ sau)
+    let ai = { suggestions: [], aiError: '' };
+    if (rows.some(r => r.reply_text)) {
+      const ids = [...new Set(rows.filter(r => r.reply_text).map(r => r.campaign_id))];
+      const cur = checked(await admin.from('outreach_contacts').select('id,campaign_id,phone,name,category,model,offer,address,reply_text,status,ai_for').in('campaign_id', ids).in('phone', rows.filter(r => r.reply_text).map(r => r.phone)).neq('reply_text', ''));
+      const segs = new Map(checked(await admin.from('outreach_campaigns').select('id,segment').in('id', ids)).map(c => [c.id, c.segment]));
+      ai = await suggestFor(admin, cur, id => segs.get(id) || 'customer', AI_PER_CALL, aiOverride);
+    }
+    return res.status(200).json({ campaigns: camps.length, contacts: saved, ...ai });
   } catch (error) {
     if (['42P01', 'PGRST205'].includes(error.code)) return fail(503, 'Bảng tiếp cận Zalo chưa được chuẩn bị.');
     if (error.code === '23503') return fail(400, 'Liên hệ thuộc chiến dịch chưa được gửi lên.');
@@ -87,8 +129,23 @@ export async function outreachIngest(req, res, adminOverride) {
 }
 
 // GET ?mode=outreach → chiến dịch + phản hồi + thống kê; POST ?mode=outreach {id, status, note} (Trưởng phòng)
-export async function outreachManager(req, res, admin) {
+export async function outreachManager(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
+  if (req.method === 'POST' && req.body?.action === 'commission') {
+    const value = cleanCommission(req.body.rows);
+    checked(await admin.from('outreach_settings').upsert({ key: 'commission', value, updated_at: new Date().toISOString(), updated_by: caller?.id || null }, { onConflict: 'key' }));
+    return res.status(200).json({ commission: value });
+  }
+  if (req.method === 'POST' && req.body?.action === 'suggest') {
+    const id = req.body.id;
+    if (!Number.isSafeInteger(id)) return fail(400, 'Mã liên hệ không hợp lệ.');
+    const row = checked(await admin.from('outreach_contacts').select('id,campaign_id,phone,name,category,model,offer,address,reply_text,status').eq('id', id).maybeSingle());
+    if (!row || !row.reply_text) return fail(404, 'Liên hệ chưa có tin trả lời.');
+    const camp = checked(await admin.from('outreach_campaigns').select('segment').eq('id', row.campaign_id).maybeSingle());
+    const r = await suggestFor(admin, [{ ...row, ai_for: null, status: 'replied' }], () => camp?.segment || 'customer', 1);
+    if (!r.suggestions.length) return fail(502, r.aiError || 'AI chưa soạn được gợi ý.');
+    return res.status(200).json({ suggestion: r.suggestions[0] });
+  }
   if (req.method === 'POST') {
     const { id, status, note } = req.body || {};
     if (!Number.isSafeInteger(id) || !Object.hasOwn(OUTREACH_STATUS, status)) return fail(400, 'Dữ liệu cập nhật không hợp lệ.');
@@ -105,5 +162,5 @@ export async function outreachManager(req, res, admin) {
     if (part.length < 1000) break;
   }
   const replies = checked(await admin.from('outreach_contacts').select('*').neq('status', 'sent').order('last_reply_at', { ascending: false, nullsFirst: false }).limit(500));
-  return res.status(200).json({ campaigns, contacts: light, replies, statuses: OUTREACH_STATUS });
+  return res.status(200).json({ campaigns, contacts: light, replies, statuses: OUTREACH_STATUS, intents: INTENT_TEXT, commission: await commissionOf(admin) });
 }

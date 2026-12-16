@@ -7,7 +7,7 @@ const checked=r=>{if(r.error)throw r.error;return r.data;};
 export function createWarehouseHandler(authenticate=requireManager){return async(req,res)=>{
  res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});if(req.query?.mode==='outreach-ingest')return outreachIngest(req,res);
  try{
-  const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');if(req.query?.mode==='outreach')return await outreachManager(req,res,admin);
+  const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');if(req.query?.mode==='outreach')return await outreachManager(req,res,admin,caller);
   if(req.method==='GET'){
    const q=req.query||{};if(q.id){if(!uuid(q.id))return fail(400,'Mã hồ sơ không hợp lệ.');const record=checked(await admin.from('lead_warehouse').select('*').eq('id',q.id).maybeSingle());if(!record)return fail(404,'Không tìm thấy hồ sơ.');const history=checked(await admin.from('lead_warehouse_history').select('revision,action,actor_id,created_at').eq('lead_id',q.id).order('revision',{ascending:false}).limit(30));return res.status(200).json({record,history});}
    const page=Number(q.page??1);if(!Number.isInteger(page)||page<1||page>100000)return fail(400,'Trang không hợp lệ.');
