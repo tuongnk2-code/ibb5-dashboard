@@ -721,11 +721,11 @@ const unknown=[...grouped.values()].filter(p=>!p.team);
 for(const p of unknown){p.values.forEach((v,i)=>sum[i]+=remaining(v));html+='<tr><td><div class="ps-person">'+esc(p.acc)+'</div></td><td class="ps-count">'+p.values.reduce((total,ids)=>total+remaining(ids),0)+'</td>'+p.values.map(ids=>'<td class="ps-ids">'+(ids.length?ids.map(appointmentTag).join(''):'—')+'</td>').join('')+'</tr>';}
 html+='<tr class="ps-total"><td>TỔNG PHÒNG</td><td>'+(rows.length-overdue.size)+'</td>'+sum.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 $('psRows').innerHTML=html;
-// Nhân sự không có HĐ Online dự kiến còn theo dõi trong ngày (theo phạm vi xem của người dùng; TP và Trưởng Bầy mới thấy).
+// Nhân sự không có HĐ Online dự kiến còn theo dõi trong ngày: toàn phòng, mọi nhân sự đều xem được (giống bảng lịch hẹn).
 const viewer=window.IBB5_ROLE?.current?.()||{},noneBox=$('psNoContract');
-if(noneBox){const canSee=p=>window.IBB5_ROLE?.canView({type:'Internet',staff:p.acc})??false;
- const idle=STAFF_ROSTER.filter(p=>p.team&&canSee(p)).map(p=>{const g=grouped.get(canonical(p.acc));return {...p,left:g?g.values.reduce((n,ids)=>n+remaining(ids),0):0,overdueOnly:!!g};}).filter(p=>!p.left);
- const show=['manager','lead'].includes(viewer.role);noneBox.hidden=!show;
+if(noneBox){
+ const idle=STAFF_ROSTER.filter(p=>p.team).map(p=>{const g=grouped.get(canonical(p.acc));return {...p,left:g?g.values.reduce((n,ids)=>n+remaining(ids),0):0,overdueOnly:!!g};}).filter(p=>!p.left);
+ const show=viewer.role!=='ctv';noneBox.hidden=!show;
  if(show)noneBox.innerHTML='<div class="ps-none-head"><b>Nhân sự không có HĐ Online dự kiến trong ngày</b><span>'+idle.length+' NS</span></div>'+(idle.length?[1,2,3].map(team=>{const list=idle.filter(p=>p.team===team).sort((a,b)=>a.acc.localeCompare(b.acc,'vi'));return list.length?'<div class="ps-none-team"><span class="ps-none-label">Bầy '+team+' ('+list.length+')</span>'+list.map(p=>'<span class="ps-none-person" title="'+esc(p.name)+(p.overdueOnly?' · chỉ còn HĐ quá mốc hẹn':'')+'">'+esc(p.acc)+(p.overdueOnly?' <i>quá hẹn</i>':'')+'</span>').join('')+'</div>':'';}).join(''):'<p class="ps-none-empty">Tất cả nhân sự đều có HĐ Online dự kiến trong ngày.</p>');}
 const labels=['Mã Acc / Bầy','Số HĐ',...slots,'Chưa chọn mốc'];$('psRows').querySelectorAll('tr').forEach(row=>[...row.cells].forEach((cell,i)=>{
 cell.dataset.label=labels[i];
