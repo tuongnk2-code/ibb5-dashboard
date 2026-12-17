@@ -72,7 +72,7 @@ returns boolean language plpgsql security definer set search_path = public, exte
 begin
  update public.zm_setup_codes set used_at = now() where code_hash = encode(digest(coalesce(p_code,''),'sha256'),'hex') and used_at is null and expires_at > now();
  if not found then return false; end if;
- if p_token !~ '^[0-9]{6,12}:[A-Za-z0-9_-]{30,60}$' or p_webhook_secret !~ '^[A-Za-z0-9_-]{32,256}$' then raise exception 'Sai định dạng'; end if;
+ if p_token !~ '^[0-9]{6,12}:[A-Za-z0-9_-]{30,60}$' or p_webhook_secret !~ '^[A-Za-z0-9_-]{32,255}$' then raise exception 'Sai định dạng'; end if;
  insert into public.zm_secrets(key, value) values ('telegram_bot_token', p_token), ('telegram_webhook_secret', p_webhook_secret)
  on conflict (key) do update set value = excluded.value, updated_at = now();
  return true;
