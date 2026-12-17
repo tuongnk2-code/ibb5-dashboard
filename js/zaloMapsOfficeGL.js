@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, linksOf } from './zaloMapsOffice3d.js';
+import { HUBS, linksOf, ASSIGN_COLOR } from './zaloMapsOffice3d.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_COL = { scan: 0x34d399, idle: 0x5fb4ff, warn: 0xff6b6b, off: 0x56637a, none: 0x3a4558 };
@@ -195,7 +195,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
     if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 64), glow(0x34d399, { opacity: 0.7, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
     const dot = '#' + sc.toString(16).padStart(6, '0');
-    const badge = it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : '';
+    const badge = it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : '';
     const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15, 0));
     lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name].filter(Boolean).join(' · ');
     g.add(lb);
@@ -257,11 +257,13 @@ export function createOfficeGL(host, { onDesk } = {}) {
       const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
       dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], n, extra));
     }
-    for (const it of L.items) dyn.add(desk(it, stateOf(it.d).cls));
+    const given = new Map(links.filter(l => l.hub === 'assign').map(l => [l.to, l]));
+    for (const it of L.items) { it.task = given.get(it.d.id) || null; dyn.add(desk(it, stateOf(it.d).cls)); }
     const hubTop = k => new THREE.Vector3(L.HP[k][0], 2.2, L.HP[k][1]);
     for (const l of links) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
-      if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
+      if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP giao việc → nhân sự
+      else if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }

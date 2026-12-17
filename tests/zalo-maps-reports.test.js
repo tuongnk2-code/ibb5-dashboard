@@ -65,3 +65,15 @@ test('sendingActive: chiến dịch đứng yên không tính đang gửi', asyn
   assert.equal(sendingActive(c(600, { phones_count: 998, sent_success: 539 }), now), false);
   assert.equal(sendingActive(c(5, { sent_success: 1 }), now), false);
 });
+
+test('Trưởng phòng chỉ nối khi giao việc cho nhân sự', async () => {
+  const { assignLinks } = await import('../api/_zaloMaps.js');
+  const { linksOf } = await import('../js/zaloMapsOffice3d.js');
+  const now = Date.parse('2026-12-17T09:00:00Z');
+  const tasks = [{ id: 't1', created_by: 'tp', due_date: '2026-12-16', due_time: null }, { id: 't2', created_by: 'tp', due_date: null }];
+  const asg = [{ task_id: 't1', assignee_id: 'hoa' }, { task_id: 't2', assignee_id: 'hoa' }, { task_id: 't2', assignee_id: 'bach' }, { task_id: 't2', assignee_id: 'ngoai' }];
+  assert.deepEqual(assignLinks(tasks, asg, ['tp', 'hoa', 'bach'], now), [{ id: 'hoa', n: 2, late: true }, { id: 'bach', n: 1, late: false }]);
+  // TP có chiến dịch đang gửi nhưng không giao việc → không có đường nào gắn với TP
+  assert.deepEqual(linksOf({ role: 'manager', flow: { source: 'import', tool: 'chot_care', phones: 5, sent: 0 }, device: { online: true, status: { status: 'running' } } }), []);
+  assert.deepEqual(linksOf({ role: 'manager', assigns: [{ id: 'hoa', n: 1, late: false }] }), [{ hub: 'assign', to: 'hoa', n: 1, late: false }]);
+});

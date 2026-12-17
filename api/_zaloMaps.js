@@ -256,6 +256,19 @@ async function replySummary(admin, pid) {
 const dayStartVN = () => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCHours(0, 0, 0, 0); return new Date(d - 7 * 3600e3).toISOString(); };
 // Chiến dịch "đang gửi": chưa gửi hết VÀ (mới tạo ≤45 phút, hoặc đã có tin đi và tạo ≤8 giờ).
 // Tạo đã lâu mà vẫn 0 gửi / 0 lỗi = đứng yên → không vẽ đường đang gửi.
+// Gom việc TP đã giao còn mở theo từng nhân sự: { id, n, late } (late = có việc quá hạn, giờ VN)
+export function assignLinks(tasks, assignees, ids, now = Date.now()) {
+  const byTask = new Map(tasks.map(x => [x.id, x])), out = new Map(), allow = new Set(ids);
+  for (const a of assignees) {
+    const x = byTask.get(a.task_id);
+    if (!x || !allow.has(a.assignee_id) || a.assignee_id === x.created_by) continue;
+    const due = x.due_date ? Date.parse(x.due_date + 'T' + (x.due_time || '23:59:59') + '+07:00') : NaN;
+    const o = out.get(a.assignee_id) || { id: a.assignee_id, n: 0, late: false };
+    o.n++; if (due < now) o.late = true;
+    out.set(a.assignee_id, o);
+  }
+  return [...out.values()];
+}
 export function sendingActive(c, now = Date.now()) {
   const phones = c.phones_count || 0, ok = c.sent_success || 0, bad = c.sent_failed || 0;
   if (!phones || ok + bad >= phones) return false;
@@ -276,6 +289,12 @@ export async function officeData(admin, caller) {
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
+  // Trưởng phòng giao việc (mục Giao việc) cho nhân sự, nhân sự chưa báo xong → đường nối TP → nhân sự
+  const bossIds = profiles.filter(p => p.role === 'manager').map(p => p.id);
+  const openTasks = bossIds.length ? checked(await admin.from('staff_tasks').select('id,created_by,due_date,due_time').in('created_by', bossIds).is('cancelled_at', null)
+    .gte('created_at', new Date(Date.now() - 14 * 86400e3).toISOString()).limit(500)) : [];
+  const openAssign = openTasks.length ? checked(await admin.from('staff_task_assignees').select('task_id,assignee_id').in('task_id', openTasks.map(x => x.id)).is('done_at', null).limit(2000)) : [];
+  const assignsOf = bossId => assignLinks(openTasks.filter(x => x.created_by === bossId), openAssign, ids);
   // Phản hồi đang chờ xử lý (nhắc 5/10/15 phút) – tính cả chiến dịch các ngày trước
   const waitRows = checked(await admin.from('outreach_contacts').select('campaign_id,sla_start,handled_at,last_reply_at').lt('sla_level', 3).not('sla_start', 'is', null).limit(1000));
   const late = checked(await admin.from('outreach_contacts').select('campaign_id').eq('sla_level', 3).gte('sla_start', new Date(Date.now() - 86400e3).toISOString()).is('handled_at', null).limit(1000));
@@ -291,6 +310,7 @@ export async function officeData(admin, caller) {
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
       flow,
+      assigns: p.role === 'manager' ? assignsOf(p.id) : [],
       imports: mine.filter(c => c.source === 'import').length,
       waiting: waitRows.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       late: late.filter(r => ownerOf.get(r.campaign_id) === p.id).length,

@@ -149,3 +149,4 @@
 .zm-gl-kpi b{display:block;font-size:16px;color:#fff}.zm-gl-kpi span{font-size:10px;color:#bcd2f2;white-space:nowrap}
 .zm-gl-labels .zm-gl-tag,.zm-gl-labels .zm-gl-hub,.zm-gl-labels .zm-gl-icon,.zm-gl-labels .zm-gl-kpi,.zm-gl-labels .zm-gl-title,.zm-gl-labels .zm-gl-zone{transform:scale(var(--zs,1))}
 .zm-gl-tag{transform-origin:center bottom}
+.zm-gl-tag em.task{background:#fbbf24;color:#1b1b1b}.zm-gl-tag em.task.late{background:#ff6b6b;color:#fff}

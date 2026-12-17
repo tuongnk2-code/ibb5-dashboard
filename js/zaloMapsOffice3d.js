@@ -73,10 +73,17 @@ export const HUBS = {
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
   reply:    { icon: '🖥', name: 'Dashboard · phản hồi', sub: 'khách chờ', color: '#f472b6' },
 };
+export const ASSIGN_COLOR = '#fbbf24';   // đường Trưởng phòng giao việc → nhân sự
 // Liên kết đang diễn ra của 1 nhân sự (dữ liệu thật, không suy đoán):
 // quét Maps lúc này · chiến dịch nạp data đang gửi · đang gửi qua Chốt Care / Top Zalo · có khách trả lời đang chờ
 export function linksOf(d) {
   const out = [], f = d.flow, dev = d.device;
+  // Trưởng phòng: chỉ nối khi tương tác với nhân sự (giao việc chưa xong); phản hồi khách vẫn đi công cụ → Dashboard
+  if (d.role === 'manager') {
+    for (const a of d.assigns || []) out.push({ hub: 'assign', to: a.id, n: a.n, late: !!a.late });
+    if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
+    return out;
+  }
   if (dev?.online && dev.status?.status === 'running') out.push({ hub: 'maps' });
   const sending = !!f && f.active !== false && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
   if (sending && f.source === 'import') out.push({ hub: 'import' });
@@ -175,6 +182,7 @@ export function office3d(desks, stateOf, kpi = []) {
   const count = {}, waitTotal = desks.reduce((s, d) => s + (d.waiting || 0) + (d.late || 0), 0);
   const links = [];
   for (const it of items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + 1; links.push({ ...l, it }); }
+  const posOf = id => items.find(x => x.d.id === id);
   for (const k of Object.keys(HUBS)) {
     const n = count[k] || 0;
     const extra = k === 'reply' ? (waitTotal ? `${waitTotal} ${HUBS[k].sub}` : 'không có khách chờ') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
@@ -186,6 +194,7 @@ export function office3d(desks, stateOf, kpi = []) {
   // đường liên kết: nguồn dữ liệu → bàn, bàn → công cụ gửi, trung tâm phản hồi → bàn
   out += links.map((l, i) => {
     const w = l.it.big ? 2.6 : 2.1, dk = P(l.it.x + w / 2, l.it.y + 0.4, 1.1), hb = P(HP[l.hub][0], HP[l.hub][1], 0.9);
+    if (l.hub === 'assign') { const s = posOf(l.to); return s ? link('zm3l' + i, dk, P(s.x + 1.05, s.y + 0.4, 1.1), ASSIGN_COLOR, l.late) : ''; }   // TP giao việc → nhân sự
     if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
     const toDesk = l.hub === 'maps' || l.hub === 'import';
     return link('zm3l' + i, toDesk ? hb : dk, toDesk ? dk : hb, HUBS[l.hub].color, l.late);
