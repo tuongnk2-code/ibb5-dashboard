@@ -302,8 +302,8 @@ window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
  const commit=getCommit(month,'__ALL__',true).staff,prevCut=IBB_CALC.prior(month,+asOf.slice(-2)),pm=prevCut.slice(0,7),havePrev=IBB_CALC.validPrev(all,pm),soldRows=normalNetSales(all);
  const allCancelRows=cancellationReportRows(dashboardData(),window.IBB5_CANCELLED_NET).filter(includeInDashboardReports);
  const cancelRows=allCancelRows.filter(r=>typeof r.created==='string'&&r.created>=start&&r.created<=last);
- // Chặng ngắn và kênh bán: số bán/Online từng ngày 21 ngày gần nhất, HĐ tạo 45 ngày gần nhất kèm kênh và kết quả.
- const ago=n=>new Date(Date.parse(asOf+'T12:00:00Z')-n*86400000).toISOString().slice(0,10),dailyStart=ago(20),dealStart=ago(44);
+ // Chặng ngắn, lịch sử và kênh bán: số bán/Online từng ngày từ đầu 2 tháng trước, HĐ tạo 45 ngày gần nhất kèm kênh và kết quả.
+ const ago=n=>new Date(Date.parse(asOf+'T12:00:00Z')-n*86400000).toISOString().slice(0,10),dealStart=ago(44),dailyStart=(()=>{const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-3,1)).toISOString().slice(0,10);})();
  const dealRows=allCancelRows.filter(r=>typeof r.created==='string'&&r.created>=dealStart&&r.created<=asOf);
  const dailyOf=(sold,onl)=>{const m={},seen=new Set();sold.forEach(x=>{if(x.created>=dailyStart&&x.created<=asOf)(m[x.created]||={sold:0,online:0}).sold++;});onl.forEach(x=>{if(!x.id||!(x.date>=dailyStart&&x.date<=asOf)||seen.has(x.id))return;seen.add(x.id);(m[x.date]||={sold:0,online:0}).online++;});return m;};
  const people=PERSONNEL.map(p=>{const mine=x=>norm(x.staff)===norm(p.acc),a=all.filter(mine);
@@ -315,7 +315,7 @@ window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
    days:dailyOf(soldRows.filter(mine),a),
    deals:dealRows.filter(mine).map(r=>{const cancelled=isTerminatedNetContract(r)||!!notes[r.id]?.cancellationApproved;return {created:r.created,channel:salesChannel(r,notes),cancelled,online:!cancelled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')};})};
  });
- return {asOf,month,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),
+ return {asOf,month,historyFrom:dailyStart,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),
   elapsed:IBB_CALC.calendarDays(start,asOf),remaining:IBB_CALC.calendarDays(IBB_CALC.next(asOf),last),
   onlineDay:IBB_CALC.unique(onlineRows.filter(x=>x.date===asOf)),soldDay:dailySoldContracts(all,notes,PERSONNEL).filter(x=>x.created===asOf).length,
   pending:pend.length,aged:aged.length,expectedCancel:pend.filter(x=>notes[x.id]?.result==='Dự Kiến Hủy').map(x=>({id:x.id,staff:x.staff})),

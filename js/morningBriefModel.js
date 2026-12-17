@@ -2,7 +2,7 @@
 // tìm điểm nghẽn (bán, lên Online, hủy) rồi đưa hành động có tên người, mã HĐ và cách đo.
 // Trưởng phòng nhận lúc 08:45; trưởng bầy và nhân viên nhận lúc 07:45.
 import { workingDays, diagnosePerson, personLine, statusLabel, pendingWork, channelStats, channelAdvice, groupTrend, bottleneck,
-  BOTTLENECK_TEXT, trendText, showDay as dm, shiftDay, stripText, isActiveChannel, dailyLines, needsDailyView, WINDOW_DAYS, ESCALATE_DAYS } from './briefInsightModel.js';
+  BOTTLENECK_TEXT, trendText, showDay as dm, shiftDay, stripText, isActiveChannel, dailyLines, needsDailyView, historyLine, coachLine, needsCoaching, WINDOW_DAYS, ESCALATE_DAYS } from './briefInsightModel.js';
 
 export const MORNING_BRIEF_TIME = '08:45';
 export const STAFF_BRIEF_TIME = '07:45';
@@ -63,12 +63,6 @@ function groupActions(diags, people, input, key, { lead = false } = {}) {
   if (today.length) acts.today = `Đưa ${today.length} HĐ hẹn hôm nay lên Online: ${lead ? 'gọi' : 'trưởng bầy gọi'} xác nhận khách và kỹ thuật trước 9h (nhiều nhất: ${countBy(work.map(x => ({ acc: x.p.acc, n: x.w.today.length })))}). Đo cuối ngày: ≥${Math.ceil(today.length * 0.8)}/${today.length} lên Online.`;
   if (stuck.length) acts.stuck = `Chốt cứu hay hủy trước 12h ${stuck.length} HĐ treo (quá hẹn, Dự Kiến Hủy hoặc đã báo Hủy): ` + Object.entries(stuck.reduce((m, x) => ((m[x.acc] ||= []).push(lead ? x.w.stuckText(x.t) : x.t.id), m), {})).map(([a, l]) => lead ? a + ': ' + l.slice(0, 3).join('; ') : a + ' ' + l.length + ' (' + l.slice(0, 3).join(', ') + ')').join(' · ');
   if (far.length) acts.far = `Kéo sớm ${far.length} HĐ hẹn sau ${dm(shiftDay(input.asOf, 8))}: gọi khách xin lắp sớm hơn (${countBy(work.map(x => ({ acc: x.p.acc, n: x.w.far.length })))}).`;
-  const tonU = diags.filter(d => d.status === 'ton_u'), thieu = diags.filter(d => d.status === 'thieu_dau_vao'), esc = diags.filter(d => d.escalate);
-  if (tonU.length) acts.tonU = `Rà từng HĐ tồn với ${accs(tonU)}: có bán nhưng không lên Online trong ${WINDOW_DAYS} ngày làm việc.`;
-  if (thieu.length) acts.thieu = `Giao chỉ tiêu tiếp cận theo kênh cho ${accs(thieu)}: bán và Online đều thấp, rà HĐ tồn không giải quyết được (gợi ý kênh có trong bản tin của từng người).`;
-  const chuan = diags.filter(d => d.status === 'duoi_chuan_ban');
-  if (chuan.length) acts.chuan = `Giao chỉ tiêu bán tối thiểu ${chuan[0].std.perDay} HĐ mỗi ngày và kiểm tra cuối ngày cho ${chuan.map(d => d.acc + ' (đạt chuẩn ' + d.daysMet + '/' + d.stats.days.length + ' ngày)').join(', ')}: thâm niên 13+ tháng nhưng bán dưới chuẩn, Online sẽ hụt ở tuần sau.`;
-  if (esc.length) acts.esc = `${lead ? 'Báo TP: ' : 'TP gặp trực tiếp '}${accs(esc)}: báo động ${ESCALATE_DAYS} ngày làm việc liền, cần kế hoạch tuần có số cụ thể.`;
   const order = { len_online: ['today', 'stuck', 'tonU', 'far', 'esc', 'thieu', 'chuan'], dau_vao: ['thieu', 'chuan', 'today', 'stuck', 'esc', 'tonU', 'far'], huy: ['today', 'stuck', 'thieu', 'chuan', 'esc', 'tonU', 'far'],
     dang_tang: ['today', 'stuck', 'esc', 'thieu', 'chuan', 'tonU', 'far'], on_dinh: ['today', 'far', 'thieu', 'chuan', 'stuck', 'esc', 'tonU'] }[key];
   const lines = order.map(k => acts[k]).filter(Boolean).slice(0, 7);
@@ -77,14 +71,12 @@ function groupActions(diags, people, input, key, { lead = false } = {}) {
   return lines;
 }
 
-// Nhân sự yếu trong chặng ngắn, chia theo điểm nghẽn.
-function weakSection(diags, { team = false } = {}) {
-  const lines = [];
-  const add = (status, head) => { const list = diags.filter(d => d.status === status).sort((a, b) => (b.escalate - a.escalate) || a.ratio - b.ratio); if (list.length) { lines.push(head); list.forEach(d => lines.push((d.escalate ? '⚑ ' : '') + personLine(d, { team }))); } };
-  add('ton_u', 'Có bán nhưng không lên Online → rà từng HĐ tồn:');
-  add('thieu_dau_vao', 'Bán và Online đều thấp → thiếu đầu vào, giao chỉ tiêu tiếp cận theo kênh:');
-  add('duoi_chuan_ban', 'Thâm niên 13+ tháng bán dưới chuẩn 2 HĐ/ngày (Online chưa báo động nhưng tuần sau sẽ hụt):');
-  return lines;
+// Kèm từng người: mỗi nhân sự cần cải thiện một dòng "vấn đề → việc làm hôm nay", người báo động liền nhiều ngày lên đầu.
+function coachSection(diags, people, input, role) {
+  const dept = channelStats(input.people.flatMap(p => p.deals || []), input.asOf);
+  coachSection.ctx = { slots: 2 }; // Một ngày người quản lý chỉ kèm sát (đi cùng, nghe gọi) được khoảng 2 người.
+  return diags.filter(needsCoaching).sort((a, b) => (b.escalate - a.escalate) || a.ratio - b.ratio)
+    .map((d, _, __, ctx = coachSection.ctx) => coachLine(d, people.find(p => p.acc === d.acc), input, dept, { role, team: role === 'tp', ctx }));
 }
 
 export function buildMorningBrief(input, late = null) {
@@ -115,8 +107,8 @@ export function buildMorningBrief(input, late = null) {
   const { section: channels } = channelSection(people, asOf, 'Kênh bán');
   if (channels) sections.push(channels);
 
-  const weak = weakSection(diags, { team: true });
-  if (weak.length) sections.push({ title: `Nhân sự yếu ${WINDOW_DAYS} ngày làm việc (${windowLabel(asOf)})`, lines: [...weak, `⚑ = báo động ${ESCALATE_DAYS} ngày liền: TP xử lý trực tiếp.`] });
+  const coach = coachSection(diags, people, input, 'tp');
+  if (coach.length) sections.push({ title: `Kèm từng người · ${WINDOW_DAYS} ngày làm việc (${windowLabel(asOf)})`, lines: [...coach.slice(0, 15), `⚑ = báo động ${ESCALATE_DAYS} ngày liền: TP gặp trực tiếp. Mục tiêu bán/ngày = cao hơn giữa chuẩn thâm niên (13+ tháng: 2, dưới 13 tháng: 1) và lịch sử của chính người đó + 1.`] });
 
   const good = [...diags.filter(d => d.status === 'dang_len').sort((a, b) => b.improved - a.improved).slice(0, 2).map(d => `${d.acc}: Online ${WINDOW_DAYS} ngày ${d.before.onlineSum} → ${d.stats.onlineSum} (đang lên)`),
     ...diags.filter(d => d.status === 'tot').sort((a, b) => b.ratio - a.ratio).slice(0, 3).map(d => `${d.acc}: Online ${WINDOW_DAYS} ngày ${d.stats.onlineSum}/${Math.round(d.want)} cần · bán ${d.stats.soldSum}`)];
@@ -172,7 +164,7 @@ const READING = {
   dang_len: d => `Online ${WINDOW_DAYS} ngày gần nhất tăng từ ${d.before.onlineSum} lên ${d.stats.onlineSum}. Giữ đà này, chưa đạt nhịp cần nên đừng chậm lại.`,
   cham: d => `Hơi chậm so với nhịp cần (${d.stats.onlineSum}/${Math.round(d.want)} Online trong ${WINDOW_DAYS} ngày). Giữ chắc lịch hẹn và bán thêm mỗi ngày.`,
   ton_u: d => `Bạn vẫn bán được (${d.stats.soldSum} HĐ) nhưng chỉ ${d.stats.onlineSum} HĐ lên Online. Việc chính là đưa HĐ tồn lên Online, chưa cần dồn sức bán thêm.`,
-  duoi_chuan_ban: d => `Bạn thâm niên 13+ tháng, chuẩn bán ${d.std.perDay} HĐ/ngày nhưng ${WINDOW_DAYS} ngày làm việc gần nhất chỉ đạt chuẩn ${d.daysMet}/${d.stats.days.length} ngày (bán ${d.stats.sold.join('·')}). Online hiện chưa hụt, nhưng bán ít hôm nay thì tuần sau sẽ thiếu Online.`,
+  duoi_chuan_ban: d => `Mục tiêu của bạn là ${d.std.perDay} HĐ bán mới mỗi ngày (${d.std.label}) nhưng ${WINDOW_DAYS} ngày làm việc gần nhất chỉ đạt ${d.daysMet}/${d.stats.days.length} ngày (bán ${d.stats.sold.join('·')}). Online hiện chưa hụt, nhưng bán ít hôm nay thì tuần sau sẽ thiếu Online.`,
   thieu_dau_vao: d => `Cả bán (${d.stats.soldSum}) và Online (${d.stats.onlineSum}) đều thấp so với nhịp cần. Việc chính là tạo thêm khách mới theo kênh gợi ý bên dưới.`,
 };
 
@@ -190,6 +182,8 @@ function personalSections(input, acc, late, { own = true, deptChannels = null } 
 
   const reading = READING[d.status] ? [READING[d.status](d)] : [];
   if (d.highCancel) reading.push(`Tỷ lệ hủy ${d.cancelRate}% (${p.cancel}/${p.created} HĐ tạo trong tháng): xác nhận kỹ nhu cầu, người quyết định và ngày lắp trước khi lên HĐ.`);
+  const hist = historyLine(d);
+  if (hist && (needsDailyView(d) || d.trend !== 'giu')) reading.push(hist);
   if (reading.length) sections.push({ title: 'Nhận định', lines: reading });
   if (needsDailyView(d)) sections.push({ title: `Từng ngày (${WINDOW_DAYS} ngày làm việc gần nhất)`, lines: dailyLines(d) });
 
@@ -200,7 +194,7 @@ function personalSections(input, acc, late, { own = true, deptChannels = null } 
   const keep = d.cancelRate === null ? 1 : Math.max(0.5, 1 - d.cancelRate / 100);
   const needSold = d.need && ['thieu_dau_vao', 'cham', 'dang_len', 'duoi_chuan_ban'].includes(d.status) ? Math.max(1, Math.ceil(d.need / keep)) : 0;
   const soldTarget = Math.max(needSold, d.std ? d.std.perDay : 0);
-  if (soldTarget) todo.push(`Bán mới tối thiểu ${soldTarget} HĐ hôm nay${d.std && soldTarget === d.std.perDay ? ' (chuẩn ' + d.std.label + ')' : ''}${['thieu_dau_vao', 'duoi_chuan_ban'].includes(d.status) ? '; ' + WINDOW_DAYS + ' ngày qua bán ' + d.stats.sold.join('·') : ''}.`);
+  if (soldTarget) todo.push(`Bán mới tối thiểu ${soldTarget} HĐ hôm nay${d.std && soldTarget === d.std.perDay ? ' (mục tiêu ngày, ' + d.std.label + ')' : ''}${['thieu_dau_vao', 'duoi_chuan_ban'].includes(d.status) ? '; ' + WINDOW_DAYS + ' ngày qua bán ' + d.stats.sold.join('·') : ''}.`);
   if (w.far.length) todo.push(`Gọi xin lắp sớm ${w.far.length} HĐ hẹn xa: ${w.far.slice(0, 5).map(x => x.id + ' (' + dm(x.expected) + ')').join(', ')}.`);
   if (todo.length) sections.push({ title: 'Việc cần làm hôm nay (theo thứ tự)', lines: todo });
 
@@ -224,7 +218,7 @@ function personalSections(input, acc, late, { own = true, deptChannels = null } 
 
   const tone = d.status === 'ton_u' || d.status === 'thieu_dau_vao' ? 'direct' : d.status === 'duoi_chuan_ban' ? 'remind' : briefTone(projected);
   const msg = d.status === 'ton_u' ? `${you} có bán nhưng HĐ chưa lên Online. Hôm nay dồn sức giữ lịch hẹn và xử lý HĐ treo, báo trưởng bầy kết quả lúc 17h30.`
-    : d.status === 'duoi_chuan_ban' ? `${you} cần giữ chuẩn ${d.std.perDay} HĐ bán mới mỗi ngày. Hôm nay đặt lịch tiếp cận từ sáng, báo trưởng bầy số HĐ lúc 17h30.`
+    : d.status === 'duoi_chuan_ban' ? `${you} cần giữ mục tiêu ${d.std.perDay} HĐ bán mới mỗi ngày. Hôm nay đặt lịch tiếp cận từ sáng, báo trưởng bầy số HĐ lúc 17h30.`
     : d.status === 'thieu_dau_vao' ? `${you} đang thiếu khách mới. Hôm nay làm theo kênh gợi ý ở trên, báo trưởng bầy số khách đã tiếp cận lúc 17h30.`
     : { praise: `${you} đang vượt nhịp, đứng hạng ${rank.rank} phòng. Giữ phong độ và chia sẻ cách làm với bầy nhé!`,
       encourage: `${you} đang sát nhịp. Chỉ cần đều ${perDay || 1} Online/ngày là đạt, cố lên!`,
@@ -264,17 +258,14 @@ export function buildLeadBrief(input, acc, late = null) {
     .map(d => (d.escalate ? '⚑ ' : '') + personLine(d) + ' · ' + statusLabel(d.status)) });
 
   const watch = diags.filter(needsDailyView);
-  if (watch.length) sections.push({ title: 'Từng ngày của thành viên cần kèm', lines: watch.map(d => d.acc + ': ' + dailyLines(d).join(' | ')) });
+  if (watch.length) sections.push({ title: 'Từng ngày của thành viên cần kèm', lines: watch.flatMap(d => [d.acc + ': ' + dailyLines(d).join(' | '), historyLine(d)].filter(Boolean)) });
 
   const actions = [];
   members.forEach(p => { const w = pendingWork(p, input); if (w.today.length) actions.push(`Hẹn hôm nay · ${p.acc}: ${w.today.map(w.describe).join(', ')}`); });
   actions.push(...groupActions(diags, members, input, key, { lead: true }).filter(l => !l.startsWith('Đưa ')));
   const todayCount = members.reduce((s, p) => s + pendingWork(p, input).today.length, 0);
   if (todayCount) actions.push(`Đo 17h30: ≥${Math.ceil(todayCount * 0.8)}/${todayCount} HĐ hẹn hôm nay lên Online; HĐ trượt hẹn phải có lý do và ngày hẹn mới.`);
-  diags.filter(d => d.status === 'thieu_dau_vao').slice(0, 3).forEach(d => {
-    const tip = channelAdvice(members.find(p => p.acc === d.acc), channelStats(input.people.flatMap(p => p.deals || []), input.asOf), d.status, input.asOf).at(-1);
-    if (tip) actions.push(`${d.acc} thiếu đầu vào → ${tip}`);
-  });
+  actions.push(...coachSection(diags, members, input, 'lead'));
   sections.push({ title: 'Việc của trưởng bầy hôm nay', lines: actions.slice(0, 18), tone: briefTone(projected) });
 
   if (late) {

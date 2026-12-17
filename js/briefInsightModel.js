@@ -82,29 +82,67 @@ const ACTIVE = new Set(['dai ly', 'kh cu', 'thi truong', 'top zalo', 'facebook a
 export const isActiveChannel = channel => ACTIVE.has(norm(channel));
 
 // Gợi ý kênh cho một nhân sự, dựa trên kênh của chính họ và kênh chất lượng của phòng.
-export function channelAdvice(p, deptChannels, status, asOf) {
+export function channelPicks(p, deptChannels, status, asOf) {
   const mine = channelStats(p.deals, asOf);
-  const lines = [];
   const known = mine.filter(c => !UNKNOWN.has(norm(c.channel)));
   const risky = known.filter(c => c.created >= 3 && pct(c.cancelledAll, c.created) >= 40).sort((a, b) => b.cancelledAll - a.cancelledAll)[0];
-  if (risky) lines.push(`${risky.channel}: ${risky.created} HĐ thì hủy ${risky.cancelledAll}. Trước khi lên HĐ phải gọi xác nhận người quyết định, nhu cầu thật và ngày lắp cụ thể.`);
   const best = known.filter(c => c.created >= 3 && pct(c.cancelledAll, c.created) <= 20).sort((a, b) => (b.created - b.cancelledAll) - (a.created - a.cancelledAll))[0];
-  if (best) lines.push(`Kênh ra HĐ tốt nhất của bạn: ${best.channel} (${best.created - best.cancelledAll}/${best.created} HĐ giữ được). Giữ hoạt động kênh này mỗi ngày.`);
-  if (status === 'thieu_dau_vao' || status === 'cham' || !best) {
+  let pick = null;
+  if (status === 'thieu_dau_vao' || status === 'cham' || status === 'duoi_chuan_ban' || !best) {
     const total = mine.reduce((s, c) => s + c.created, 0) || 1;
     const usable = (deptChannels || []).filter(c => c.quality === 'tot' && isActiveChannel(c.channel) && playbookOf(c.channel));
     const tryNext = usable.filter(c => (mine.find(m => norm(m.channel) === norm(c.channel))?.created || 0) / total < 0.15).sort((a, b) => a.cancelRate - b.cancelRate)[0];
-    const pick = tryNext || usable.filter(c => norm(c.channel) !== norm(best?.channel)).sort((a, b) => a.cancelRate - b.cancelRate)[0];
+    pick = tryNext || usable.filter(c => norm(c.channel) !== norm(best?.channel)).sort((a, b) => a.cancelRate - b.cancelRate)[0] || null;
+  }
+  return { risky, best, pick };
+}
+export function channelAdvice(p, deptChannels, status, asOf) {
+  const { risky, best, pick } = channelPicks(p, deptChannels, status, asOf);
+  const lines = [];
+  if (risky) lines.push(`${risky.channel}: ${risky.created} HĐ thì hủy ${risky.cancelledAll}. Trước khi lên HĐ phải gọi xác nhận người quyết định, nhu cầu thật và ngày lắp cụ thể.`);
+  if (best) lines.push(`Kênh ra HĐ tốt nhất của bạn: ${best.channel} (${best.created - best.cancelledAll}/${best.created} HĐ giữ được). Giữ hoạt động kênh này mỗi ngày.`);
+  if (status === 'thieu_dau_vao' || status === 'cham' || !best) {
     if (pick) lines.push(`Thêm kênh ${pick.channel} (cả phòng hủy ${pick.cancelRate}%, ${pick.onlineRate}% đã Online): ${playbookOf(pick.channel)[2]}`);
   }
   return lines.slice(0, 3);
 }
 
-// ---- Chuẩn bán theo thâm niên ----
-// Nhân sự thâm niên 13+ tháng: kỳ vọng mỗi ngày làm việc bán tối thiểu 2 HĐ (yêu cầu của Trưởng phòng 17/12/2026).
-// Nhóm thâm niên khác chưa có chuẩn cố định: đánh giá theo nhịp cần để đạt cam kết.
-export const SALES_STANDARDS = [{ test: tenure => /^\s*13\s*\+/.test(String(tenure || '')), perDay: 2, label: 'thâm niên 13+ tháng' }];
-export const salesStandard = p => SALES_STANDARDS.find(s => s.test(p.tenure)) || null;
+// ---- Mục tiêu bán mỗi ngày: thâm niên + lịch sử của chính nhân sự ----
+// Chuẩn sàn theo thâm niên (yêu cầu của Trưởng phòng 17/12/2026): 13+ tháng bán 2 HĐ/ngày, dưới 13 tháng 1 HĐ/ngày.
+// Người đã từng bán cao hơn chuẩn thì mục tiêu nâng lên: lịch sử trung bình 2 HĐ/ngày thì mục tiêu 3.
+// Lịch sử = trung bình HĐ bán (tình trạng bình thường) mỗi ngày làm việc của 2 tháng trước, tháng trước và 10 ngày làm việc trước chặng.
+export const HISTORY_DAYS = 10;
+export const tenureBase = tenure => {
+  const t = String(tenure ?? '').trim();
+  if (!t) return null;
+  return /^13\s*\+/.test(t) ? 2 : 1;
+};
+const monthDays = (month, asOf) => {
+  const out = [], [y, m] = month.split('-').map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let d = 1; d <= last; d++) { const day = `${month}-${String(d).padStart(2, '0')}`; if (day <= asOf && new Date(day + 'T12:00:00Z').getUTCDay() !== 0) out.push(day); }
+  return out;
+};
+const shiftMonth = (month, n) => { const [y, m] = month.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+export function salesHistory(p, input) {
+  const month = input.asOf.slice(0, 7), windowStart = workingDays(input.asOf)[0];
+  const periods = [
+    { key: 'm2', label: 'T' + +shiftMonth(month, -2).slice(5), days: monthDays(shiftMonth(month, -2), input.asOf) },
+    { key: 'm1', label: 'T' + +shiftMonth(month, -1).slice(5), days: monthDays(shiftMonth(month, -1), input.asOf) },
+    { key: 'd10', label: HISTORY_DAYS + ' ngày trước', days: workingDays(shiftDay(windowStart, -1), HISTORY_DAYS) }
+  ].filter(x => x.days.length && (!input.historyFrom || x.days[0] >= input.historyFrom));
+  // Cộng cả HĐ bán ngày Chủ nhật trong giai đoạn, chia cho số ngày làm việc (bỏ Chủ nhật).
+  periods.forEach(x => { const from = x.days[0], to = x.days[x.days.length - 1]; x.sold = sum(Object.entries(p.days || {}).filter(([d]) => d >= from && d <= to).map(([, v]) => v.sold || 0)); x.avg = Math.round(x.sold / x.days.length * 10) / 10; });
+  const avg = periods.length ? Math.round(periods.reduce((a, x) => a + x.sold / x.days.length, 0) / periods.length * 10) / 10 : null;
+  return { periods, avg };
+}
+export function salesTarget(p, input) {
+  const base = tenureBase(p.tenure), hist = salesHistory(p, input);
+  const fromHistory = hist.avg && hist.avg >= 1 ? Math.floor(hist.avg) + 1 : 0;
+  if (!base && !fromHistory) return null;
+  const perDay = Math.max(base || 0, fromHistory);
+  const label = fromHistory > (base || 0) ? `lịch sử của bạn TB ${hist.avg} HĐ/ngày` : base === 2 ? 'thâm niên 13+ tháng' : 'thâm niên dưới 13 tháng';
+  return { perDay, base, hist, label };
+}
 
 // ---- Chẩn đoán từng nhân sự ----
 const STATUS_LABEL = { tot: 'Đạt nhịp', dang_len: 'Đang lên', cham: 'Hơi chậm', ton_u: 'Có bán, không lên Online', thieu_dau_vao: 'Thiếu đầu vào', duoi_chuan_ban: 'Bán dưới chuẩn', no_goal: 'Chưa có cam kết' };
@@ -120,9 +158,13 @@ export function diagnosePerson(p, input) {
   let streak = 0;
   for (const end of workingDays(input.asOf, ESCALATE_DAYS).reverse()) { if (alertOf(windowStats(p, workingDays(end)), need)) streak++; else break; }
   const cancelRate = pct(p.cancel || 0, p.created || 0), highCancel = (p.cancel || 0) >= 3 && cancelRate >= 25;
-  // Chuẩn bán theo thâm niên, xét từng ngày: dưới chuẩn khi tối đa 1 ngày đạt chuẩn, hoặc tổng bán dưới 75% chuẩn của chặng.
-  const std = salesStandard(p), daysMet = std ? stats.sold.filter(s => s >= std.perDay).length : null;
+  // Mục tiêu bán ngày (thâm niên + lịch sử), xét từng ngày: dưới mục tiêu khi tối đa 1 ngày đạt chuẩn, hoặc tổng bán dưới 75% chuẩn của chặng.
+  const std = salesTarget(p, input), daysMet = std ? stats.sold.filter(s => s >= std.perDay).length : null;
   const salesBelow = !!std && (daysMet <= 1 || stats.soldSum < std.perDay * days.length * 0.75);
+  // So với chính mình: chặng 4 ngày so với lịch sử → mới tụt hay thấp kéo dài.
+  const winAvg = Math.round(stats.soldSum / days.length * 10) / 10, histAvg = std?.hist.avg ?? null;
+  const trend = histAvg === null ? null : winAvg <= histAvg * 0.7 ? 'tut' : winAvg >= histAvg * 1.3 && winAvg - histAvg >= 0.5 ? 'tang' : 'giu';
+  const chronicLow = !!std && histAvg !== null && std.base !== null && histAvg < std.base * 0.75;
   let status;
   if (need === null) status = salesBelow ? 'duoi_chuan_ban' : 'no_goal';
   else if (alert) status = stats.soldSum >= want * WATCH_RATIO && !salesBelow ? 'ton_u' : 'thieu_dau_vao';
@@ -131,7 +173,7 @@ export function diagnosePerson(p, input) {
   else if (ratio < WATCH_RATIO) status = 'cham';
   else status = 'tot';
   return { acc: p.acc, team: p.team, need, want, ratio, stats, before, alert, streak, escalate: alert && streak >= ESCALATE_DAYS,
-    status, highCancel, cancelRate, improved: stats.onlineSum - before.onlineSum, std, daysMet, salesBelow };
+    status, highCancel, cancelRate, improved: stats.onlineSum - before.onlineSum, std, daysMet, salesBelow, winAvg, histAvg, trend, chronicLow };
 }
 
 // Xem từng ngày của chặng: mỗi ngày bán bao nhiêu so với chuẩn, Online bao nhiêu so với nhịp cần.
@@ -151,7 +193,7 @@ export const stripText = values => values.join('·') + ' = ' + sum(values);
 export function personLine(d, { team = false } = {}) {
   const ratio = d.want ? ` (${d.stats.onlineSum}/${Math.round(d.want)} cần, ${Math.round(d.ratio * 100)}%)` : '';
   const flags = [];
-  if (d.std) flags.push(`đạt chuẩn bán ${d.std.perDay}/ngày: ${d.daysMet}/${d.stats.days.length} ngày`);
+  if (d.std) flags.push(`mục tiêu bán ${d.std.perDay}/ngày: đạt ${d.daysMet}/${d.stats.days.length} ngày${d.histAvg !== null ? ', lịch sử TB ' + d.histAvg + (d.trend === 'tut' ? ' → đang tụt' : d.chronicLow ? ' → thấp kéo dài' : '') : ''}`);
   if (d.stats.zeroStreak >= ZERO_STREAK) flags.push(`0 Online ${d.stats.zeroStreak} ngày liền`);
   if (d.highCancel) flags.push(`hủy ${d.cancelRate}%`);
   if (d.escalate) flags.push(`báo động ${d.streak} ngày liền`);
@@ -206,3 +248,54 @@ export const trendText = t => {
   const arrow = (a, b) => `${b} → ${a}${b > 0 ? ' (' + (a >= b ? '+' : '') + Math.round((a - b) / b * 100) + '%)' : ''}`;
   return `7 ngày qua so với 7 ngày trước: bán ${arrow(t.sold7, t.soldPrev7)} · Online ${arrow(t.online7, t.onlinePrev7)}`;
 };
+
+// Dòng lịch sử: TB bán/ngày từng giai đoạn so với chặng 4 ngày, kèm nhận định mới tụt hay thấp kéo dài.
+export function historyLine(d) {
+  if (!d.std || !d.std.hist.periods.length) return '';
+  const parts = d.std.hist.periods.map(x => `${x.label} ${x.avg}`).concat(`${WINDOW_DAYS} ngày gần nhất ${d.winAvg}`);
+  const verdict = d.trend === 'tut' ? (d.chronicLow ? 'vốn đã thấp nay còn tụt thêm' : 'đang tụt so với chính mình, cần hỏi nguyên nhân cụ thể (khách, kênh, việc riêng)')
+    : d.chronicLow ? `thấp kéo dài dưới chuẩn thâm niên ${d.std.base}/ngày, cần kèm cách làm từ đầu (kênh, kịch bản, lịch tiếp cận) chứ không chỉ nhắc số`
+    : d.trend === 'tang' ? 'đang tăng so với chính mình' : 'giữ mức như trước';
+  return `Bán TB/ngày: ${parts.join(' · ')} → ${verdict}. Mục tiêu ${d.std.perDay} HĐ/ngày (${d.std.label}).`;
+}
+
+// ---- Kèm từng người: góc nhìn của Trưởng phòng / Trưởng bầy ----
+// Ghép các yếu tố (bán so với mục tiêu ngày và lịch sử, lên Online, HĐ treo, hủy, kênh) thành: vấn đề chính → việc làm hôm nay.
+export const needsCoaching = d => ['ton_u', 'thieu_dau_vao', 'duoi_chuan_ban', 'cham'].includes(d.status) || d.escalate || d.highCancel;
+export function coachLine(d, p, input, deptChannels, { role = 'tp', team = false, ctx = { slots: 2 } } = {}) {
+  const w = pendingWork(p, input), { risky, best, pick } = channelPicks(p, deptChannels, d.status, input.asOf);
+  const me = role === 'tp' ? 'TP' : 'TB';
+  const head = `${d.escalate ? '⚑ ' : ''}${d.acc}${team ? ' (B' + d.team + ')' : ''}`;
+  const nums = `bán ${d.stats.sold.join('·')}${d.std ? ' (mục tiêu ' + d.std.perDay + '/ngày, đạt ' + d.daysMet + '/' + d.stats.days.length + ')' : ''} · Online ${d.stats.online.join('·')}${d.want ? ' (' + d.stats.onlineSum + '/' + Math.round(d.want) + ' cần)' : ''}`;
+  const issues = [], acts = [];
+  const ids = list => list.slice(0, 3).map(t => t.id).join(', ') + (list.length > 3 ? '…' : '');
+  // 1) Chuyển đổi: có bán nhưng không lên Online → chỉ ra đúng HĐ cần xử lý.
+  if (d.status === 'ton_u' || (d.ratio !== null && d.ratio < WATCH_RATIO && !d.salesBelow && d.status !== 'thieu_dau_vao')) {
+    const fix = [...new Set([...w.stuck, ...w.overdue, ...w.noDate])];
+    issues.push('bán được nhưng không lên Online');
+    if (fix.length) acts.push(`ngồi cùng rà ${fix.length} HĐ treo/quá hẹn/chưa hẹn (${ids(fix)}) trước 10h, HĐ không cứu được thì hủy sớm`);
+    if (w.today.length) acts.push(`giữ ${w.today.length} HĐ hẹn hôm nay (${ids(w.today)})`);
+    if (w.far.length) acts.push(`xin khách lắp sớm ${w.far.length} HĐ hẹn xa (${ids(w.far)})`);
+    if (!fix.length && !w.today.length && !w.far.length) acts.push('HĐ vừa bán chưa có lịch lắp: hẹn ngày cụ thể với khách');
+  }
+  // 2) Đầu vào: bán dưới mục tiêu ngày; tách mới tụt / thấp kéo dài / đang khá lên / không đều.
+  if (d.salesBelow || d.status === 'thieu_dau_vao') {
+    const mine = channelStats(p.deals, input.asOf).filter(c => c.created), all = mine.reduce((x, c) => x + c.created, 0), top = mine[0];
+    const oneChannel = all >= 5 && top && top.created / all >= 0.7;
+    if (d.trend === 'tut' && !d.chronicLow) { issues.push(`bán mới tụt (TB ${d.histAvg} → ${d.winAvg}/ngày)`); acts.push('hỏi 1-1 nguyên nhân (nguồn khách, kênh, việc riêng), chốt lịch tiếp cận hôm nay'); }
+    else if (d.chronicLow && d.winAvg >= d.histAvg + 0.3 && d.winAvg >= d.std.base * 0.6) { issues.push(`bán khá lên (TB ${d.histAvg} → ${d.winAvg}/ngày) nhưng chưa đạt ${d.std.perDay}`); acts.push(`ghi nhận để giữ đà, nâng dần lên ${d.std.perDay}/ngày`); }
+    else if (d.chronicLow) {
+      issues.push(`bán thấp kéo dài (TB ${d.histAvg}/ngày, chuẩn ${d.std.base})`);
+      if (ctx.slots > 0) { ctx.slots--; acts.push(`kèm sát: đi cùng 1 buổi hoặc nghe 3 cuộc gọi, sửa kịch bản`); }
+      else acts.push('giao ≥10 cuộc tiếp cận mỗi ngày, xem lại danh sách cuối ngày');
+    } else { issues.push(`bán không đều (${d.stats.sold.join('·')})`); acts.push(`giao ${d.std ? d.std.perDay : 1} HĐ/ngày, kiểm tra 12h và 17h30`); }
+    if (oneChannel) issues.push(`phụ thuộc 1 kênh ${top.channel} (${Math.round(top.created / all * 100)}% HĐ)`);
+    if (pick) acts.push(`mở kênh ${pick.channel}, giao số tiếp cận cụ thể (phòng hủy ${pick.cancelRate}%)`);
+    else if (best) acts.push(`dồn thêm thời gian cho ${best.channel}, kênh giữ HĐ tốt nhất`);
+  }
+  // 3) Chất lượng HĐ: hủy cao.
+  if (d.highCancel) { issues.push(`hủy ${d.cancelRate}%${risky ? ', nhiều nhất ở ' + risky.channel : ''}`); acts.push('duyệt trước HĐ mới (người quyết định, nhu cầu, ngày lắp)'); }
+  if (!issues.length) { issues.push('Online hơi chậm so với nhịp cần'); acts.push('kéo sớm HĐ hẹn xa, giữ lịch hẹn hôm nay'); }
+  if (d.escalate) acts.push(role === 'tp' ? `gặp 1-1 chốt kế hoạch tuần có số (báo động ${d.streak} ngày liền)` : 'báo TP để gặp 1-1');
+  return `${head} · ${nums} → ${issues.join('; ')} → ${me}: ${acts.join('; ')}.`;
+}

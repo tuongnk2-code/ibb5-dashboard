@@ -56,16 +56,14 @@ test('manager brief names the bottleneck, channels, weak people and ranked actio
   assert.match(text, /Đại Lý: 10 HĐ · hủy 10% · đã Online 80% · bán 7 ngày 0 → 0 → chất lượng tốt/);
   assert.match(text, /Nên dồn lực: Đại Lý/);
   assert.match(text, /FaceBook ADS hủy 50%: bắt buộc gọi xác nhận .* \(nhiều HĐ nhất: DNG\.Nhannt137 10\)/);
-  assert.match(text, /NHÂN SỰ YẾU 4 NGÀY LÀM VIỆC \(12, 14, 15, 16\/12\)/);
-  assert.match(text, /Có bán nhưng không lên Online → rà từng HĐ tồn:\n• ⚑ DNG\.Hoantt \(B2\) · bán 1·0·2·3 = 6 · Online 1·0·0·1 = 2 \(2\/6 cần, 36%\)/);
-  assert.match(text, /thiếu đầu vào, giao chỉ tiêu tiếp cận theo kênh:\n• ⚑ DNG\.Nhannt137 \(B2\) · bán 1·0·0·3 = 4 · Online 0·1·0·0 = 1 \(1\/8 cần, 13%\) · hủy 33%/);
+  assert.match(text, /KÈM TỪNG NGƯỜI · 4 NGÀY LÀM VIỆC \(12, 14, 15, 16\/12\)/);
+  assert.match(text, /• ⚑ DNG\.Hoantt \(B2\) · bán 1·0·2·3 · Online 1·0·0·1 \(2\/6 cần\) → bán được nhưng không lên Online → TP: ngồi cùng rà 1 HĐ treo\/quá hẹn\/chưa hẹn \(H2\) trước 10h.*giữ 1 HĐ hẹn hôm nay \(H1\).*gặp 1-1 chốt kế hoạch tuần có số/);
+  assert.match(text, /• ⚑ DNG\.Nhannt137 \(B2\) · bán 1·0·0·3 · Online 0·1·0·0 \(1\/8 cần\) → bán không đều \(1·0·0·3\); phụ thuộc 1 kênh FaceBook ADS \(100% HĐ\); hủy 33%, nhiều nhất ở FaceBook ADS → TP: giao 1 HĐ\/ngày, kiểm tra 12h và 17h30; mở kênh Đại Lý/);
   assert.match(text, /DNG\.Tienna2: Online 4 ngày 1 → 6 \(đang lên\)/);
   assert.match(text, /DNG\.Namnh170: Online 4 ngày 9\/5 cần/);
   assert.match(text, /VIỆC NÊN LÀM HÔM NAY\n• Đưa 2 HĐ hẹn hôm nay lên Online: .*Đo cuối ngày: ≥2\/2/);
   assert.match(text, /Chốt cứu hay hủy trước 12h 1 HĐ treo \(quá hẹn, Dự Kiến Hủy hoặc đã báo Hủy\): DNG\.Hoantt 1 \(H2\)/);
-  assert.match(text, /Rà từng HĐ tồn với DNG\.Hoantt/);
   assert.match(text, /Kéo sớm 1 HĐ hẹn sau 24\/12/);
-  assert.match(text, /TP gặp trực tiếp DNG\.Hoantt, DNG\.Nhannt137/);
   assert.match(text, /Ghi nhận DNG\.LanMH2 trước phòng: Online 4 ngày tăng 0 → 6/);
   assert.match(text, /Chưa gửi báo cáo ngày 16\/12\/2026: DNG\.Nhannt137/);
   assert.doesNotMatch(text, /NoGoal/);
@@ -120,7 +118,7 @@ test('lead brief covers own team only, with today appointments, measures and cha
   assert.match(text, /DNG\.Nhannt137 · bán 1·0·0·3 = 4 .* · Thiếu đầu vào/);
   assert.match(text, /Hẹn hôm nay · DNG\.Hoantt: H1 \(15h30-17h30\)/);
   assert.match(text, /Đo 17h30: ≥2\/2 HĐ hẹn hôm nay lên Online/);
-  assert.match(text, /DNG\.Nhannt137 thiếu đầu vào → Thêm kênh Đại Lý/);
+  assert.match(text, /⚑ DNG\.Nhannt137 · .*→ TB: .*mở kênh Đại Lý, giao số tiếp cận cụ thể.*báo TP để gặp 1-1/);
   assert.match(text, /Báo cáo ngày 16\/12\/2026: DNG\.Nhannt137 \(quá hạn chưa gửi\)/);
   assert.match(text, /KẾT QUẢ \(CỦA BẠN\)/);
   assert.doesNotMatch(text, /LanMH2|NoGoal/);
@@ -147,20 +145,39 @@ test('brief is rebuilt when newer contract data arrives the same morning', () =>
   assert.equal(briefDataTime('2026-12-16T00:29:49Z'), '07:29 16/12');
 });
 
-test('senior staff (13+ months) are held to 2 sales per working day and get a day-by-day view', () => {
+test('daily sales target: tenure floor (13+ → 2, under 13 → 1) raised by own history, with a day-by-day view', () => {
   const senior = person('DNG.ManLM3', { team: '3', tenure: '13+ tháng', goal: 30, online: 14, days: days({ 12: [1, 2], 14: [0, 2], 15: [1, 1], 16: [0, 2] }) });
   const d = diagnosePerson(senior, input);
   assert.equal(d.status, 'duoi_chuan_ban'); // Online đủ nhịp nhưng bán 1·0·1·0
+  assert.equal(d.std.perDay, 2);
   assert.equal(d.daysMet, 0);
   assert.deepEqual(dailyLines(d), ['12/12 (T7): bán 1/2 ✗ · Online 2/1 ✓', '14/12 (T2): bán 0/2 ✗ · Online 2/1 ✓', '15/12 (T3): bán 1/2 ✗ · Online 1/1 ✓', '16/12 (T4): bán 0/2 ✗ · Online 2/1 ✓']);
   assert.equal(diagnosePerson({ ...senior, days: days({ 12: [2, 2], 14: [2, 2], 15: [1, 1], 16: [2, 2] }) }, input).status, 'tot');
-  assert.equal(diagnosePerson({ ...senior, tenure: '5 tháng' }, input).status, 'tot'); // chưa có chuẩn bán cố định
-  const all = { ...input, people: [...people, senior] };
+  // Dưới 13 tháng: mục tiêu 1 HĐ/ngày.
+  assert.equal(diagnosePerson({ ...senior, tenure: '5 tháng' }, input).std.perDay, 1);
+  assert.equal(diagnosePerson({ ...senior, tenure: '5 tháng' }, input).status, 'duoi_chuan_ban');
+  assert.equal(diagnosePerson({ ...senior, tenure: '5 tháng', days: days({ 12: [1, 2], 14: [1, 2], 15: [1, 1], 16: [0, 2] }) }, input).status, 'tot');
+  // Lịch sử TB 2 HĐ/ngày → mục tiêu 3: bán 2·2·2·2 vẫn chưa đạt, và đang tụt so với chính mình nếu chỉ 1·0·1·0.
+  const hist = {};
+  for (let d0 = new Date(Date.UTC(2026, 9, 1)); d0 <= new Date(Date.UTC(2026, 11, 11)); d0.setUTCDate(d0.getUTCDate() + 1)) if (d0.getUTCDay()) hist[d0.toISOString().slice(0, 10)] = { sold: 2, online: 2 };
+  const strong = { ...senior, days: { ...hist, ...days({ 12: [2, 2], 14: [2, 2], 15: [2, 1], 16: [2, 2] }) } };
+  const h = { ...input, historyFrom: '2026-10-01' };
+  const ds = diagnosePerson(strong, h);
+  assert.equal(ds.std.perDay, 3);
+  assert.equal(ds.histAvg, 2);
+  assert.equal(ds.status, 'duoi_chuan_ban');
+  const dropping = diagnosePerson({ ...senior, days: { ...hist, ...senior.days } }, h);
+  assert.equal(dropping.trend, 'tut');
+  const all = { ...h, people: [...people, { ...senior, days: { ...hist, ...senior.days } }] };
   const staff = morningBriefText(buildStaffBrief(all, 'DNG.ManLM3', null));
-  assert.match(staff, /chuẩn bán 2 HĐ\/ngày nhưng 4 ngày làm việc gần nhất chỉ đạt chuẩn 0\/4 ngày \(bán 1·0·1·0\)/);
-  assert.match(staff, /TỪNG NGÀY \(4 NGÀY LÀM VIỆC GẦN NHẤT\)\n• 12\/12 \(T7\): bán 1\/2 ✗/);
-  assert.match(staff, /Bán mới tối thiểu 2 HĐ hôm nay \(chuẩn thâm niên 13\+ tháng\)/);
+  assert.match(staff, /Mục tiêu của bạn là 3 HĐ bán mới mỗi ngày \(lịch sử của bạn TB 2 HĐ\/ngày\) nhưng 4 ngày làm việc gần nhất chỉ đạt 0\/4 ngày \(bán 1·0·1·0\)/);
+  assert.match(staff, /Bán TB\/ngày: T10 2 · T11 2 · 10 ngày trước 2 · 4 ngày gần nhất 0.5 → đang tụt so với chính mình/);
+  assert.match(staff, /TỪNG NGÀY \(4 NGÀY LÀM VIỆC GẦN NHẤT\)\n• 12\/12 \(T7\): bán 1\/3 ✗/);
+  assert.match(staff, /Bán mới tối thiểu 3 HĐ hôm nay \(mục tiêu ngày, lịch sử của bạn TB 2 HĐ\/ngày\)/);
   const tp = morningBriefText(buildMorningBrief(all, null));
-  assert.match(tp, /Thâm niên 13\+ tháng bán dưới chuẩn 2 HĐ\/ngày[^\n]*\n• DNG\.ManLM3 \(B3\) · bán 1·0·1·0 = 2 .*đạt chuẩn bán 2\/ngày: 0\/4 ngày/);
-  assert.match(tp, /Giao chỉ tiêu bán tối thiểu 2 HĐ mỗi ngày và kiểm tra cuối ngày cho DNG\.ManLM3 \(đạt chuẩn 0\/4 ngày\)/);
+  assert.match(tp, /• DNG\.ManLM3 \(B3\) · bán 1·0·1·0 \(mục tiêu 3\/ngày, đạt 0\/4\) · Online 2·2·1·2 .*→ bán mới tụt \(TB 2 → 0\.5\/ngày\) → TP: hỏi 1-1 nguyên nhân/);
+  const chronic = { ...senior, tenure: '5 tháng', days: { ...Object.fromEntries(Object.entries(hist).map(([k]) => [k, { sold: k.endsWith('5') ? 1 : 0, online: 0 }])), ...senior.days } };
+  const dc = diagnosePerson(chronic, h);
+  assert.equal(dc.chronicLow, true);
+  assert.match(morningBriefText(buildMorningBrief({ ...h, people: [...people, chronic] }, null)), /DNG\.ManLM3 \(B3\) .*bán thấp kéo dài \(TB 0\.\d\/ngày, chuẩn 1\) → TP: kèm sát: đi cùng 1 buổi hoặc nghe 3 cuộc gọi/);
 });
