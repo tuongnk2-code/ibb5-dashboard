@@ -34,13 +34,29 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 5. Nhân viên gõ `/xong <SĐT>` → dừng nhắc.
 6. TP mở dashboard → **Nhân sự số → AI Zalo Maps**: bàn của nhân viên hiện dây chuyền **📥 Nạp data → 📨 Gửi tin → 💬 Phản hồi**; khung **Tiếp cận Zalo** có chiến dịch gắn nhãn *Nạp data*.
 
+## C2. Chạy thử (Top Zalo)
+
+Top Zalo là phần mềm trên máy tính, hệ thống **không điều khiển trực tiếp** được. Nhân viên đi qua bot để lọc số và báo kết quả:
+
+1. Dashboard → AI Zalo Maps: dòng máy của nhân viên chọn công cụ **Top Zalo**.
+2. **Gửi data**: kéo file Excel/CSV danh sách số vào chat với bot (chú thích tùy ý, vd tên chiến dịch).
+   Bot trả lại file `…_da-loc.xlsx` đã bỏ số trùng trong phòng 60 ngày, số bàn. **Nạp file đó** vào Top Zalo rồi chạy.
+   *(Hoặc lấy data từ Maps: `/quet …` → `/xacnhan` → `/gui 1 khtn` → bot gửi file để nạp Top Zalo.)*
+3. **Báo khách trả lời**:
+   - Ít khách: `/phanhoi 0905xxxxxx Khách hỏi giá gói 300M`.
+   - Nhiều khách: trong Top Zalo xuất danh sách khách đã trả lời ra Excel (có cột SĐT, nên có cột Nội dung) → gửi vào bot với chú thích **phanhoi** → bot ghi nhận cả danh sách.
+4. Trả lời khách xong: `/xong 0905xxxxxx`. Kết quả (đồng ý tư vấn, ký HĐ…) cập nhật trên dashboard.
+5. Kiểm tra: dashboard → Văn phòng ảo, bàn nhân viên hiện **📥 Nạp data → 📨 Gửi tin → 💬 Phản hồi**.
+
+> Lưu ý Top Zalo: bot không tự biết khách trả lời, nên nhắc 5/10/15 phút chỉ chạy với phản hồi **đã báo bằng /phanhoi**. File "phanhoi" được tính là đã xử lý (không nhắc).
+
 ## D. Cách làm việc hằng ngày
 
 | Việc | Chốt Care | Top Zalo |
 |---|---|---|
 | Có data sẵn | Nạp và chạy kịch bản trên Chốt Care như thường – hệ thống tự nhận | **Trước khi nạp Top Zalo**, gửi file Excel/CSV vào bot → nạp file bot trả về (đã lọc trùng) |
 | Lấy data từ Google Maps | `/quet …` → `/xacnhan` → `/gui …` → `/xacnhan` | `/quet …` → `/xacnhan` → `/gui 1 khtn` → nạp file bot gửi |
-| Khách trả lời | Bot tự báo | Gõ `/phanhoi <SĐT> <nội dung>` |
+| Khách trả lời | Bot tự báo | `/phanhoi <SĐT> <nội dung>`, nhiều khách gửi file Excel chú thích **phanhoi** |
 | Đã trả lời khách | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard |
 
 ## E. Cập nhật GM Scanner lên bản mới (quan trọng)
