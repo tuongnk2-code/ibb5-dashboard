@@ -86,9 +86,23 @@ export function installZaloMapsOffice(root, place) {
     drawMe();
     $('[data-zm-floor]').innerHTML = desks.map(deskCard).join('');
     const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
-    $('[data-zm-3d]').innerHTML = office3d(desks, deskState, kpi);
+    draw3d(desks, kpi);
     if (pop) showPop(pop);
     $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(e.acc || short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
+  }
+  // Văn phòng 3D: WebGL (xoay/zoom) nếu máy hỗ trợ, không thì bản SVG
+  let gl = null, glTried = false;
+  async function draw3d(desks, kpi) {
+    const box = $('[data-zm-3d]');
+    if (!glTried) {
+      glTried = true;
+      try {
+        const m = await import('./zaloMapsOfficeGL.js');
+        if (m.webglOk()) gl = m.createOfficeGL(box, { onDesk: id => showPop(id) });
+      } catch (e) { console.warn('VP 3D WebGL:', e); gl = null; }
+    }
+    if (gl) gl.update(desks, deskState, kpi);
+    else box.innerHTML = office3d(desks, deskState, kpi);
   }
   function showPop(id) {
     const d = (data?.desks || []).find(x => x.id === id), box = $('[data-zm-pop]');
@@ -131,6 +145,7 @@ export function installZaloMapsOffice(root, place) {
     section.querySelectorAll('[data-zm-tab]').forEach(b => { const on = b.dataset.zmTab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     section.querySelectorAll('[data-zm-view]').forEach(v => { v.hidden = v.dataset.zmView !== k; });
     $('[data-zm-feedbox]').hidden = k === 'stats' || k === 'map';
+    if (k === '3d' && gl) gl.wake();
     if (k === 'stats') loadStats();
     if (k === 'map') loadMap();
   }

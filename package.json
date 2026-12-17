@@ -19,6 +19,7 @@
     "leaflet.heat": "0.2.0",
     "pdfjs-dist": "6.5.438",
     "pptx-preview": "1.0.7",
+    "three": "0.187.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {

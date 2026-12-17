@@ -71,7 +71,7 @@ export const HUBS = {
   import:   { icon: '📥', name: 'Nạp data', sub: 'đang chạy', color: '#60a5fa' },
   chotcare: { icon: '💬', name: 'Chốt Care', sub: 'đang gửi', color: '#fb923c' },
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
-  reply:    { icon: '🎧', name: 'Xử lý phản hồi', sub: 'khách chờ', color: '#f472b6' },
+  reply:    { icon: '🖥', name: 'Dashboard · phản hồi', sub: 'khách chờ', color: '#f472b6' },
 };
 // Liên kết đang diễn ra của 1 nhân sự (dữ liệu thật, không suy đoán):
 // quét Maps lúc này · chiến dịch nạp data đang gửi · đang gửi qua Chốt Care / Top Zalo · có khách trả lời đang chờ
@@ -81,7 +81,8 @@ export function linksOf(d) {
   const sending = !!f && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
   if (sending && f.source === 'import') out.push({ hub: 'import' });
   if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare' });
-  if (d.waiting || d.late) out.push({ hub: 'reply', late: !!d.late });
+  // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý
+  if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
   return out;
 }
 const R3 = 1.15;                                         // bán kính bệ trung tâm
@@ -185,7 +186,8 @@ export function office3d(desks, stateOf, kpi = []) {
   // đường liên kết: nguồn dữ liệu → bàn, bàn → công cụ gửi, trung tâm phản hồi → bàn
   out += links.map((l, i) => {
     const w = l.it.big ? 2.6 : 2.1, dk = P(l.it.x + w / 2, l.it.y + 0.4, 1.1), hb = P(HP[l.hub][0], HP[l.hub][1], 0.9);
-    const toDesk = l.hub === 'maps' || l.hub === 'import' || l.hub === 'reply';
+    if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
+    const toDesk = l.hub === 'maps' || l.hub === 'import';
     return link('zm3l' + i, toDesk ? hb : dk, toDesk ? dk : hb, HUBS[l.hub].color, l.late);
   }).join('');
   out += drawn.map(x => x.label).join('');   // nhãn vẽ sau cùng: không bị bàn khác che

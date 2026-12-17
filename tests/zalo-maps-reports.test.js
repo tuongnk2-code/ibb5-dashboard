@@ -51,6 +51,6 @@ test('linksOf shows only what is really happening', async () => {
   assert.deepEqual(linksOf({ device: { online: true, status: { status: 'running' }, tool: 'chot_care' } }).map(l => l.hub), ['maps']);
   assert.deepEqual(linksOf({ flow: { source: 'import', tool: 'top_zalo', phones: 50, sent: null } }).map(l => l.hub), ['import', 'topzalo']);
   assert.deepEqual(linksOf({ flow: { source: 'maps', tool: 'chot_care', phones: 50, sent: 50 } }), []);   // gửi xong: không còn liên kết
-  assert.deepEqual(linksOf({ late: 1 }), [{ hub: 'reply', late: true }]);
+  assert.deepEqual(linksOf({ late: 1, device: { tool: 'top_zalo' } }), [{ hub: 'reply', from: 'topzalo', late: true, n: 1 }]);
   assert.deepEqual(linksOf({ device: { online: false, status: { status: 'running' } } }), []);
 });
