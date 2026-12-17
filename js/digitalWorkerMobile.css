@@ -1,0 +1,75 @@
+/* Tab Nhân sự số trên điện thoại: một cột, chữ đồng cỡ, không tràn ngang. */
+@media(max-width:650px){
+#digitalWorker{overflow-x:hidden}
+#digitalWorker button{font-size:14px}
+#digitalWorker .dw-heading p{font-size:13px}
+#digitalWorker .dw-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#digitalWorker .dw-actions button{padding:9px 8px}
+#digitalWorker .dw-command textarea{min-height:64px}
+#digitalWorker .dw-toolbar label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
+
+/* AI Zalo Maps */
+#digitalWorker .zm-office{margin-left:0;margin-right:0;border-radius:14px}
+#digitalWorker .zm-head{display:grid;grid-template-columns:52px minmax(0,1fr) 40px;gap:8px 10px;padding:12px}
+#digitalWorker .zm-head .zm-logo{width:52px!important;height:52px!important}
+#digitalWorker .zm-head .zm-logo svg{width:52px;height:52px}
+#digitalWorker .zm-head>div:nth-child(2){min-width:0}
+#digitalWorker .zm-head h3{font-size:17px}
+#digitalWorker .zm-head p{font-size:12px;line-height:1.45}
+#digitalWorker .zm-head>button[data-zm="reload"]{grid-column:3;grid-row:1;align-self:start;width:40px;height:40px;padding:0}
+#digitalWorker .zm-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#digitalWorker .zm-kpis button{grid-column:span 2}
+#digitalWorker .zm-kpis button:nth-child(n+4){grid-column:span 3}
+#digitalWorker .zm-kpis button{min-width:0;padding:6px 8px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}
+#digitalWorker .zm-kpis b{font-size:17px}
+#digitalWorker .zm-kpis span{font-size:11px;line-height:1.25;display:block}
+#digitalWorker .zm-me{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 12px 0}
+#digitalWorker .zm-me>.zm-card{width:auto;font-size:13px;padding:9px 10px}
+#digitalWorker .zm-card select{padding:5px 8px;min-height:38px;width:auto;max-width:65%}
+#digitalWorker .zm-card button,#digitalWorker .zm-card a{font-size:13px}
+#digitalWorker .zm-rules{font-size:13px}
+#digitalWorker .zm-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 12px;border-bottom:0}
+#digitalWorker .zm-tabs button{border-radius:9px;border-bottom:1px solid #ffffff26;font-size:13px;padding:8px 6px;line-height:1.25}
+#digitalWorker .zm-3d{padding:4px 0 0}
+#digitalWorker .zm-feed-wrap summary{font-size:14px}
+#digitalWorker .zm-feed li{font-size:13px;line-height:1.45}
+
+/* Tiếp cận Zalo: bảng chuyển thành thẻ */
+#digitalWorker .or-panel{margin:12px 0}
+#digitalWorker .or-panel>details>summary{padding:10px 12px;font-size:15px}
+#digitalWorker .or-panel [data-or-sub]{flex-basis:100%;font-size:12px}
+#digitalWorker .or-panel .or-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 12px}
+#digitalWorker .or-panel .or-kpis div{padding:8px 10px}
+#digitalWorker .or-panel .or-kpis b{font-size:20px}
+#digitalWorker .or-panel .or-kpis small{font-size:11px}
+#digitalWorker .or-panel .or-grid{grid-template-columns:minmax(0,1fr);padding:6px 12px 12px}
+#digitalWorker .or-panel .or-grid>div{min-width:0}
+#digitalWorker .or-panel h4{font-size:14px;margin:12px 0 6px}
+#digitalWorker .or-panel .or-scroll{max-height:none;overflow:visible;border:0}
+#digitalWorker .or-panel .table-zoom-controls{display:none!important}
+#digitalWorker .or-panel .or-scroll table{zoom:1!important;font-size:13px}
+#digitalWorker .or-panel .or-scroll :is(table,tbody,tr,td){display:block;width:auto}
+#digitalWorker .or-panel .or-scroll thead{display:none}
+#digitalWorker .or-panel .or-scroll tr{border:1px solid #d5e3f3;border-radius:10px;background:#fff!important;padding:8px 10px;margin-bottom:8px}
+#digitalWorker .or-panel .or-scroll td{border:0;padding:3px 0;font-size:13px;white-space:normal;overflow-wrap:anywhere;min-width:0}
+#digitalWorker .or-panel .or-scroll td b{font-size:13px}
+#digitalWorker .or-panel .or-scroll small{font-size:11.5px}
+#digitalWorker .or-panel .or-sla{display:inline-block;margin:0 0 4px}
+#digitalWorker .or-panel [data-or-replies] td+td{border-top:1px dashed #e1eaf5;padding-top:6px;margin-top:4px}
+#digitalWorker .or-panel [data-or-replies] :is(select,input){display:block;width:100%;min-width:0;max-width:100%;min-height:40px;margin:0 0 6px}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:first-child{grid-column:1/-1;margin-bottom:4px}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child){background:#f3f8fe;border-radius:6px;padding:4px 8px;font-weight:700}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child)::before{display:block;font-size:11px;font-weight:600;color:#6b819b}
+#digitalWorker .or-panel [data-or-camps] td:nth-child(2)::before{content:'Số'}
+#digitalWorker .or-panel [data-or-camps] td:nth-child(3)::before{content:'Gửi OK'}
+#digitalWorker .or-panel [data-or-camps] td:nth-child(4)::before{content:'Phản hồi'}
+#digitalWorker .or-panel [data-or-models] td:nth-child(2)::before{content:'Số'}
+#digitalWorker .or-panel [data-or-models] td:nth-child(3)::before{content:'Phản hồi'}
+#digitalWorker .or-panel [data-or-models] td:nth-child(4)::before{content:'Tỷ lệ'}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td[colspan]{grid-column:1/-1;background:none;font-weight:400}
+#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td[colspan]::before{content:none}
+#digitalWorker .or-panel .or-com{margin:0 12px 12px}
+#digitalWorker .or-panel .or-com table{font-size:12.5px}
+#digitalWorker .or-panel .or-com input{min-width:0}
+}

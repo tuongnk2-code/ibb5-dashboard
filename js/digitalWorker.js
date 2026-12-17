@@ -4,6 +4,7 @@ import {installZaloMapsOffice} from './zaloMapsOffice.js';
 import { getSession } from './auth.js';
 import { WORKER_CHANNELS,WORKER_CHANNEL_URLS,WORKER_STATES,canManageWorker,workerOnline,parseWorkerCommand,workerSupportsTask } from './digitalWorkerModel.js';
 import './digitalWorker.css';
+import './digitalWorkerMobile.css';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clock=value=>value?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'Chưa đặt lịch';
 const localTime=value=>value?new Date(Date.parse(value)+7*3600000).toISOString().slice(0,16):'';
