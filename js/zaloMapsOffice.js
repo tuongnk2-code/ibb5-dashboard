@@ -90,7 +90,8 @@ export function installZaloMapsOffice(root, place) {
     try { data = await api(); section.hidden = false; draw(); } catch (e) { if (e.message) msg(e.message); } finally { loading = false; }
   }
   section.addEventListener('click', async e => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    b.disabled = true;               // chống bấm 2 lần tạo trùng mã / máy
     try {
       if (b.dataset.zm === 'reload') return load();
       if (b.dataset.zm === 'link') { const r = await api({ op: 'link-code' }); secret = { code: r.code }; if (r.bot) data.bot = r.bot; drawMe(); return; }
@@ -98,7 +99,7 @@ export function installZaloMapsOffice(root, place) {
       if (b.dataset.zm === 'device') { const r = await api({ op: 'device-key', name: 'GM Scanner ' + new Date().toLocaleDateString('vi-VN') }); secret = { key: r.key }; await load(); return; }
       if (b.dataset.zm === 'copy') { await navigator.clipboard.writeText(secret.key); msg('Đã sao chép mã kết nối.'); return; }
       if (b.dataset.zmRevoke) { if (!confirm('Gỡ máy này? Máy sẽ không nhận lệnh nữa.')) return; await api({ op: 'revoke', id: b.dataset.zmRevoke }); return load(); }
-    } catch (err) { if (err.message) msg(err.message); }
+    } catch (err) { if (err.message) msg(err.message); } finally { b.disabled = false; }
   });
   section.addEventListener('change', async e => {
     if (!e.target.dataset.zmTool) return;
