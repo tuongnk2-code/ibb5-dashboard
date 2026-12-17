@@ -38,10 +38,32 @@ export function deskState(d) {
   return { cls: 'idle', label: 'Sẵn sàng nhận lệnh' };
 }
 
+// Robot AI đầu mục (SVG tự vẽ, chuyển động bằng CSS): thân trắng, tai nghe xanh, mặt kính mắt cười, vẫy tay
+export const HERO_BOT = `<svg class="zm-hero" viewBox="0 0 120 132" width="62" height="68">
+ <defs><linearGradient id="zmhW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d7e3f4"/></linearGradient>
+ <linearGradient id="zmhB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f9bff"/><stop offset="1" stop-color="#1d5fe0"/></linearGradient>
+ <radialGradient id="zmhG"><stop offset="0" stop-color="#4fc3ff" stop-opacity=".55"/><stop offset="1" stop-color="#4fc3ff" stop-opacity="0"/></radialGradient></defs>
+ <ellipse class="zm-hero-glow" cx="60" cy="122" rx="34" ry="7" fill="url(#zmhG)"/>
+ <g class="zm-hero-body">
+  <g class="zm-hero-arm-r"><rect x="82" y="84" width="12" height="28" rx="6" fill="url(#zmhW)" stroke="#c4d3ea"/><rect x="82" y="96" width="12" height="4" fill="url(#zmhB)"/><circle cx="88" cy="114" r="7" fill="url(#zmhW)" stroke="#c4d3ea"/></g>
+  <ellipse cx="60" cy="101" rx="26" ry="23" fill="url(#zmhW)" stroke="#c4d3ea"/>
+  <ellipse cx="60" cy="80" rx="19" ry="5" fill="url(#zmhB)"/>
+  <circle cx="60" cy="102" r="9.5" fill="#fff" stroke="url(#zmhB)" stroke-width="4"/><circle class="zm-hero-core" cx="60" cy="102" r="3.5" fill="#4fc3ff"/>
+  <g class="zm-hero-arm-l"><rect x="27" y="56" width="12" height="32" rx="6" fill="url(#zmhW)" stroke="#c4d3ea"/><rect x="27" y="66" width="12" height="4" fill="url(#zmhB)"/><circle cx="31" cy="52" r="8.5" fill="url(#zmhW)" stroke="#c4d3ea"/></g>
+  <g class="zm-hero-head">
+   <path d="M22 46 Q22 9 60 9 Q98 9 98 46" fill="none" stroke="url(#zmhB)" stroke-width="6" stroke-linecap="round"/>
+   <rect x="24" y="20" width="72" height="56" rx="27" fill="url(#zmhW)" stroke="#c4d3ea"/>
+   <rect x="31" y="29" width="58" height="38" rx="17" fill="#0c1631"/>
+   <g class="zm-hero-eyes"><path d="M41 50 q6 -8 12 0 M67 50 q6 -8 12 0" fill="none" stroke="#5ee7ff" stroke-width="4" stroke-linecap="round"/></g>
+   <path d="M53 57 q7 6 14 0" fill="none" stroke="#5ee7ff" stroke-width="3.5" stroke-linecap="round"/>
+   <rect x="13" y="36" width="13" height="26" rx="6.5" fill="url(#zmhB)"/><rect x="94" y="36" width="13" height="26" rx="6.5" fill="url(#zmhB)"/>
+   <path d="M19 60 Q20 75 40 74" fill="none" stroke="url(#zmhB)" stroke-width="3" stroke-linecap="round"/><circle cx="42" cy="74" r="3.5" fill="#1d5fe0"/>
+  </g>
+ </g></svg>`;
 export function installZaloMapsOffice(root, place) {
   const section = document.createElement('section');
   section.className = 'zm-office';
-  section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true"><span class="zm-bot"><i></i><i></i></span></div>
+  section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true">${HERO_BOT}</div>
    <div><h3>AI Zalo Maps</h3><p>Văn phòng ảo Digital Worker · 🗺 Quét Maps hoặc 📥 Nạp data → 📨 Gửi Zalo → 💬 Phản hồi</p></div>
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
@@ -51,6 +73,7 @@ export function installZaloMapsOffice(root, place) {
    <div data-zm-view="grid" hidden><div class="zm-floor" data-zm-floor></div></div>
    <div data-zm-view="stats" hidden><div data-zm-range="stats"></div><div class="zm-report" data-zm-stats></div></div>
    <div data-zm-view="map" hidden><div data-zm-range="map"></div><div data-zm-mapbox></div></div>
+   <div class="zm-list" data-zm-list-box hidden role="dialog" aria-modal="true" aria-label="Danh sách chi tiết"><div class="zm-list-card"><div class="zm-list-head"><h4 data-zm-list-title></h4><button type="button" data-zm="list-close" aria-label="Đóng">✕ Đóng</button></div><div class="zm-list-body" data-zm-list-body></div></div></div>
    <details class="zm-feed-wrap" open data-zm-feedbox><summary>Nhật ký hoạt động</summary><ul class="zm-feed" data-zm-feed></ul></details>`;
   place(section);
   const $ = s => section.querySelector(s), msg = t => { $('.zm-msg').textContent = t; };
@@ -82,7 +105,7 @@ export function installZaloMapsOffice(root, place) {
     const sum = k => desks.reduce((s, d) => s + (d.today[k] || 0), 0);
     const wait = desks.reduce((s, d) => s + (d.waiting || 0), 0);
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
-      .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+      .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" title="Bấm để xem danh sách"><b>${v}</b><span>${l}</span></button>`).join('');
     drawMe();
     $('[data-zm-floor]').innerHTML = desks.map(deskCard).join('');
     const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
@@ -156,12 +179,46 @@ export function installZaloMapsOffice(root, place) {
     const r = e.target.closest('[data-zr]');
     if (r && applyRange(range, r)) reloadTab();
   });
+  // ---- bấm chỉ số → danh sách chi tiết ----
+  const TOOL_SHORT = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' }, SRC = { maps: '🗺 Quét Maps', import: '📥 Nạp data' };
+  const STATUS = { replied: 'Đã trả lời', agreed: 'Đồng ý', assigned: 'Đã giao', won: 'Chốt HĐ', lost: 'Không nhu cầu', sent: 'Đã gửi' };
+  const table = (head, rows) => rows.length ? `<table class="zm-list-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="zm-list-empty">Chưa có dữ liệu.</p>';
+  async function openList(k) {
+    const box = $('[data-zm-list-box]'), body = $('[data-zm-list-body]'), title = $('[data-zm-list-title]');
+    const desks = data?.desks || [], camps = data?.campaigns || [];
+    box.hidden = false; body.innerHTML = '<p class="zm-list-empty">Đang tải…</p>';
+    try {
+      if (k === 'devices') {
+        const rows = [...desks].sort((a, b) => (b.device?.online ? 1 : 0) - (a.device?.online ? 1 : 0) || String(a.acc).localeCompare(String(b.acc)));
+        title.textContent = `Máy GM Scanner · ${desks.filter(d => d.device?.online).length}/${desks.length} trực tuyến`;
+        body.innerHTML = table(['Nhân sự', 'Trạng thái', 'Công cụ', 'Phiên bản', 'Lần cuối', 'Telegram'], rows.map(d => [
+          `<b>${esc(d.acc || d.name)}</b>`, d.device ? (d.device.online ? '<span class="ok">● Trực tuyến</span>' : '<span class="off">● Mất kết nối</span>') : '<span class="off">Chưa kết nối máy</span>',
+          esc(TOOL_SHORT[d.device?.tool] || '—'), esc(d.device?.version || '—'), d.device?.last_seen ? ago(d.device.last_seen) : '—', d.telegram ? '✔' : '—']));
+      } else if (k === 'campaigns' || k === 'sent') {
+        const rows = k === 'sent' ? [...camps].sort((a, b) => (b.sent || 0) - (a.sent || 0)) : camps;
+        title.textContent = k === 'sent' ? 'Số đã nạp / đã gửi theo chiến dịch hôm nay' : `Chiến dịch hôm nay · ${camps.length}`;
+        body.innerHTML = table(['Giờ', 'Nhân sự', 'Chiến dịch', 'Nguồn', 'Công cụ', 'Số nạp', 'Gửi OK', 'Lỗi', 'Phản hồi'], rows.map(c => [
+          hhmm(c.started_at), `<b>${esc(c.acc)}</b>`, esc(c.name), SRC[c.source] || esc(c.source), esc(TOOL_SHORT[c.tool] || c.tool), n(c.phones), c.sent == null ? '—' : n(c.sent), c.failed ? n(c.failed) : '—', n(c.replies)]));
+      } else {
+        title.textContent = k === 'waiting' ? 'Khách trả lời đang chờ xử lý' : 'Khách đã phản hồi (chiến dịch hôm nay)';
+        const { rows } = await api(null, '&view=contacts&k=' + (k === 'waiting' ? 'waiting' : 'replies'));
+        title.textContent += ` · ${rows.length}`;
+        body.innerHTML = table(['Giờ', 'Nhân sự', 'Khách', 'SĐT', 'Trạng thái', 'Nội dung trả lời', 'Chiến dịch'], rows.map(r => [
+          r.at ? hhmm(r.at) : "—", `<b>${esc(r.acc)}</b>`, esc(r.name || '—'), esc(r.phone), (r.late ? '<span class="late">🚨 Quá 15p</span> ' : '') + esc(STATUS[r.status] || r.status || ''),
+          r.mine ? esc(r.text || '—') : '<small>Khách của nhân sự khác</small>', esc(r.campaign)]));
+      }
+    } catch (e) { body.innerHTML = `<p class="zm-list-empty">${esc(e.message || 'Chưa tải được danh sách.')}</p>`; }
+  }
+  section.addEventListener('click', e => { const k = e.target.closest('[data-zm-kpi]'); if (k) openList(k.dataset.zmKpi); });
+  section.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('[data-zm-list-box]').hidden) $('[data-zm-list-box]').hidden = true; });
+  section.addEventListener('click', e => { if (e.target.matches('[data-zm-list-box]')) $('[data-zm-list-box]').hidden = true; });
   section.addEventListener('keydown', e => { const g = e.target.closest('[data-zm-desk]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showPop(g.dataset.zmDesk); } });
   section.addEventListener('change', e => { if (e.target.closest('.zm-range') && applyRange(range, e.target)) reloadTab(); });
   section.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.disabled || b.dataset.zr) return;
     if (b.dataset.zmTab) { setTab(b.dataset.zmTab); return; }
     if (b.dataset.zm === 'pop-close') { showPop(null); return; }
+    if (b.dataset.zm === 'list-close') { $('[data-zm-list-box]').hidden = true; return; }
     if (b.dataset.zmMode || b.dataset.zmScan) return;
     b.disabled = true;               // chống bấm 2 lần tạo trùng mã / máy
     try {

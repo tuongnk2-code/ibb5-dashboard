@@ -4,7 +4,7 @@
 .zm-head h3{margin:0;font-size:19px;letter-spacing:.3px}.zm-head p{margin:2px 0 0;font-size:12px;color:#a9c3ea}
 .zm-head>div:nth-child(2){flex:1 1 220px}
 .zm-head>button{border:1px solid #ffffff40;background:#ffffff14;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}
-.zm-kpis{display:flex;gap:8px;flex-wrap:wrap}.zm-kpis div{background:#ffffff14;border:1px solid #ffffff24;border-radius:10px;padding:5px 11px;min-width:82px}
+.zm-kpis{display:flex;gap:8px;flex-wrap:wrap}.zm-kpis button{font:inherit;text-align:left;color:inherit;cursor:pointer;transition:transform .15s,border-color .15s;background:#ffffff14;border:1px solid #ffffff24;border-radius:10px;padding:5px 11px;min-width:82px}
 .zm-kpis b{display:block;font-size:18px;color:#ffd166}.zm-kpis span{font-size:11px;color:#bcd2f2}
 .zm-msg:empty{display:none}.zm-msg{margin:8px 16px 0;padding:7px 10px;border-radius:8px;background:#fff3;font-size:13px}
 .zm-me{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:10px 16px 0}
@@ -150,3 +150,35 @@
 .zm-gl-labels .zm-gl-tag,.zm-gl-labels .zm-gl-hub,.zm-gl-labels .zm-gl-icon,.zm-gl-labels .zm-gl-kpi,.zm-gl-labels .zm-gl-title,.zm-gl-labels .zm-gl-zone{transform:scale(var(--zs,1))}
 .zm-gl-tag{transform-origin:center bottom}
 .zm-gl-tag em.task{background:#fbbf24;color:#1b1b1b}.zm-gl-tag em.task.late{background:#ff6b6b;color:#fff}
+
+/* ---- robot đầu mục ---- */
+.zm-logo{background:none!important;box-shadow:none!important;width:auto!important;height:auto!important;overflow:visible}
+.zm-hero{display:block;overflow:visible;filter:drop-shadow(0 0 10px #3d9bff66)}
+.zm-hero-body{animation:zm-hero-float 3s ease-in-out infinite}
+.zm-hero-arm-l{transform-box:fill-box;transform-origin:50% 100%;animation:zm-hero-wave 1.1s ease-in-out infinite}
+.zm-hero-head{transform-box:fill-box;transform-origin:50% 90%;animation:zm-hero-tilt 3s ease-in-out infinite}
+.zm-hero-eyes{transform-box:fill-box;transform-origin:50% 50%;animation:zm-hero-blink 4.2s infinite}
+.zm-hero-core{animation:zm-hero-pulse 1.6s ease-in-out infinite}
+.zm-hero-glow{animation:zm-hero-shadow 3s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 50%}
+@keyframes zm-hero-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes zm-hero-wave{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(22deg)}}
+@keyframes zm-hero-tilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes zm-hero-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes zm-hero-pulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes zm-hero-shadow{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.85);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.zm-hero *{animation:none!important}}
+/* ---- ô chỉ số bấm được + danh sách ---- */
+.zm-kpis button:hover{transform:translateY(-2px);border-color:#ffd166}
+.zm-list{position:fixed;inset:0;z-index:1000;background:#03091acc;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px}
+.zm-list[hidden]{display:none}
+.zm-list-card{background:#0f1f3a;border:1px solid #ffffff2e;border-radius:14px;width:min(1100px,100%);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #000a}
+.zm-list-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #ffffff1f}
+.zm-list-head h4{margin:0;flex:1;color:#fff;font-size:15px}
+.zm-list-head button{border:1px solid #ffffff40;background:#ffffff14;color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit;font-size:12.5px}
+.zm-list-body{overflow:auto;padding:4px 10px 10px}
+.zm-list-table{width:100%;border-collapse:collapse;font-size:12.5px;color:#e6efff}
+.zm-list-table th{position:sticky;top:0;background:#0f1f3a;text-align:left;font-weight:700;color:#9fc0ec;padding:7px 8px;border-bottom:1px solid #ffffff26;white-space:nowrap}
+.zm-list-table td{padding:6px 8px;border-bottom:1px solid #ffffff12;vertical-align:top}
+.zm-list-table tr:hover td{background:#ffffff08}
+.zm-list-table .ok{color:#34d399}.zm-list-table .off{color:#8a97ab}.zm-list-table .late{color:#ff6b6b;font-weight:700}
+.zm-list-empty{color:#9fb3d1;padding:14px 4px;margin:0}

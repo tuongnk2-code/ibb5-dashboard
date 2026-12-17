@@ -284,6 +284,34 @@ export function assignLinks(tasks, assignees, ids, now = Date.now()) {
   }
   return [...out.values()];
 }
+// Che SĐT khách của nhân sự khác: chỉ hiện 3 số cuối
+export const maskPhone = p => { const s = String(p || ''); return s.length > 3 ? '•'.repeat(Math.max(0, s.length - 3)) + s.slice(-3) : s; };
+// Danh sách khách khi bấm chỉ số: k=waiting (đang chờ xử lý) | k=replies (đã trả lời, chiến dịch hôm nay)
+// TP và chính nhân sự phụ trách thấy đủ SĐT + nội dung; người khác chỉ thấy 3 số cuối, không thấy nội dung.
+export async function contactList(admin, caller, q) {
+  if (caller.role === 'ctv') return { rows: [] };
+  const people = checked(await admin.from('profiles').select('id,acc,full_name').in('role', ['manager', 'lead', 'staff']));
+  const accOf = new Map(people.map(p => [p.id, p.acc || p.full_name]));
+  const cols = 'campaign_id,phone,name,status,reply_text,first_reply_at,last_reply_at,sla_start,sla_level,handled_at';
+  let rows;
+  if (q.k === 'waiting') {
+    const a = checked(await admin.from('outreach_contacts').select(cols).lt('sla_level', 3).not('sla_start', 'is', null).limit(500));
+    const b = checked(await admin.from('outreach_contacts').select(cols).eq('sla_level', 3).gte('sla_start', new Date(Date.now() - 86400e3).toISOString()).is('handled_at', null).limit(500));
+    rows = [...a, ...b];
+  } else {
+    const camps = checked(await admin.from('outreach_campaigns').select('id').eq('is_test', false).gte('started_at', dayStartVN()));
+    rows = camps.length ? checked(await admin.from('outreach_contacts').select(cols).in('campaign_id', camps.map(c => c.id)).neq('status', 'sent').limit(1000)) : [];
+  }
+  const ids = [...new Set(rows.map(r => r.campaign_id))];
+  const camps = ids.length ? checked(await admin.from('outreach_campaigns').select('id,owner_id,name,tool').in('id', ids)) : [];
+  const byId = new Map(camps.map(c => [c.id, c]));
+  const out = rows.map(r => {
+    const c = byId.get(r.campaign_id) || {}, mine = caller.role === 'manager' || c.owner_id === caller.id;
+    return { acc: accOf.get(c.owner_id) || '', campaign: c.name || '', tool: c.tool || '', phone: mine ? r.phone : maskPhone(r.phone), name: mine ? r.name || '' : '',
+      status: r.status, text: mine ? r.reply_text || '' : '', at: r.last_reply_at || r.first_reply_at || r.sla_start, late: r.sla_level === 3, mine };
+  }).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+  return { rows: out };
+}
 export function sendingActive(c, now = Date.now()) {
   const phones = c.phones_count || 0, ok = c.sent_success || 0, bad = c.sent_failed || 0;
   if (!phones || ok + bad >= phones) return false;
@@ -332,7 +360,11 @@ export async function officeData(admin, caller) {
       today: { campaigns: mine.length, phones: mine.reduce((s, c) => s + (c.phones_count || 0), 0), replies: replies.filter(r => mineIds.has(r.campaign_id)).length } };
   });
   const names = Object.fromEntries(profiles.map(p => [p.id, p.full_name])), accs = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
-  return { isManager, desks, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
+  // danh sách chiến dịch hôm nay (không có thông tin khách) – dùng khi bấm chỉ số
+  const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', name: c.name, tool: c.tool, source: c.source || 'maps',
+    phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  return { isManager, desks, campaigns, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, online: online(d) })),
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };
 }
@@ -353,6 +385,7 @@ export async function zaloMapsUser(req, res, admin, caller) {
   if (req.method === 'GET') {
     const q = req.query || {};
     if (q.view === 'stats') return res.status(200).json(await statsData(admin, caller, q));
+    if (q.view === 'contacts') return res.status(200).json(await contactList(admin, caller, q));
     if (q.view === 'map') return res.status(200).json(await mapData(admin, caller, q));
     return res.status(200).json(await officeData(admin, caller));
   }

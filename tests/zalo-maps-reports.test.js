@@ -77,3 +77,9 @@ test('Trưởng phòng chỉ nối khi giao việc cho nhân sự', async () => 
   assert.deepEqual(linksOf({ role: 'manager', flow: { source: 'import', tool: 'chot_care', phones: 5, sent: 0 }, device: { online: true, status: { status: 'running' } } }), []);
   assert.deepEqual(linksOf({ role: 'manager', assigns: [{ id: 'hoa', n: 1, late: false }] }), [{ hub: 'assign', to: 'hoa', n: 1, late: false }]);
 });
+
+test('maskPhone chỉ để lộ 3 số cuối', async () => {
+  const { maskPhone } = await import('../api/_zaloMaps.js');
+  assert.equal(maskPhone('0905123456'), '•••••••456');
+  assert.equal(maskPhone(''), '');
+});
