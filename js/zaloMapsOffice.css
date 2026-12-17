@@ -7,7 +7,8 @@
 .zm-kpis{display:flex;gap:8px;flex-wrap:wrap}.zm-kpis button{font:inherit;text-align:left;color:inherit;cursor:pointer;transition:transform .15s,border-color .15s;background:#ffffff14;border:1px solid #ffffff24;border-radius:10px;padding:5px 11px;min-width:82px}
 .zm-kpis b{display:block;font-size:18px;color:#ffd166}.zm-kpis span{font-size:11px;color:#bcd2f2}
 .zm-msg:empty{display:none}.zm-msg{margin:8px 16px 0;padding:7px 10px;border-radius:8px;background:#fff3;font-size:13px}
-.zm-me{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:10px 16px 0}
+.zm-me{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:8px 16px 0}
+.zm-me>.zm-card{flex:0 1 auto;padding:6px 10px}
 .zm-card{background:#ffffff12;border:1px solid #ffffff26;border-radius:12px;padding:9px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px}
 .zm-card>b{flex:0 0 auto}.zm-card .ok{color:#7ee2a8}
 .zm-card button,.zm-card select{border:1px solid #ffffff4d;background:#ffffff1a;color:#fff;border-radius:7px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
@@ -233,3 +234,10 @@
 .zm-dl{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px}
 .zm-dl a{background:#f47a20;color:#fff;border-radius:8px;padding:4px 10px;text-decoration:none;font-size:12.5px;font-weight:700}
 .zm-dl small{flex-basis:100%;color:#cfe0f7;font-size:11.5px;line-height:1.45}
+.zm-me .zm-dl{flex-basis:auto;display:inline-flex;margin:0;gap:6px;align-items:center}
+.zm-me .zm-dl a{padding:3px 9px;font-size:12px}
+.zm-dl details{position:relative;font-size:12px;color:#cfe0f7}
+.zm-dl summary{cursor:pointer;text-decoration:underline dotted}
+.zm-dl details[open] small,.zm-dl details[open]{max-width:520px}
+.zm-me>.zm-rules{flex:1 1 100%;display:block}
+.zm-rules summary{cursor:pointer;display:flex;gap:8px;align-items:center}
