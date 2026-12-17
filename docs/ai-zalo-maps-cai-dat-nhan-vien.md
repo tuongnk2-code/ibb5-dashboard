@@ -6,7 +6,7 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 ## A. Trưởng phòng chuẩn bị (trên máy TP)
 
 1. **Cấp tài khoản GM Scanner** cho nhân viên: mở GM Scanner → mục **Cấp tài khoản** → tạo tài khoản (vd `bachnd7`) và mật khẩu. Mỗi tài khoản chỉ dùng trên 1 máy.
-2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.3.0.zip` (bản mới nhất trong thư mục Downloads của máy TP).
+2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.3.1.zip` (bản mới nhất trong thư mục Downloads của máy TP).
 3. Kiểm tra nhân viên đã có:
    - Tài khoản dashboard IBB5 (vd `DNG.BachND7`).
    - **Tài khoản Chốt Care riêng** (nếu chạy Chốt Care) hoặc phần mềm Top Zalo.
@@ -59,21 +59,25 @@ Top Zalo là phần mềm trên máy tính, hệ thống **không điều khiể
 | Khách trả lời | Bot tự báo | `/phanhoi <SĐT> <nội dung>`, nhiều khách gửi file Excel chú thích **phanhoi** |
 | Đã trả lời khách | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard |
 
-## E. Cập nhật GM Scanner lên bản mới – 1 nút (từ bản 3.3.0)
+## E. Cập nhật GM Scanner lên bản mới (từ bản 3.3.1)
 
-Khi có bản mới: biểu tượng GM Scanner hiện chữ **MỚI**, Telegram báo "⬆ GM Scanner có bản mới…", và trang GM Scanner có **nút cam "⬆ Cập nhật 3.x.x"** ở thanh trên cùng.
+Khi có bản mới: biểu tượng GM Scanner hiện chữ **MỚI**, Telegram báo "⬆ GM Scanner có bản mới…", trang GM Scanner có nút cam **Cập nhật** (bấm để xem hướng dẫn).
 
-1. Mở GM Scanner → bấm nút cam **Cập nhật**.
-2. **Chỉ lần đầu**: Chrome hỏi chọn thư mục → chọn **đúng thư mục đang cài GM Scanner** (thư mục có file manifest.json, vd `C:\GMScanner`) → **Chọn thư mục** → **Lưu thay đổi / Cho phép**.
-3. GM Scanner tự tải phần thay đổi, kiểm tra, ghi đè rồi tự khởi động lại. Xong – đăng nhập, mã kết nối, dữ liệu quét giữ nguyên.
+**Windows**
+1. Mở thư mục đang cài GM Scanner → **bấm đúp** file **CAP-NHAT-GM-SCANNER** (file .bat).
+2. Cửa sổ đen hiện "XONG: đã cập nhật … lên bản …" → nhấn Enter để đóng.
+3. Vào `chrome://extensions` → bấm **⟳** ở GM Scanner.
 
-Lần sau chỉ cần bước 1 (nếu Chrome hỏi lại quyền thì bấm **Cho phép**).
-Tải lỗi giữa chừng: máy vẫn chạy bản cũ, bấm Cập nhật lại sau ít phút.
+**Mac**
+1. Mở **Terminal**, gõ `bash ` (có dấu cách), kéo file **CAP-NHAT-GM-SCANNER.command** trong thư mục cài vào cửa sổ Terminal → Enter.
+2. Thấy "XONG…" → vào `chrome://extensions` → bấm **⟳**.
 
-**TP đưa bản mới lên** (người phát triển làm): `node scripts/publish-gm-update.mjs <thư mục GM Scanner> "ghi chú"` → commit, push → Vercel phục vụ tại `/gm-update/latest/`.
+Chỉ tải phần thay đổi, kiểm tra mã từng file; lỗi giữa chừng thì máy vẫn giữ bản cũ – chạy lại sau ít phút. Đăng nhập, mã kết nối, dữ liệu quét giữ nguyên.
 
-**Máy đang dùng bản cũ hơn 3.3.0** phải cài tay 1 lần cuối: giải nén `QuetGoogleMaps-v3.3.0.zip`, chép **đè** vào đúng thư mục đang cài → `chrome://extensions` bấm **⟳**.
-Lỡ cài sang thư mục mới (GM Scanner báo *"Tài khoản đã được dùng trên máy khác"*): TP **Cấp tài khoản → Reset máy**; nhân viên đăng nhập lại; dashboard **Gỡ** máy cũ → **＋ Kết nối GM Scanner** → dán mã mới vào nút **📱 Telegram**.
+**Đưa bản mới lên** (người phát triển): `node scripts/publish-gm-update.mjs <thư mục GM Scanner> "ghi chú"` → commit, push.
+
+**Máy đang dùng bản cũ hơn 3.3.1** phải cài tay 1 lần cuối: giải nén `QuetGoogleMaps-v3.3.1.zip`, chép **đè** vào đúng thư mục đang cài → `chrome://extensions` bấm **⟳**.
+Lỡ cài sang thư mục mới (báo *"Tài khoản đã được dùng trên máy khác"*): TP **Cấp tài khoản → Reset máy**; nhân viên đăng nhập lại; dashboard **Gỡ** máy cũ → **＋ Kết nối GM Scanner** → dán mã mới vào nút **📱 Telegram**.
 
 ## F. Lưu ý
 
