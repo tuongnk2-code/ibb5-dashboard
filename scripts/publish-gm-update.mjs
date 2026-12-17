@@ -32,5 +32,7 @@ for (const rel of files.sort()) {
   fs.writeFileSync(path.join(out, rel), buf);
   list.push({ path: rel, size: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });
 }
+// danh sách dạng chữ cho file cập nhật bấm đúp (Windows .bat / Mac .command): "sha256 đường-dẫn"
+fs.writeFileSync(path.join(out, 'files.txt'), ['version ' + manifest.version, ...list.map(f => f.sha256 + ' ' + f.path)].join('\n') + '\n');
 fs.writeFileSync(path.join(out, 'update.json'), JSON.stringify({ version: manifest.version, name: manifest.name, notes, publishedAt: new Date().toISOString(), files: list }, null, 1));
 console.log(`GM Scanner ${manifest.version}: ${list.length} file, ${(list.reduce((s, f) => s + f.size, 0) / 1048576).toFixed(1)} MB → ${out}`);

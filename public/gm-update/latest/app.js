@@ -6,7 +6,7 @@ import { classifyPlace, SEGMENT_TEXT } from './classify.js';
 import { APP_NAME, APP_SUB } from './config.js';
 import './sidepanel.js'; // phần Quét Maps (tự khởi động)
 import './remote-ui.js'; // nút 📱 Telegram (điều khiển từ xa)
-import { checkUpdate, applyUpdate } from './update.js';
+import { checkUpdate } from './update.js';
 
 // ================= CẬP NHẬT BẢN MỚI (1 nút) =================
 let updMsgTimer = null;
@@ -26,12 +26,9 @@ async function refreshUpdate() {
     btn.title = 'Đang dùng ' + u.current + '. Bấm để cập nhật lên ' + u.latest + (u.notes ? ': ' + u.notes : '');
   } catch (e) { /* mất mạng – thử lại lần sau */ }
 }
-document.getElementById('gmUpdate')?.addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  try { const r = await applyUpdate(t => updMsg(t)); updMsg(r.text); }
-  catch (err) { updMsg(err && err.name === 'AbortError' ? 'Đã hủy chọn thư mục.' : 'Chưa cập nhật được: ' + (err && err.message || err), true); }
-  finally { btn.disabled = false; }
+// Chrome trên một số máy không cho trang tiện ích ghi vào thư mục cài → cập nhật bằng file bấm đúp
+document.getElementById('gmUpdate')?.addEventListener('click', () => {
+  updMsg('Để cập nhật: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER (Mac: mở Terminal, gõ "bash " rồi kéo file CAP-NHAT-GM-SCANNER.command vào, Enter) → xong thì vào chrome://extensions bấm ⟳ ở GM Scanner.', true);
 });
 refreshUpdate();
 setInterval(refreshUpdate, 3 * 3600e3);

@@ -298,5 +298,5 @@ body.app #view-scan .pagehead.slim p { font-size: 12.5px; }
 .gm-upd:disabled{opacity:.7;cursor:wait;animation:none}
 .gm-upd.hidden{display:none}
 .gm-upd-msg{position:fixed;top:74px;left:50%;transform:translateX(-50%);z-index:9999;background:#173c60;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;max-width:640px;box-shadow:0 8px 24px #0004}
-.gm-upd-msg.err{background:#b42318}
+.gm-upd-msg.err{background:#173c60}
 @keyframes gmUpdPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}

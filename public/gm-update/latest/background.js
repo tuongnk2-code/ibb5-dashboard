@@ -17,7 +17,7 @@ async function updateBadge() {
       await chrome.action.setBadgeBackgroundColor({ color: '#f47a20' });
       const { updNotified } = await chrome.storage.local.get('updNotified');
       if (updNotified !== u.latest) {
-        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\nMở GM Scanner trên máy tính → bấm nút cam "Cập nhật ${u.latest}" ở thanh trên cùng.`, log: 'Có bản GM Scanner ' + u.latest })
+        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\nTrên máy tính: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER → xong vào chrome://extensions bấm ⟳ ở GM Scanner.`, log: 'Có bản GM Scanner ' + u.latest })
           .then(() => chrome.storage.local.set({ updNotified: u.latest })).catch(() => {});
       }
     }
