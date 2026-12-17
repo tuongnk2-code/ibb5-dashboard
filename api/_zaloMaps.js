@@ -254,6 +254,15 @@ async function replySummary(admin, pid) {
 
 // ---------------- Văn phòng ảo / tổng quan ----------------
 const dayStartVN = () => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCHours(0, 0, 0, 0); return new Date(d - 7 * 3600e3).toISOString(); };
+// Chiến dịch "đang gửi": chưa gửi hết VÀ (mới tạo ≤45 phút, hoặc đã có tin đi và tạo ≤8 giờ).
+// Tạo đã lâu mà vẫn 0 gửi / 0 lỗi = đứng yên → không vẽ đường đang gửi.
+export function sendingActive(c, now = Date.now()) {
+  const phones = c.phones_count || 0, ok = c.sent_success || 0, bad = c.sent_failed || 0;
+  if (!phones || ok + bad >= phones) return false;
+  const age = now - Date.parse(c.started_at);
+  if (!(age >= 0)) return false;
+  return age <= 45 * 60e3 || (ok + bad > 0 && age <= 8 * 3600e3);
+}
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
@@ -263,7 +272,7 @@ export async function officeData(admin, caller) {
   const [devices, links, camps, events] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
     admin.from('zm_telegram_links').select('profile_id,tg_name,linked_at').in('profile_id', ids).then(checked),
-    admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
+    admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,sent_failed,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
@@ -278,7 +287,7 @@ export async function officeData(admin, caller) {
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
     // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
     const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
-    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, replies: replies.filter(r => r.campaign_id === last.id).length } : null;
+    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
       flow,

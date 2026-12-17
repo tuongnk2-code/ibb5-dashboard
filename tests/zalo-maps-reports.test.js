@@ -54,3 +54,14 @@ test('linksOf shows only what is really happening', async () => {
   assert.deepEqual(linksOf({ late: 1, device: { tool: 'top_zalo' } }), [{ hub: 'reply', from: 'topzalo', late: true, n: 1 }]);
   assert.deepEqual(linksOf({ device: { online: false, status: { status: 'running' } } }), []);
 });
+
+test('sendingActive: chiến dịch đứng yên không tính đang gửi', async () => {
+  const { sendingActive } = await import('../api/_zaloMaps.js');
+  const now = Date.parse('2026-12-17T09:00:00Z');
+  const c = (min, o = {}) => ({ phones_count: 1, sent_success: 0, sent_failed: 0, started_at: new Date(now - min * 60e3).toISOString(), ...o });
+  assert.equal(sendingActive(c(10), now), true);
+  assert.equal(sendingActive(c(180), now), false);
+  assert.equal(sendingActive(c(180, { phones_count: 998, sent_success: 539 }), now), true);
+  assert.equal(sendingActive(c(600, { phones_count: 998, sent_success: 539 }), now), false);
+  assert.equal(sendingActive(c(5, { sent_success: 1 }), now), false);
+});

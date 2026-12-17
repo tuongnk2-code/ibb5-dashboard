@@ -78,7 +78,7 @@ export const HUBS = {
 export function linksOf(d) {
   const out = [], f = d.flow, dev = d.device;
   if (dev?.online && dev.status?.status === 'running') out.push({ hub: 'maps' });
-  const sending = !!f && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
+  const sending = !!f && f.active !== false && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
   if (sending && f.source === 'import') out.push({ hub: 'import' });
   if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare' });
   // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý
