@@ -126,7 +126,7 @@ export function installZaloMapsOffice(root, place) {
   // ---- Tab: 3D / lưới / thống kê / bản đồ ----
   const q = () => `&from=${range.from}&to=${range.to}${range.who ? '&who=' + encodeURIComponent(range.who) : ''}`;
   function drawRange(which, extra = '') {
-    $(`[data-zm-range="${which}"]`).innerHTML = rangeBar(range, data?.isManager ? (data.desks || []).map(d => ({ id: d.id, acc: d.acc || d.name })) : null);
+    $(`[data-zm-range="${which}"]`).innerHTML = rangeBar(range, (data?.desks || []).length > 1 ? (data.desks || []).map(d => ({ id: d.id, acc: d.acc || d.name })) : null);
     $(`[data-zm-range="${which}"] [data-zr-extra]`).innerHTML = extra;
   }
   async function loadStats() {

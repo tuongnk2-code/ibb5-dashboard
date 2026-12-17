@@ -257,7 +257,8 @@ const dayStartVN = () => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTC
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
-  if (!isManager) profiles = profiles.filter(p => p.id === caller.id);
+  // Toàn bộ nhân sự (trừ CTV) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
+  if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
   const ids = profiles.map(p => p.id);
   const [devices, links, camps, events] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
@@ -436,7 +437,7 @@ export function rangeOf(q = {}) {
 }
 async function scopeProfiles(admin, caller, q) {
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
-  if (caller.role !== 'manager') profiles = profiles.filter(p => p.id === caller.id);
+  if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
   else if (q.who) profiles = profiles.filter(p => p.id === String(q.who));
   return profiles;
 }
@@ -451,7 +452,7 @@ export async function mapData(admin, caller, q) {
     .in('profile_id', ids).gte('finished_at', r.start).lt('finished_at', r.end).order('finished_at', { ascending: false }).limit(500)) : [];
   const acc = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
   return { range: r, isManager: caller.role === 'manager',
-    people: caller.role === 'manager' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [],
+    people: caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [],
     scans: scans.map(s => ({ ...s, acc: acc[s.profile_id] || '' })) };
 }
 export async function statsData(admin, caller, q) {
