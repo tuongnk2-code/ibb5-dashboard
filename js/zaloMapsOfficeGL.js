@@ -64,7 +64,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
       <button type="button" data-gl="left" title="Xoay trái 45°">⟲</button><button type="button" data-gl="right" title="Xoay phải 45°">⟳</button>
       <button type="button" data-gl="in" title="Phóng to">＋</button><button type="button" data-gl="out" title="Thu nhỏ">－</button>
       <button type="button" data-gl="top" title="Nhìn từ trên xuống">⬒</button><button type="button" data-gl="home" title="Góc nhìn mặc định">⌂</button>
-      <button type="button" data-gl="spin" title="Tự xoay chậm">↻ Tự xoay</button></div>
+      <button type="button" data-gl="spin" class="on" title="Đang tự xoay – bấm để dừng">↻ Tự xoay</button></div>
     <div class="zm-gl-hint">Kéo chuột để xoay · lăn chuột để phóng to/thu nhỏ · chuột phải để kéo</div>`;
   const view = host.querySelector('.zm-gl-view');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -85,6 +85,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
   controls.minDistance = 10; controls.maxDistance = 95;
   controls.minPolarAngle = 0.15; controls.maxPolarAngle = 1.38;   // không chui xuống dưới sàn
   controls.autoRotateSpeed = 0.6;
+  controls.autoRotate = true;          // mặc định tự xoay; bấm nút "Tự xoay" để dừng
 
   scene.add(new THREE.HemisphereLight(0xbcd7ff, 0x0b1424, 1.1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -296,7 +297,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
       const a = b.dataset.gl;
       if (a === 'left') rotate(45); else if (a === 'right') rotate(-45); else if (a === 'in') zoom(0.8); else if (a === 'out') zoom(1.25);
       else if (a === 'top') topView(); else if (a === 'home') home();
-      else if (a === 'spin') { controls.autoRotate = !controls.autoRotate; b.classList.toggle('on', controls.autoRotate); }
+      else if (a === 'spin') { controls.autoRotate = !controls.autoRotate; b.classList.toggle('on', controls.autoRotate); b.title = controls.autoRotate ? 'Đang tự xoay – bấm để dừng' : 'Bấm để tự xoay'; }
       return;
     }
     const t = e.target.closest('[data-zm-desk]');
