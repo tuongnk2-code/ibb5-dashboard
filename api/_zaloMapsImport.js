@@ -28,19 +28,20 @@ export function extractContacts(buf) {
   let landline = 0;
   for (const sn of book.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(book.Sheets[sn], { header: 1, raw: true, defval: '' });
-    let nameCol = -1;
+    let nameCol = -1, textCol = -1;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] || [];
       if (nameCol < 0 && i < 10) {
         const k = row.map(toKey);
         const hasPhoneHead = k.some(x => /(sdt|so dien thoai|dien thoai|phone|so dt)/.test(x));
         const ni = k.findIndex(x => /^(ho (va )?ten|ten( khach( hang)?| kh| cua hang| doanh nghiep)?|name|khach hang)$/.test(x.trim()));
-        if (hasPhoneHead && ni >= 0) { nameCol = ni; continue; }
+        const ti = k.findIndex(x => /(noi dung|tin nhan|phan hoi|tra loi|message|ghi chu)/.test(x));
+        if (hasPhoneHead && (ni >= 0 || ti >= 0)) { nameCol = ni; textCol = ti; continue; }
       }
       for (const cell of row) {
         for (const part of String(cell ?? '').split(/[,;/|\n]+|\s{2,}/)) {
           const p = mobileOf(part);
-          if (p) { if (!out.has(p)) out.set(p, { phone: p, name: nameCol >= 0 ? str(row[nameCol], 200) : '' }); }
+          if (p) { if (!out.has(p)) out.set(p, { phone: p, name: nameCol >= 0 ? str(row[nameCol], 200) : '', text: textCol >= 0 ? str(row[textCol], 1000) : '' }); }
           else if (/^0?2\d{9}$/.test(String(part).replace(/\D/g, ''))) landline++;
         }
       }
@@ -99,4 +100,37 @@ export async function importTopZaloFile(admin, { pid, chatId, doc, caption }, de
   } else lines.push('', '👉 Nạp file này vào Top Zalo và chạy như bình thường.');
   lines.push('Khách trả lời → gõ /phanhoi <SĐT> <nội dung>. Trả lời khách xong → /xong <SĐT>.');
   return lines.join('\n');
+}
+
+// Top Zalo: gửi file danh sách KHÁCH ĐÃ TRẢ LỜI (chú thích file bắt đầu bằng "phanhoi") → ghi nhận hàng loạt,
+// thay cho gõ /phanhoi từng số. Cột nội dung (nếu có: "Nội dung"/"Tin nhắn"/"Phản hồi") được lưu làm tin khách trả lời.
+export const isReplyCaption = c => /^\s*\/?(phan ?hoi|phản ?hồi)\b/i.test(String(c || '').normalize('NFC')) || /^\s*\/?phan ?hoi\b/.test(toKey(c));
+export async function importRepliesFile(admin, { pid, doc }, deps) {
+  const fileName = str(doc.file_name, 120) || 'phan-hoi.xlsx';
+  if (!/\.(xlsx|xls|csv)$/i.test(fileName)) return 'Chỉ nhận file Excel (.xlsx, .xls) hoặc .csv có cột số điện thoại.';
+  if (doc.file_size > MAX_IMPORT_BYTES) return 'File lớn quá 10 MB.';
+  const info = await deps.tg(admin, 'getFile', { file_id: doc.file_id });
+  const buf = Buffer.from(await (await fetch(`https://api.telegram.org/file/bot${deps.token}/${info.file_path}`, { signal: AbortSignal.timeout(20000) })).arrayBuffer());
+  let list;
+  try { list = extractContacts(buf).contacts; } catch { return 'Không đọc được file này. Mở bằng Excel, lưu lại dạng .xlsx rồi gửi lại.'; }
+  if (!list.length) return 'Không thấy số di động nào trong file.';
+  const camps = checked(await admin.from('outreach_campaigns').select('id').eq('owner_id', pid));
+  if (!camps.length) return 'Bạn chưa có chiến dịch nào để ghi nhận phản hồi.';
+  const ids = camps.map(c => c.id), byPhone = new Map();
+  for (let i = 0; i < list.length; i += 500) {
+    const rows = checked(await admin.from('outreach_contacts').select('id,phone,status,reply_count,first_reply_at,campaign_id').in('campaign_id', ids).in('phone', list.slice(i, i + 500).map(c => c.phone)).order('id', { ascending: false }));
+    for (const r of rows) if (!byPhone.has(r.phone)) byPhone.set(r.phone, r);     // chiến dịch mới nhất của số đó
+  }
+  const now = new Date().toISOString();
+  let ok = 0;
+  for (const c of list) {
+    const r = byPhone.get(c.phone);
+    if (!r) continue;
+    checked(await admin.from('outreach_contacts').update({ reply_text: c.text || '(khách đã trả lời)', last_reply_at: now, handled_at: now, first_reply_at: r.first_reply_at || now,
+      reply_count: (r.reply_count || 0) + 1, status: ['sent', 'replied'].includes(r.status) ? 'replied' : r.status, updated_at: now }).eq('id', r.id));
+    ok++;
+  }
+  if (ok) await deps.logEvent(admin, pid, 'reply', `Ghi nhận ${ok} khách phản hồi từ Top Zalo`);
+  const miss = list.length - ok;
+  return [`✅ Đã ghi nhận ${ok} khách phản hồi.`, miss ? `• ${miss} số không có trong chiến dịch nào của bạn – bỏ qua.` : '', 'Cập nhật kết quả (đồng ý tư vấn / ký HĐ…) trên dashboard khi có.'].filter(Boolean).join('\n');
 }

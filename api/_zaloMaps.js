@@ -5,7 +5,7 @@
 // • Phân quyền: nhân viên chỉ thấy của mình, Trưởng phòng thấy toàn phòng.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
-import { importTopZaloFile } from './_zaloMapsImport.js';
+import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -119,7 +119,7 @@ const NAP_HELP = [
   '',
   '🟦 Top Zalo: TRƯỚC khi nạp vào Top Zalo, gửi file Excel/CSV danh sách vào đây (gõ tên chiến dịch ở phần chú thích file nếu muốn).',
   '• Hệ thống bỏ số đã có người khác trong phòng nhắn trong 60 ngày và gửi lại file đã lọc nếu có số bị bỏ.',
-  '• Khách trả lời: /phanhoi <SĐT> <nội dung> · trả lời khách xong: /xong <SĐT>',
+  '• Khách trả lời: /phanhoi <SĐT> <nội dung>. Nhiều khách: xuất danh sách đã trả lời từ Top Zalo ra Excel, gửi vào đây với chú thích "phanhoi".',
 ].join('\n');
 
 async function linkByChat(admin, chatId) {
@@ -154,7 +154,9 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (msg.document) {
       await reply('⏳ Đang đọc file danh sách…');
       const { telegram_bot_token: token } = await tgSecrets(admin);
-      await reply(await importTopZaloFile(admin, { pid, chatId, doc: msg.document, caption: msg.caption }, { tg, tgFile, logEvent, token }));
+      const deps = { tg, tgFile, logEvent, token };
+      await reply(isReplyCaption(msg.caption) ? await importRepliesFile(admin, { pid, doc: msg.document }, deps)
+        : await importTopZaloFile(admin, { pid, chatId, doc: msg.document, caption: msg.caption }, deps));
       return ok();
     }
     if (cmd === '/nap') { await reply(NAP_HELP); return ok(); }

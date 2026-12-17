@@ -42,3 +42,23 @@ test('importTopZaloFile drops numbers another staff contacted and returns a clea
   assert.deepEqual(files, ['KHTN Hai Chau_da-loc.xlsx']);
   assert.match(await importTopZaloFile(admin, { pid: 'p1', chatId: 1, doc: { file_name: 'a.pdf', file_size: 10 } }, deps), /Chỉ nhận file Excel/);
 });
+
+test('reply file: caption "phanhoi" records replies for the staff member\'s own contacts', async () => {
+  const { importRepliesFile, isReplyCaption } = await import('../api/_zaloMapsImport.js');
+  assert.equal(isReplyCaption('phanhoi'), true);
+  assert.equal(isReplyCaption('Phản hồi hôm nay'), true);
+  assert.equal(isReplyCaption('KHTN Hải Châu'), false);
+  const updates = [];
+  const q = (data) => { const o = { select() { return o; }, eq() { return o; }, in() { return o; }, order() { return Promise.resolve({ data, error: null }); }, then(ok) { return ok({ data, error: null }); } }; return o; };
+  const admin = { from: t => t === 'outreach_campaigns' ? q([{ id: 'tz-1' }])
+    : { ...q([{ id: 9, phone: '0905000111', status: 'sent', reply_count: 0, first_reply_at: null, campaign_id: 'tz-1' }]), update: v => { updates.push(v); return { eq: async () => ({ data: null, error: null }) }; } } };
+  const buf = book([['Số điện thoại', 'Tên', 'Nội dung'], ['0905000111', 'Quán A', 'cho xin báo giá'], ['0905999999', 'Người lạ', 'ok']]);
+  global.fetch = async () => new Response(buf);
+  const text = await importRepliesFile(admin, { pid: 'p1', doc: { file_id: 'a', file_name: 'phanhoi.xlsx', file_size: buf.length } },
+    { token: 'x', tg: async () => ({ file_path: 'f' }), logEvent: async () => {} });
+  assert.match(text, /Đã ghi nhận 1 khách/);
+  assert.match(text, /1 số không có/);
+  assert.equal(updates[0].reply_text, 'cho xin báo giá');
+  assert.equal(updates[0].status, 'replied');
+  assert.ok(updates[0].handled_at);
+});
