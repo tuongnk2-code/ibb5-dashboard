@@ -181,7 +181,7 @@ export async function outreachManager(req, res, admin, caller) {
     const { id, status, note } = req.body || {};
     if (!Number.isSafeInteger(id) || !Object.hasOwn(OUTREACH_STATUS, status)) return fail(400, 'Dữ liệu cập nhật không hợp lệ.');
     if (!(await ownContact(admin, caller, id))) return fail(404, 'Không tìm thấy liên hệ.');
-    const row = checked(await admin.from('outreach_contacts').update({ status, note: str(note, 1000), updated_at: new Date().toISOString() }).eq('id', id).select('id,status,note').maybeSingle());
+    const row = checked(await admin.from('outreach_contacts').update({ status, note: str(note, 1000), handled_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id).select('id,status,note').maybeSingle());
     if (!row) return fail(404, 'Không tìm thấy liên hệ.');
     return res.status(200).json({ contact: row });
   }

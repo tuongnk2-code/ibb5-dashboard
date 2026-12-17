@@ -63,6 +63,12 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
   function readCommission() {
     return [...section.querySelectorAll('[data-com-s]')].map(el => { const i = el.dataset.comS; return { service: el.value.trim(), amount: Number(String(section.querySelector(`[data-com-a="${i}"]`).value).replace(/\D/g, '')), unit: section.querySelector(`[data-com-u="${i}"]`).value.trim() }; });
   }
+  // Nhắc 5/10/15 phút: phản hồi chưa xử lý thì hiện thời gian khách đã chờ
+  function slaTag(r) {
+    if (!r.sla_start || !r.last_reply_at || (r.handled_at && r.handled_at >= r.last_reply_at)) return '';
+    const m = Math.max(0, Math.floor((Date.now() - Date.parse(r.sla_start)) / 60000));
+    return m >= 15 || r.sla_level >= 3 ? `<span class="or-sla late">🚨 Chờ ${m} phút · đã báo TP</span>` : `<span class="or-sla${m >= 5 ? ' warn' : ''}">⏳ Chờ ${m} phút</span>`;
+  }
   function draw() {
     if (!data) return;
     const withTest = $('[data-or-test]').checked, s = outreachStats(data.campaigns, data.contacts, withTest), ids = new Set(s.camps.map(c => c.id));
@@ -73,7 +79,7 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
       + kpi('Đồng ý tư vấn', n(s.total.agreed), `Đã ký HĐ: ${n(s.total.won)}`);
     const camp = new Map(data.campaigns.map(c => [c.id, c]));
     const replies = data.replies.filter(r => ids.has(r.campaign_id));
-    $('[data-or-replies]').innerHTML = replies.length ? replies.map(r => { const c = camp.get(r.campaign_id) || {}; return `<tr><td><b>${esc(r.name || r.phone)}</b><small>${esc(r.phone)} · ${SEG[c.segment] || ''}${c.is_test ? ' · thử' : ''}</small><small>${esc([r.model, r.category].filter(Boolean).join(' · '))}</small>${r.offer ? `<small>Gợi ý: ${esc(r.offer)}</small>` : ''}${r.address ? `<small>📍 ${esc(r.address)}</small>` : ''}</td>
+    $('[data-or-replies]').innerHTML = replies.length ? replies.map(r => { const c = camp.get(r.campaign_id) || {}; return `<tr><td>${slaTag(r)}<b>${esc(r.name || r.phone)}</b><small>${esc(r.phone)} · ${SEG[c.segment] || ''}${c.is_test ? ' · thử' : ''}</small><small>${esc([r.model, r.category].filter(Boolean).join(' · '))}</small>${r.offer ? `<small>Gợi ý: ${esc(r.offer)}</small>` : ''}${r.address ? `<small>📍 ${esc(r.address)}</small>` : ''}</td>
       <td>“${esc(r.reply_text)}”<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>${campTag(c)} ${esc(c.name || '')}</small>${aiBox(r)}</td>
       <td><select data-or-id="${r.id}">${Object.entries(data.statuses).map(([k, v]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-or-note="${r.id}" value="${esc(r.note)}" placeholder="Ghi chú" maxlength="1000"></td></tr>`; }).join('')
       : '<tr><td colspan="3">Chưa có phản hồi nào.</td></tr>';

@@ -69,7 +69,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/congcu', '/tongquan'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/congcu', '/tongquan'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -100,6 +100,9 @@ export const HELP = [
   '   Top Zalo: /gui 1 khtn → nhận file danh sách để nhập vào Top Zalo',
   '/phanhoi — tổng hợp phản hồi của bạn',
   '/phanhoi <SĐT> <nội dung> — ghi nhận khách trả lời (khi dùng Top Zalo)',
+  '/xong <SĐT> — đã trả lời khách (dừng nhắc)',
+  '',
+  '⏰ Khách trả lời mà chưa xử lý: 5 phút nhắc lần 1, 10 phút nhắc lần 2, 15 phút báo Trưởng phòng.',
   '',
   'Số đã có người trong phòng nhắn trong 60 ngày sẽ tự được bỏ qua.',
 ].join('\n');
@@ -135,6 +138,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     const me = link.profiles, pid = link.profile_id;
     if (['/trogiup', '/start', '/help'].includes(cmd) || !known) { await reply((known ? '' : `Chưa hiểu lệnh "${str(msg.text, 50)}".\n\n`) + HELP); return ok(); }
     if (cmd === '/tongquan') { await reply(me.role === 'manager' ? await overviewText(admin) : 'Lệnh này dành cho Trưởng phòng.'); return ok(); }
+    if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
     if (cmd === '/congcu') { await reply(await setTool(admin, pid, dev, args)); return ok(); }
@@ -185,10 +189,29 @@ async function recordManualReply(admin, pid, args) {
   const rows = camps.length ? checked(await admin.from('outreach_contacts').select('id,name,status,reply_count,first_reply_at').in('campaign_id', camps.map(c => c.id)).eq('phone', phone).order('id', { ascending: false }).limit(1)) : [];
   if (!rows.length) return `Không thấy ${phone} trong các chiến dịch của bạn.`;
   const r = rows[0], now = new Date().toISOString();
-  checked(await admin.from('outreach_contacts').update({ reply_text: str(m[2], 1000) || '(khách đã trả lời)', last_reply_at: now, first_reply_at: r.first_reply_at || now,
+  // Top Zalo: nhân viên tự ghi nhận nghĩa là đang xử lý khách → không tính nhắc 5/10/15 phút
+  checked(await admin.from('outreach_contacts').update({ reply_text: str(m[2], 1000) || '(khách đã trả lời)', last_reply_at: now, handled_at: now, first_reply_at: r.first_reply_at || now,
     reply_count: (r.reply_count || 0) + 1, status: ['sent', 'replied'].includes(r.status) ? 'replied' : r.status, updated_at: now }).eq('id', r.id));
   await logEvent(admin, pid, 'reply', `Khách ${r.name || phone} phản hồi`);
   return `✅ Đã ghi nhận phản hồi của ${r.name || phone}. Cập nhật trạng thái trên dashboard khi có kết quả.`;
+}
+
+// /xong <SĐT>: đã trả lời khách → dừng nhắc. Không có SĐT: liệt kê các phản hồi đang chờ.
+export async function markHandled(admin, pid, args) {
+  const camps = checked(await admin.from('outreach_campaigns').select('id').eq('owner_id', pid));
+  if (!camps.length) return 'Bạn chưa có chiến dịch nào.';
+  const ids = camps.map(c => c.id);
+  const phone = phoneOf((String(args || '').match(/(?:\+?84|0)[\d .]{9,13}/) || [])[0]);
+  if (!phone) {
+    const wait = checked(await admin.from('outreach_contacts').select('phone,name,last_reply_at').in('campaign_id', ids).lt('sla_level', 3).order('last_reply_at', { ascending: true }).limit(15));
+    if (!wait.length) return '✅ Không có phản hồi nào đang chờ xử lý.';
+    return ['⏳ Phản hồi đang chờ bạn xử lý:', ...wait.map(w => `• ${w.name || w.phone} · ${w.phone} · chờ ${Math.max(0, Math.round((Date.now() - Date.parse(w.last_reply_at)) / 60000))} phút`), '', 'Trả lời khách xong gõ: /xong <SĐT>'].join('\n');
+  }
+  const rows = checked(await admin.from('outreach_contacts').select('id,name').in('campaign_id', ids).eq('phone', phone).not('last_reply_at', 'is', null));
+  if (!rows.length) return `Không thấy phản hồi của ${phone} trong các chiến dịch của bạn.`;
+  checked(await admin.from('outreach_contacts').update({ handled_at: new Date().toISOString() }).in('id', rows.map(r => r.id)));
+  await logEvent(admin, pid, 'handled', `Đã xử lý phản hồi của ${rows[0].name || phone}`);
+  return `✅ Đã ghi nhận xử lý ${rows[0].name || phone} – dừng nhắc. Cập nhật kết quả (đồng ý tư vấn / ký HĐ…) trên dashboard khi có.`;
 }
 
 async function replySummary(admin, pid) {
@@ -219,12 +242,19 @@ export async function officeData(admin, caller) {
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
+  // Phản hồi đang chờ xử lý (nhắc 5/10/15 phút) – tính cả chiến dịch các ngày trước
+  const waitRows = checked(await admin.from('outreach_contacts').select('campaign_id,sla_start,handled_at,last_reply_at').lt('sla_level', 3).not('sla_start', 'is', null).limit(1000));
+  const late = checked(await admin.from('outreach_contacts').select('campaign_id').eq('sla_level', 3).gte('sla_start', new Date(Date.now() - 86400e3).toISOString()).is('handled_at', null).limit(1000));
+  const waitCamps = [...new Set([...waitRows, ...late].map(r => r.campaign_id))];
+  const ownerOf = new Map(waitCamps.length ? checked(await admin.from('outreach_campaigns').select('id,owner_id').in('id', waitCamps)).map(c => [c.id, c.owner_id]) : []);
   const replies = realCamps.length ? checked(await admin.from('outreach_contacts').select('campaign_id,status').in('campaign_id', realCamps.map(c => c.id)).neq('status', 'sent')) : [];
   const desks = profiles.map(p => {
     const d = devices.filter(x => x.profile_id === p.id).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
+      waiting: waitRows.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
+      late: late.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       today: { campaigns: mine.length, phones: mine.reduce((s, c) => s + (c.phones_count || 0), 0), replies: replies.filter(r => mineIds.has(r.campaign_id)).length } };
   });
   const names = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));

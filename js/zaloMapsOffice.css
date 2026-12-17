@@ -43,3 +43,5 @@
 @keyframes zm-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 @keyframes zm-blink{0%,92%,100%{opacity:1}95%{opacity:.1}}
 @media (prefers-reduced-motion:reduce){.zm-office *{animation:none!important}}
+.zm-wait{font-size:11px;font-weight:700;color:#1b1b1b;background:#ffd166;border-radius:6px;padding:2px 6px;margin:3px auto;display:inline-block;animation:zm-breathe 1.6s ease-in-out infinite}
+.zm-wait.late{background:#ff6b6b;color:#fff}

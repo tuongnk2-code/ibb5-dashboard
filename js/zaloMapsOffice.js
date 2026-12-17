@@ -55,13 +55,15 @@ export function installZaloMapsOffice(root, place) {
     if (!data) return;
     const desks = data.desks || [], on = desks.filter(d => d.device?.online).length;
     const sum = k => desks.reduce((s, d) => s + (d.today[k] || 0), 0);
-    $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
+    const wait = desks.reduce((s, d) => s + (d.waiting || 0), 0);
+    $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
     drawMe();
     $('[data-zm-floor]').innerHTML = desks.map(d => { const s = deskState(d); return `<div class="zm-desk ${s.cls}" title="${esc(d.name)}${d.acc ? ' · ' + esc(d.acc) : ''}">
       <div class="zm-avatar"><span class="zm-bot"><i></i><i></i></span><em class="zm-radar"></em></div>
       <b>${esc(short(d.name))}</b><small>${esc(s.label)}</small>
       <div class="zm-tags">${d.device ? `<span>${TOOL[d.device.tool]}</span>` : ''}${d.telegram ? '<span>Telegram</span>' : '<span class="no">Chưa Telegram</span>'}</div>
+      ${d.waiting || d.late ? `<div class="zm-wait${d.late ? ' late' : ''}">${d.waiting ? '⏳ ' + n(d.waiting) + ' phản hồi chờ' : ''}${d.waiting && d.late ? ' · ' : ''}${d.late ? '🚨 ' + n(d.late) + ' quá 15p' : ''}</div>` : ''}
       <div class="zm-today"><span>${n(d.today.campaigns)} CD</span><span>${n(d.today.phones)} số</span><span>${n(d.today.replies)} PH</span></div></div>`; }).join('');
     $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCommand, telegramWebhook, deviceApi, HELP } from '../api/_zaloMaps.js';
+import { parseCommand, telegramWebhook, deviceApi, HELP, markHandled } from '../api/_zaloMaps.js';
 import { cleanCampaign, cleanContact } from '../api/_outreach.js';
 import { createHash } from 'node:crypto';
 
@@ -27,7 +27,7 @@ function admin(tables) {
   const from = (table) => {
     const st = { table, f: [] };
     const api = {
-      select() { return api; }, eq(c, v) { st.f.push([c, v]); return api; }, is() { return api; }, in() { return api; }, gt() { return api; }, or() { return api; },
+      select() { return api; }, lt() { return api; }, not() { return api; }, eq(c, v) { st.f.push([c, v]); return api; }, is() { return api; }, in() { return api; }, gt() { return api; }, or() { return api; },
       order() { return api; }, limit() { return api; },
       insert(v) { calls.push(['insert', table, v]); return Promise.resolve({ data: null, error: null }); },
       update(v) { calls.push(['update', table, v]); return api; }, delete() { return api; },
@@ -59,4 +59,16 @@ test('device API refuses unknown keys and reports shared-registry blocks', async
   assert.deepEqual(res.body.allowed, ['0905000112']);
   assert.equal(res.body.blocked, 1);
   assert.deepEqual(res.body.byOwner, { 'Nguyễn B': 1 });
+});
+
+test('/xong marks the staff member\'s reply as handled', async () => {
+  const tables = { outreach_campaigns: [{ id: 'cc-1', owner_id: 'p1' }], outreach_contacts: [{ id: 7, name: 'Quán A', phone: '0905000111', campaign_id: 'cc-1' }] };
+  const a = admin(tables);
+  const text = await markHandled(a, 'p1', '0905 000 111');
+  assert.match(text, /Đã ghi nhận xử lý Quán A/);
+  const upd = a.calls.find(c => c[0] === 'update' && c[1] === 'outreach_contacts');
+  assert.ok(upd && upd[2].handled_at);
+  assert.match(HELP, /\/xong/);
+  assert.match(parseCommand('/xong 0905000111').cmd, /\/xong/);
+  assert.equal(parseCommand('/xong 0905000111').known, true);
 });
