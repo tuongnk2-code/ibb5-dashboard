@@ -6,7 +6,7 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 ## A. Trưởng phòng chuẩn bị (trên máy TP)
 
 1. **Cấp tài khoản GM Scanner** cho nhân viên: mở GM Scanner → mục **Cấp tài khoản** → tạo tài khoản (vd `bachnd7`) và mật khẩu. Mỗi tài khoản chỉ dùng trên 1 máy.
-2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.1.1.zip` (bản mới nhất trong thư mục Downloads của máy TP).
+2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.2.0.zip` (bản mới nhất trong thư mục Downloads của máy TP).
 3. Kiểm tra nhân viên đã có:
    - Tài khoản dashboard IBB5 (vd `DNG.BachND7`).
    - **Tài khoản Chốt Care riêng** (nếu chạy Chốt Care) hoặc phần mềm Top Zalo.
