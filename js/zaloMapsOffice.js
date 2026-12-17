@@ -3,7 +3,7 @@
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
 import { office3d } from './zaloMapsOffice3d.js';
-import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
+import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap , groupByTeam, teamLabel } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Number(v || 0).toLocaleString('vi-VN');
 const TOOL = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
@@ -107,7 +107,7 @@ export function installZaloMapsOffice(root, place) {
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" title="Bấm để xem danh sách"><b>${v}</b><span>${l}</span></button>`).join('');
     drawMe();
-    $('[data-zm-floor]').innerHTML = desks.map(deskCard).join('');
+    $('[data-zm-floor]').innerHTML = groupByTeam(desks).map(g => `<h6 class="zm-floor-team">${esc(teamLabel(g.team))} · ${g.rows.length} người · ${g.rows.filter(d => d.device?.online).length} máy trực tuyến</h6>` + g.rows.map(deskCard).join('')).join('');
     const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
     draw3d(desks, kpi);
     if (pop) showPop(pop);
@@ -149,7 +149,7 @@ export function installZaloMapsOffice(root, place) {
   // ---- Tab: 3D / lưới / thống kê / bản đồ ----
   const q = () => `&from=${range.from}&to=${range.to}${range.who ? '&who=' + encodeURIComponent(range.who) : ''}`;
   function drawRange(which, extra = '') {
-    $(`[data-zm-range="${which}"]`).innerHTML = rangeBar(range, (data?.desks || []).length > 1 ? (data.desks || []).map(d => ({ id: d.id, acc: d.acc || d.name })) : null);
+    $(`[data-zm-range="${which}"]`).innerHTML = rangeBar(range, (data?.desks || []).length > 1 ? (data.desks || []).map(d => ({ id: d.id, acc: d.acc || d.name, team: d.team })) : null);
     $(`[data-zm-range="${which}"] [data-zr-extra]`).innerHTML = extra;
   }
   async function loadStats() {
@@ -189,22 +189,22 @@ export function installZaloMapsOffice(root, place) {
     box.hidden = false; body.innerHTML = '<p class="zm-list-empty">Đang tải…</p>';
     try {
       if (k === 'devices') {
-        const rows = [...desks].sort((a, b) => (b.device?.online ? 1 : 0) - (a.device?.online ? 1 : 0) || String(a.acc).localeCompare(String(b.acc)));
+        const rows = [...desks].sort((a, b) => (a.team || 9) - (b.team || 9) || String(a.acc).localeCompare(String(b.acc)));   // theo cấu trúc bầy dashboard
         title.textContent = `Máy GM Scanner · ${desks.filter(d => d.device?.online).length}/${desks.length} trực tuyến`;
-        body.innerHTML = table(['Nhân sự', 'Trạng thái', 'Công cụ', 'Phiên bản', 'Lần cuối', 'Telegram'], rows.map(d => [
-          `<b>${esc(d.acc || d.name)}</b>`, d.device ? (d.device.online ? '<span class="ok">● Trực tuyến</span>' : '<span class="off">● Mất kết nối</span>') : '<span class="off">Chưa kết nối máy</span>',
+        body.innerHTML = table(['Bầy', 'Nhân sự', 'Trạng thái', 'Công cụ', 'Phiên bản', 'Lần cuối', 'Telegram'], rows.map(d => [
+          d.team ? 'Bầy ' + d.team : 'TP', `<b>${esc(d.acc || d.name)}</b>`, d.device ? (d.device.online ? '<span class="ok">● Trực tuyến</span>' : '<span class="off">● Mất kết nối</span>') : '<span class="off">Chưa kết nối máy</span>',
           esc(TOOL_SHORT[d.device?.tool] || '—'), esc(d.device?.version || '—'), d.device?.last_seen ? ago(d.device.last_seen) : '—', d.telegram ? '✔' : '—']));
       } else if (k === 'campaigns' || k === 'sent') {
         const rows = k === 'sent' ? [...camps].sort((a, b) => (b.sent || 0) - (a.sent || 0)) : camps;
         title.textContent = k === 'sent' ? 'Số đã nạp / đã gửi theo chiến dịch hôm nay' : `Chiến dịch hôm nay · ${camps.length}`;
-        body.innerHTML = table(['Giờ', 'Nhân sự', 'Chiến dịch', 'Nguồn', 'Công cụ', 'Số nạp', 'Gửi OK', 'Lỗi', 'Phản hồi'], rows.map(c => [
-          hhmm(c.started_at), `<b>${esc(c.acc)}</b>`, esc(c.name), SRC[c.source] || esc(c.source), esc(TOOL_SHORT[c.tool] || c.tool), n(c.phones), c.sent == null ? '—' : n(c.sent), c.failed ? n(c.failed) : '—', n(c.replies)]));
+        body.innerHTML = table(['Giờ', 'Bầy', 'Nhân sự', 'Chiến dịch', 'Nguồn', 'Công cụ', 'Số nạp', 'Gửi OK', 'Lỗi', 'Phản hồi'], rows.map(c => [
+          hhmm(c.started_at), c.team ? 'Bầy ' + c.team : 'TP', `<b>${esc(c.acc)}</b>`, esc(c.name), SRC[c.source] || esc(c.source), esc(TOOL_SHORT[c.tool] || c.tool), n(c.phones), c.sent == null ? '—' : n(c.sent), c.failed ? n(c.failed) : '—', n(c.replies)]));
       } else {
         title.textContent = k === 'waiting' ? 'Khách trả lời đang chờ xử lý' : 'Khách đã phản hồi (chiến dịch hôm nay)';
         const { rows } = await api(null, '&view=contacts&k=' + (k === 'waiting' ? 'waiting' : 'replies'));
         title.textContent += ` · ${rows.length}`;
-        body.innerHTML = table(['Giờ', 'Nhân sự', 'Khách', 'SĐT', 'Trạng thái', 'Nội dung trả lời', 'Chiến dịch'], rows.map(r => [
-          r.at ? hhmm(r.at) : "—", `<b>${esc(r.acc)}</b>`, esc(r.name || '—'), esc(r.phone), (r.late ? '<span class="late">🚨 Quá 15p</span> ' : '') + esc(STATUS[r.status] || r.status || ''),
+        body.innerHTML = table(['Giờ', 'Bầy', 'Nhân sự', 'Khách', 'SĐT', 'Trạng thái', 'Nội dung trả lời', 'Chiến dịch'], rows.map(r => [
+          r.at ? hhmm(r.at) : "—", r.team ? 'Bầy ' + r.team : 'TP', `<b>${esc(r.acc)}</b>`, esc(r.name || '—'), esc(r.phone), (r.late ? '<span class="late">🚨 Quá 15p</span> ' : '') + esc(STATUS[r.status] || r.status || ''),
           r.mine ? esc(r.text || '—') : '<small>Khách của nhân sự khác</small>', esc(r.campaign)]));
       }
     } catch (e) { body.innerHTML = `<p class="zm-list-empty">${esc(e.message || 'Chưa tải được danh sách.')}</p>`; }

@@ -220,3 +220,10 @@
 .zt-dup{font-size:12px;color:#d8e6fb;background:#ffffff0d;border-radius:8px;padding:4px 8px;display:flex;flex-direction:column;gap:1px}
 .zt-dup b{color:#fff}.zt-dup small{color:#9fb3d1;font-size:11px}.zt-dup.bad{background:#ef44441f}.zt-dup.bad b:first-child{color:#ff8a8a}
 .zt-dup.na{color:#9fb3d1;font-style:italic}.zt-bad{color:#ff8a8a}
+.zt-mode{display:inline-flex;border:1px solid #ffffff33;border-radius:9px;overflow:hidden}
+.zt-mode button{border:0;background:#ffffff10;color:#dbe8fb;font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer}
+.zt-mode button.on{background:#f47a20;color:#fff;font-weight:700}
+.zt-scope{color:#ffd166;font-weight:700}
+.zm-stats tr.zm-team-h td{background:#1e3a66;color:#ffd166;font-weight:800;text-align:left;padding:5px 8px;letter-spacing:.3px}
+.zm-stats tr.zm-team-t th,.zm-stats tr.zm-team-t td{background:#ffffff10;font-weight:800}
+.zm-floor-team{grid-column:1/-1;margin:6px 0 0;color:#ffd166;font-size:12.5px;font-weight:800;border-bottom:1px solid #ffffff22;padding-bottom:3px}

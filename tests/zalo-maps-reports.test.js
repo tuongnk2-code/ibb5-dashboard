@@ -125,3 +125,25 @@ test('Đếm data trùng: giữa nhân sự và tự quét lại', async () => {
   const r = scanRow({ jobId: '1', points: [[null, null, k(5), ''], [16.1, 108.2, 'xyz', ''], [16.1, 108.2]] });
   assert.deepEqual(r.points, [[null, null, k(5), ''], [16.1, 108.2], [16.1, 108.2]]);
 });
+
+test('Phạm vi xem theo bầy có trong ô chọn', async () => {
+  const { rangeBar } = await import('../js/zaloMapsReports.js');
+  const html = rangeBar({ from: '2026-12-17', to: '2026-12-17', who: 'team:2' }, [{ id: 'a', acc: 'DNG.Hoantt', team: 2 }, { id: 'b', acc: 'DNG.BachND7', team: 1 }]);
+  assert.match(html, /value="team:2" selected/);
+  assert.match(html, /Bầy 1 \(1 người\)/);
+  assert.match(html, /Cả phòng/);
+});
+
+test('Thống kê gom theo cấu trúc bầy của dashboard', async () => {
+  const { groupByTeam, statsTable } = await import('../js/zaloMapsReports.js');
+  const { byTeamOrder } = await import('../api/_zaloMaps.js');
+  const people = [{ acc: 'DNG.BachND7' }, { acc: 'TP' }, { acc: 'DNG.Vypv' }, { acc: 'DNG.Hoantt' }].sort(byTeamOrder);
+  assert.deepEqual(people.map(p => p.acc), ['DNG.Vypv', 'DNG.Hoantt', 'DNG.BachND7', 'TP']);
+  const z = { scans: 0, places: 0, placePhones: 0, campaigns: 0, campMaps: 0, campImport: 0, phones: 0, sent: 0, failed: 0, replies: 0, rate: 0, handled: 0, positive: 0, won: 0, late: 0 };
+  const rows = [{ ...z, acc: 'DNG.HoaNTB6', team: 3, sent: 5 }, { ...z, acc: 'DNG.BachND7', team: 3, sent: 2 }, { ...z, acc: 'DNG.Vypv', team: 1 }, { ...z, acc: 'TP', team: null }];
+  assert.deepEqual(groupByTeam(rows).map(g => g.team), [1, 3, null]);
+  const html = statsTable({ rows, range: { from: '2026-12-17', to: '2026-12-17' } });
+  assert.match(html, /TỔNG BẦY 3/);
+  assert.match(html, /TỔNG PHÒNG/);
+  assert.ok(html.indexOf('Bầy 1') < html.indexOf('Bầy 3'));
+});

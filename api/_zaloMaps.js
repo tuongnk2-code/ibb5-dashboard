@@ -1,3 +1,4 @@
+import { teamOf } from '../js/dailyReportModel.js';
 // AI Zalo Maps – trung tâm điều khiển Digital Worker trên dashboard.
 // • Bot Telegram chung (webhook): mỗi nhân viên liên kết Telegram với tài khoản dashboard bằng mã /lienket.
 // • Mỗi máy GM Scanner có khóa riêng (chỉ lưu SHA-256), hỏi lệnh qua hàm zm_poll trên Supabase, gửi kết quả về đây.
@@ -267,6 +268,8 @@ async function replySummary(admin, pid) {
   return lines.join('\n');
 }
 
+// Thứ tự theo cấu trúc bầy của dashboard (js/staffRoster.js): Bầy 1 → 2 → 3, Trưởng phòng/ngoài danh sách sau cùng
+export const byTeamOrder = (a, b) => (teamOf(a) || 9) - (teamOf(b) || 9) || String(a.acc || '').localeCompare(String(b.acc || ''));
 // ---------------- Văn phòng ảo / tổng quan ----------------
 const dayStartVN = () => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCHours(0, 0, 0, 0); return new Date(d - 7 * 3600e3).toISOString(); };
 // Chiến dịch "đang gửi": chưa gửi hết VÀ (mới tạo ≤45 phút, hoặc đã có tin đi và tạo ≤8 giờ).
@@ -307,7 +310,7 @@ export async function contactList(admin, caller, q) {
   const byId = new Map(camps.map(c => [c.id, c]));
   const out = rows.map(r => {
     const c = byId.get(r.campaign_id) || {}, mine = caller.role === 'manager' || c.owner_id === caller.id;
-    return { acc: accOf.get(c.owner_id) || '', campaign: c.name || '', tool: c.tool || '', phone: mine ? r.phone : maskPhone(r.phone), name: mine ? r.name || '' : '',
+    return { acc: accOf.get(c.owner_id) || '', team: teamOf({ acc: accOf.get(c.owner_id) }), campaign: c.name || '', tool: c.tool || '', phone: mine ? r.phone : maskPhone(r.phone), name: mine ? r.name || '' : '',
       status: r.status, text: mine ? r.reply_text || '' : '', at: r.last_reply_at || r.first_reply_at || r.sla_start, late: r.sla_level === 3, mine };
   }).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
   return { rows: out };
@@ -321,7 +324,7 @@ export function sendingActive(c, now = Date.now()) {
 }
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
-  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
+  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
   // Toàn bộ nhân sự (trừ CTV) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
   if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
   const ids = profiles.map(p => p.id);
@@ -350,7 +353,7 @@ export async function officeData(admin, caller) {
     // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
     const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
     const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
-    return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, telegram: !!links.find(l => l.profile_id === p.id),
+    return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, team: teamOf(p), telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
       flow,
       assigns: p.role === 'manager' ? assignsOf(p.id) : [],
@@ -361,7 +364,7 @@ export async function officeData(admin, caller) {
   });
   const names = Object.fromEntries(profiles.map(p => [p.id, p.full_name])), accs = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
   // danh sách chiến dịch hôm nay (không có thông tin khách) – dùng khi bấm chỉ số
-  const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', name: c.name, tool: c.tool, source: c.source || 'maps',
+  const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', team: teamOf({ acc: accs[c.owner_id] }), name: c.name, tool: c.tool, source: c.source || 'maps',
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   return { isManager, desks, campaigns, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
@@ -517,8 +520,9 @@ export function rangeOf(q = {}) {
   return { from, to, start: new Date(a).toISOString(), end: new Date(z).toISOString() };
 }
 async function scopeProfiles(admin, caller, q) {
-  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
+  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
   if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
+  else if (/^team:\d$/.test(String(q.who || ''))) { const n = Number(String(q.who).slice(5)); profiles = profiles.filter(p => teamOf(p) === n); }   // 1 bầy
   else if (q.who) profiles = profiles.filter(p => p.id === String(q.who));
   return profiles;
 }
@@ -603,7 +607,7 @@ export function markSessionDup(sessions) {
     s.dupOthers = keys.filter(p => by.get(p[2]).size > 1).length;
   }
 }
-export function territoryOf(sessions, camps, contacts, accOf) {
+export function territoryOf(sessions, camps, contacts, accOf, teamOfId) {
   // chiến dịch Maps chạy trong 4 giờ sau khi phiên quét xong → kết quả của phiên đó
   const used = new Set();
   for (const s of [...sessions].sort((a, b) => Date.parse(a.finished_at || a.started_at) - Date.parse(b.finished_at || b.started_at))) {
@@ -618,6 +622,7 @@ export function territoryOf(sessions, camps, contacts, accOf) {
     const wards = {}; for (const x of mine) if (x.ward) wards[x.ward] = (wards[x.ward] || 0) + 1;
     s.wards = [...new Set([...(s.wards || []), ...Object.keys(wards)])].slice(0, 8);
     s.acc = accOf(s.profile_id);
+    s.team = teamOfId ? teamOfId(s.profile_id) : null;
     s.campaigns = s.campaigns.map(c => c.id);
   }
   const areas = new Map();
@@ -634,7 +639,7 @@ export function territoryOf(sessions, camps, contacts, accOf) {
   const list = [...areas.values()].map(a => {
     const sameKw = Object.entries(a.keywords).filter(([, set]) => set.size > 1).map(([k]) => k);
     const { _s, ...rest } = a;
-    return { ...rest, dup: dupStats(_s), staff: Object.entries(a.staff).map(([id, acc]) => ({ id, acc })), keywords: Object.keys(a.keywords),
+    return { ...rest, dup: dupStats(_s), staff: Object.entries(a.staff).map(([id, acc]) => ({ id, acc, team: _s.find(s => s.profile_id === id)?.team || null })).sort((x, y) => (x.team || 9) - (y.team || 9)), keywords: Object.keys(a.keywords),
       overlap: Object.keys(a.staff).length > 1, sameKeyword: sameKw };
   }).sort((x, y) => (y.overlap - x.overlap) || Date.parse(y.last) - Date.parse(x.last));
   return list;
@@ -642,7 +647,7 @@ export function territoryOf(sessions, camps, contacts, accOf) {
 
 export async function mapData(admin, caller, q) {
   const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
-  const people = caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [];
+  const people = caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name, team: teamOf(p) })) : [];
   if (!ids.length) return { range: r, people, sessions: [], areas: [] };
   const acc = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
   const late = new Date(Date.parse(r.end) + 8 * 3600e3).toISOString();
@@ -669,12 +674,14 @@ export async function mapData(admin, caller, q) {
   const campIds = camps.map(c => c.id);
   const contacts = campIds.length ? checked(await admin.from('outreach_contacts').select('campaign_id,status,ward').in('campaign_id', campIds).limit(20000)) : [];
   markSessionDup(sessions);
-  const areas = territoryOf(sessions, camps, contacts, id => acc[id] || '');
+  const teamById = Object.fromEntries(profiles.map(p => [p.id, teamOf(p)]));
+  const areas = territoryOf(sessions, camps, contacts, id => acc[id] || '', id => teamById[id] || null);
   const dup = dupStats(sessions);
   // trả về toạ độ cho bản đồ nhiệt, không trả mã nhận dạng
   for (const s of sessions) s.points = (s.points || []).filter(p => p[0] != null).map(p => [p[0], p[1]]);
   sessions.sort((a, b) => Date.parse(b.finished_at || b.started_at) - Date.parse(a.finished_at || a.started_at));
-  return { range: r, isManager: caller.role === 'manager', people, sessions, areas, dup };
+  const who = String(q.who || ''), scopeLabel = caller.role === 'ctv' ? 'Của tôi' : /^team:\d$/.test(who) ? 'Bầy ' + who.slice(5) : who ? (people.find(p => p.id === who)?.acc || 'Nhân sự') : 'Cả phòng';
+  return { range: r, isManager: caller.role === 'manager', people, sessions, areas, dup, scopeLabel };
 }
 
 export async function statsData(admin, caller, q) {
@@ -695,7 +702,7 @@ export async function statsData(admin, caller, q) {
     const sc = scans.filter(s => s.profile_id === p.id), cs = camps.filter(c => c.owner_id === p.id && !c.is_test);
     const rp = replies.filter(x => ownerOf.get(x.campaign_id) === p.id);
     const sent = cs.reduce((s, c) => s + (c.sent_success || 0), 0);
-    return { id: p.id, acc: p.acc || '', name: p.full_name, role: p.role,
+    return { id: p.id, acc: p.acc || '', name: p.full_name, role: p.role, team: teamOf(p),
       scans: sc.length, places: sc.reduce((s, x) => s + (x.places || 0), 0), placePhones: sc.reduce((s, x) => s + (x.phones || 0), 0),
       campaigns: cs.length, campMaps: cs.filter(c => c.source !== 'import').length, campImport: cs.filter(c => c.source === 'import').length,
       phones: cs.reduce((s, c) => s + (c.phones_count || 0), 0), sent, failed: cs.reduce((s, c) => s + (c.sent_failed || 0), 0),
