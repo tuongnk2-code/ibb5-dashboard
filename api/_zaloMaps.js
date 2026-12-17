@@ -96,7 +96,7 @@ export const HELP = [
   '',
   '📨 Gửi Zalo (Chốt Care hoặc Top Zalo)',
   '/congcu — xem / đổi công cụ gửi (vd: /congcu topzalo)',
-  '/kichban — kịch bản Chốt Care',
+  '/kichban — kịch bản Chốt Care (Top Zalo: xem hướng dẫn soạn tin)',
   '/gui <số phiên> doitac <kịch bản> khtn <kịch bản> → /xacnhan',
   '   Top Zalo: /gui 1 khtn → nhận file danh sách để nhập vào Top Zalo',
   '📥 Tự nạp data (không quét Maps)',
@@ -110,6 +110,19 @@ export const HELP = [
   '⏰ Khách trả lời mà chưa xử lý: 5 phút nhắc lần 1, 10 phút nhắc lần 2, 15 phút báo Trưởng phòng.',
   '',
   'Số đã có người trong phòng nhắn trong 60 ngày sẽ tự được bỏ qua.',
+].join('\n');
+
+export const TOPZALO_SCRIPT_HELP = [
+  '🟦 Bạn đang dùng TOP ZALO – không cần kịch bản Chốt Care, không cần đăng nhập Chốt Care.',
+  '',
+  '1️⃣ Soạn nội dung tin nhắn ngay trong Top Zalo (gửi thử vài số nội bộ trước).',
+  '2️⃣ Lấy danh sách số:',
+  '   • Từ phiên quét Maps: /gui 1 khtn (1 = phiên trong /lichsu) → /xacnhan → bot gửi file để nhập vào Top Zalo.',
+  '   • Data có sẵn: gửi file Excel/CSV vào đây trước khi nạp Top Zalo (gõ /nap xem chi tiết).',
+  '3️⃣ Chạy chiến dịch trên Top Zalo.',
+  '4️⃣ Khách trả lời: /phanhoi <SĐT> <nội dung>, hoặc gửi file Excel khách đã trả lời với chú thích "phanhoi".',
+  '',
+  'Muốn đổi sang Chốt Care: /congcu chotcare',
 ].join('\n');
 
 const NAP_HELP = [
@@ -171,6 +184,8 @@ export async function telegramWebhook(req, res, adminOverride) {
         : 'Chưa có máy GM Scanner nào. Vào dashboard → AI Zalo Maps → "Kết nối GM Scanner" để lấy mã.');
       return ok();
     }
+    // Top Zalo không dùng kịch bản Chốt Care: trả hướng dẫn ngay, không gọi máy / Chốt Care
+    if (cmd === '/kichban' && dev?.tool === 'top_zalo') { await reply(TOPZALO_SCRIPT_HELP); return ok(); }
     if (cmd === '/quet' && !args) { await reply('Gõ ngành nghề và địa bàn, cách nhau dấu phẩy.\nvd: /quet quán cà phê, Thanh Khê, Đà Nẵng'); return ok(); }
     if (!online(dev)) { await reply(`🔌 GM Scanner của bạn đang mất kết nối (${dev ? ago(dev.last_seen) : 'chưa kết nối'}).\nKiểm tra: máy bật, Chrome mở, GM Scanner bật "Điều khiển từ xa".`); return ok(); }
     const c = DEVICE_COMMANDS[cmd](args);
