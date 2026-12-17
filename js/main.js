@@ -300,13 +300,20 @@ window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
  const followupRows=dashboardData().filter(row=>row.type==='Internet'&&(includeInOperationalReports(row)||hasProcessingRequest(notes[row.id])));
  const pend=pendingNetContracts(followupRows,notes,asOf),aged=agedFollowupContracts(followupRows,notes,asOf);
  const commit=getCommit(month,'__ALL__',true).staff,prevCut=IBB_CALC.prior(month,+asOf.slice(-2)),pm=prevCut.slice(0,7),havePrev=IBB_CALC.validPrev(all,pm),soldRows=normalNetSales(all);
- const cancelRows=cancellationReportRows(dashboardData(),window.IBB5_CANCELLED_NET).filter(includeInDashboardReports).filter(r=>typeof r.created==='string'&&r.created>=start&&r.created<=last);
+ const allCancelRows=cancellationReportRows(dashboardData(),window.IBB5_CANCELLED_NET).filter(includeInDashboardReports);
+ const cancelRows=allCancelRows.filter(r=>typeof r.created==='string'&&r.created>=start&&r.created<=last);
+ // Chặng ngắn và kênh bán: số bán/Online từng ngày 21 ngày gần nhất, HĐ tạo 45 ngày gần nhất kèm kênh và kết quả.
+ const ago=n=>new Date(Date.parse(asOf+'T12:00:00Z')-n*86400000).toISOString().slice(0,10),dailyStart=ago(20),dealStart=ago(44);
+ const dealRows=allCancelRows.filter(r=>typeof r.created==='string'&&r.created>=dealStart&&r.created<=asOf);
+ const dailyOf=(sold,onl)=>{const m={},seen=new Set();sold.forEach(x=>{if(x.created>=dailyStart&&x.created<=asOf)(m[x.created]||={sold:0,online:0}).sold++;});onl.forEach(x=>{if(!x.id||!(x.date>=dailyStart&&x.date<=asOf)||seen.has(x.id))return;seen.add(x.id);(m[x.date]||={sold:0,online:0}).online++;});return m;};
  const people=PERSONNEL.map(p=>{const mine=x=>norm(x.staff)===norm(p.acc),a=all.filter(mine);
   return {acc:p.acc,team:String(p.team),tenure:p.tenure,goal:Number.isInteger(commit[p.acc])?commit[p.acc]:null,
    sold:soldRows.filter(x=>mine(x)&&x.created>=start&&x.created<=asOf).length,online:IBB_CALC.unique(a.filter(x=>x.date>=start&&x.date<=asOf)),
    prev:havePrev?IBB_CALC.unique(a.filter(x=>x.date?.slice(0,7)===pm&&x.date<=prevCut)):null,pending:pend.filter(mine).length,aged:aged.filter(mine).length,
-   pendingList:pend.filter(mine).map(x=>({id:x.id,created:x.created,expected:/^\d{4}-\d{2}-\d{2}$/.test(notes[x.id]?.expected||'')?notes[x.id].expected:'',result:notes[x.id]?.result||''})),
-   created:cancelRows.filter(mine).length,cancel:cancelRows.filter(r=>mine(r)&&isTerminatedNetContract(r)).length};
+   pendingList:pend.filter(mine).map(x=>({id:x.id,created:x.created,expected:/^\d{4}-\d{2}-\d{2}$/.test(notes[x.id]?.expected||'')?notes[x.id].expected:'',timeSlot:notes[x.id]?.timeSlot||'',result:notes[x.id]?.result||''})),
+   created:cancelRows.filter(mine).length,cancel:cancelRows.filter(r=>mine(r)&&isTerminatedNetContract(r)).length,
+   days:dailyOf(soldRows.filter(mine),a),
+   deals:dealRows.filter(mine).map(r=>{const cancelled=isTerminatedNetContract(r)||!!notes[r.id]?.cancellationApproved;return {created:r.created,channel:salesChannel(r,notes),cancelled,online:!cancelled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')};})};
  });
  return {asOf,month,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),
   elapsed:IBB_CALC.calendarDays(start,asOf),remaining:IBB_CALC.calendarDays(IBB_CALC.next(asOf),last),
