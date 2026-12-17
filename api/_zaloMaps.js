@@ -5,6 +5,7 @@
 // • Phân quyền: nhân viên chỉ thấy của mình, Trưởng phòng thấy toàn phòng.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
+import { importTopZaloFile } from './_zaloMapsImport.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -69,7 +70,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/congcu', '/tongquan'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -98,6 +99,10 @@ export const HELP = [
   '/kichban — kịch bản Chốt Care',
   '/gui <số phiên> doitac <kịch bản> khtn <kịch bản> → /xacnhan',
   '   Top Zalo: /gui 1 khtn → nhận file danh sách để nhập vào Top Zalo',
+  '📥 Tự nạp data (không quét Maps)',
+  'Chốt Care: tạo và chạy chiến dịch trên Chốt Care như thường – hệ thống tự nhận, tự báo phản hồi',
+  'Top Zalo: gửi file Excel/CSV danh sách vào đây TRƯỚC khi nạp Top Zalo (gõ /nap để xem hướng dẫn)',
+  '',
   '/phanhoi — tổng hợp phản hồi của bạn',
   '/phanhoi <SĐT> <nội dung> — ghi nhận khách trả lời (khi dùng Top Zalo)',
   '/xong <SĐT> — đã trả lời khách (dừng nhắc)',
@@ -105,6 +110,16 @@ export const HELP = [
   '⏰ Khách trả lời mà chưa xử lý: 5 phút nhắc lần 1, 10 phút nhắc lần 2, 15 phút báo Trưởng phòng.',
   '',
   'Số đã có người trong phòng nhắn trong 60 ngày sẽ tự được bỏ qua.',
+].join('\n');
+
+const NAP_HELP = [
+  '📥 NẠP DATA CÓ SẴN',
+  '',
+  '🟧 Chốt Care: cứ nạp danh sách và chạy kịch bản trên Chốt Care như mọi khi. GM Scanner (đang mở Chrome, đã đăng nhập Chốt Care) tự nhận chiến dịch trong vài phút, khách trả lời sẽ báo về đây và lên dashboard.',
+  '',
+  '🟦 Top Zalo: TRƯỚC khi nạp vào Top Zalo, gửi file Excel/CSV danh sách vào đây (gõ tên chiến dịch ở phần chú thích file nếu muốn).',
+  '• Hệ thống bỏ số đã có người khác trong phòng nhắn trong 60 ngày và gửi lại file đã lọc nếu có số bị bỏ.',
+  '• Khách trả lời: /phanhoi <SĐT> <nội dung> · trả lời khách xong: /xong <SĐT>',
 ].join('\n');
 
 async function linkByChat(admin, chatId) {
@@ -125,10 +140,10 @@ export async function telegramWebhook(req, res, adminOverride) {
   const got = Buffer.from(String(req.headers['x-telegram-bot-api-secret-token'] || ''));
   if (!secret || got.length !== Buffer.byteLength(secret) || !timingSafeEqual(got, Buffer.from(secret))) return res.status(401).json({ ok: false });
   const msg = req.body?.message || req.body?.edited_message;
-  if (!msg || !msg.chat || msg.chat.type !== 'private' || typeof msg.text !== 'string') return ok();
+  if (!msg || !msg.chat || msg.chat.type !== 'private' || (typeof msg.text !== 'string' && !msg.document)) return ok();
   const chatId = msg.chat.id, reply = t => tgText(admin, chatId, t).catch(() => {});
   try {
-    const { cmd, args, known } = parseCommand(msg.text);
+    const { cmd, args, known } = parseCommand(msg.text || '');
     if (cmd === '/lienket') { await reply(await linkTelegram(admin, chatId, args, msg.from)); return ok(); }
     const link = await linkByChat(admin, chatId);
     if (!link) {
@@ -136,6 +151,13 @@ export async function telegramWebhook(req, res, adminOverride) {
       return ok();
     }
     const me = link.profiles, pid = link.profile_id;
+    if (msg.document) {
+      await reply('⏳ Đang đọc file danh sách…');
+      const { telegram_bot_token: token } = await tgSecrets(admin);
+      await reply(await importTopZaloFile(admin, { pid, chatId, doc: msg.document, caption: msg.caption }, { tg, tgFile, logEvent, token }));
+      return ok();
+    }
+    if (cmd === '/nap') { await reply(NAP_HELP); return ok(); }
     if (['/trogiup', '/start', '/help'].includes(cmd) || !known) { await reply((known ? '' : `Chưa hiểu lệnh "${str(msg.text, 50)}".\n\n`) + HELP); return ok(); }
     if (cmd === '/tongquan') { await reply(me.role === 'manager' ? await overviewText(admin) : 'Lệnh này dành cho Trưởng phòng.'); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
@@ -238,7 +260,7 @@ export async function officeData(admin, caller) {
   const [devices, links, camps, events] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
     admin.from('zm_telegram_links').select('profile_id,tg_name,linked_at').in('profile_id', ids).then(checked),
-    admin.from('outreach_campaigns').select('id,owner_id,tool,is_test,phones_count,sent_success,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
+    admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
@@ -251,8 +273,13 @@ export async function officeData(admin, caller) {
   const desks = profiles.map(p => {
     const d = devices.filter(x => x.profile_id === p.id).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
+    // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
+    const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
+    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, replies: replies.filter(r => r.campaign_id === last.id).length } : null;
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
+      flow,
+      imports: mine.filter(c => c.source === 'import').length,
       waiting: waitRows.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       late: late.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       today: { campaigns: mine.length, phones: mine.reduce((s, c) => s + (c.phones_count || 0), 0), replies: replies.filter(r => mineIds.has(r.campaign_id)).length } };

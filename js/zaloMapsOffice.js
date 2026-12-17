@@ -9,6 +9,23 @@ const ago = t => { if (!t) return 'chưa kết nối'; const s = Math.max(0, Mat
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 const short = name => String(name || '').trim().split(/\s+/).slice(-2).join(' ');
 
+// Dây chuyền 3 bước: nguồn "maps" = quét Google Maps, "import" = nhân viên tự nạp data vào Chốt Care / Top Zalo
+export function flowSteps(d) {
+  const scanning = d.device?.online && d.device.status?.status === 'running';
+  const f = d.flow;
+  if (!f && !scanning) return null;
+  const imp = !scanning && f?.source === 'import';
+  const labels = imp ? ['📥 Nạp data', '📨 Gửi tin', '💬 Phản hồi'] : ['🗺 Quét Maps', '📨 Gửi Zalo', '💬 Phản hồi'];
+  if (scanning) return { imp, steps: labels.map((l, i) => ({ l, s: i === 0 ? 'on' : '' })) };
+  const sentDone = f.sent != null && f.phones && f.sent >= f.phones;
+  const sendTxt = f.sent != null ? `${n(f.sent)}/${n(f.phones)}` : n(f.phones);
+  return { imp, steps: [
+    { l: labels[0], s: 'done', v: n(f.phones) + ' số' },
+    { l: labels[1], s: sentDone ? 'done' : 'on', v: sendTxt },
+    { l: labels[2], s: f.replies ? 'done' : '', v: n(f.replies) },
+  ] };
+}
+
 export function deskState(d) {
   if (!d.device) return { cls: 'none', label: 'Chưa kết nối máy' };
   if (!d.device.online) return { cls: 'off', label: 'Nghỉ · ' + ago(d.device.last_seen) };
@@ -23,7 +40,7 @@ export function installZaloMapsOffice(root, place) {
   const section = document.createElement('section');
   section.className = 'zm-office';
   section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true"><span class="zm-bot"><i></i><i></i></span></div>
-   <div><h3>AI Zalo Maps</h3><p>Văn phòng ảo Digital Worker · Quét Google Maps → gửi Zalo → báo phản hồi</p></div>
+   <div><h3>AI Zalo Maps</h3><p>Văn phòng ảo Digital Worker · 🗺 Quét Maps hoặc 📥 Nạp data → 📨 Gửi Zalo → 💬 Phản hồi</p></div>
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
    <div class="zm-me" data-zm-me></div>
@@ -64,6 +81,7 @@ export function installZaloMapsOffice(root, place) {
       <b>${esc(short(d.name))}</b><small>${esc(s.label)}</small>
       <div class="zm-tags">${d.device ? `<span>${TOOL[d.device.tool]}</span>` : ''}${d.telegram ? '<span>Telegram</span>' : '<span class="no">Chưa Telegram</span>'}</div>
       ${d.waiting || d.late ? `<div class="zm-wait${d.late ? ' late' : ''}">${d.waiting ? '⏳ ' + n(d.waiting) + ' phản hồi chờ' : ''}${d.waiting && d.late ? ' · ' : ''}${d.late ? '🚨 ' + n(d.late) + ' quá 15p' : ''}</div>` : ''}
+      ${(() => { const fl = flowSteps(d); return fl ? `<div class="zm-flow${fl.imp ? ' imp' : ''}">${fl.steps.map(s => `<span class="${s.s}" title="${esc(s.l)}${s.v ? ': ' + esc(s.v) : ''}">${esc(s.l.split(' ')[0])}<em>${esc(s.l.split(' ').slice(1).join(' '))}</em><i>${esc(s.v || '–')}</i></span>`).join('<b>›</b>')}</div>` : ''; })()}
       <div class="zm-today"><span>${n(d.today.campaigns)} CD</span><span>${n(d.today.phones)} số</span><span>${n(d.today.replies)} PH</span></div></div>`; }).join('');
     $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
   }

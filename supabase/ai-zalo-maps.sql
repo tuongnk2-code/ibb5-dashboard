@@ -102,3 +102,8 @@ begin
 end $$;
 revoke all on function public.zm_reserve(uuid, text, text, text[], int, boolean) from public, anon, authenticated;
 grant execute on function public.zm_reserve(uuid, text, text, text[], int, boolean) to service_role;
+
+-- 17/12/2026: chiến dịch nhân viên tự nạp data (không qua quét Maps) – Chốt Care tự tạo / file Top Zalo gửi bot
+alter table public.outreach_campaigns add column if not exists source text not null default 'maps';
+alter table public.outreach_campaigns drop constraint if exists outreach_campaigns_source_check;
+alter table public.outreach_campaigns add constraint outreach_campaigns_source_check check (source in ('maps','import'));

@@ -16,7 +16,7 @@
 .zm-dev i{width:8px;height:8px;border-radius:50%;background:#8899b3;display:inline-block}.zm-dev i.on{background:#34d399;box-shadow:0 0 6px #34d399}
 .zm-secret{width:100%;background:#0008;border-radius:8px;padding:7px 9px;font-size:12.5px}.zm-secret code{background:#ffd16626;color:#ffd166;padding:2px 6px;border-radius:5px;font-size:13px;word-break:break-all}
 .zm-secret small{display:block;color:#bcd2f2;margin-top:3px}.zm-secret a{color:#8ec5ff}
-.zm-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:12px 16px;background:repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 38px),repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 38px)}
+.zm-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;padding:12px 16px;background:repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 38px),repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 38px)}
 .zm-desk{position:relative;background:linear-gradient(180deg,#1b4683,#163a6e);border:1px solid #ffffff2b;border-radius:12px;padding:10px 8px 8px;text-align:center;box-shadow:0 6px 0 #0b1f40}
 .zm-desk>b{display:block;font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zm-desk>small{display:block;font-size:11px;color:#bcd2f2;min-height:28px}
@@ -45,3 +45,10 @@
 @media (prefers-reduced-motion:reduce){.zm-office *{animation:none!important}}
 .zm-wait{font-size:11px;font-weight:700;color:#1b1b1b;background:#ffd166;border-radius:6px;padding:2px 6px;margin:3px auto;display:inline-block;animation:zm-breathe 1.6s ease-in-out infinite}
 .zm-wait.late{background:#ff6b6b;color:#fff}
+.zm-flow{display:flex;align-items:center;justify-content:center;gap:2px;margin:4px 0 2px}
+.zm-flow>b{color:#7f9cc6;font-size:11px}
+.zm-flow span{display:flex;flex-direction:column;align-items:center;flex:1 1 0;min-width:0;padding:3px 2px;border-radius:7px;background:#ffffff12;font-size:14px;line-height:1.15;opacity:.5}
+.zm-flow span em{font-style:normal;font-size:10px;color:#dbe8fb;white-space:nowrap}
+.zm-flow span i{font-style:normal;font-size:11px;font-weight:700;color:#ffd166}
+.zm-flow span.done{opacity:1;background:#34d39926}.zm-flow span.on{opacity:1;background:#ffd16633;animation:zm-breathe 1.4s ease-in-out infinite}
+.zm-flow.imp span:first-child.done{background:#8ec5ff33}

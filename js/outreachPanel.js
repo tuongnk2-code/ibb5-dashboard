@@ -53,7 +53,7 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
   // Chốt Care: #mã kịch bản; Top Zalo: nhãn TZ. Trưởng phòng thấy thêm tên nhân viên.
   function campTag(c) {
     const who = data && data.isManager && data.owners && data.owners[c.owner_id] ? ' · ' + esc(data.owners[c.owner_id]) : '';
-    return (c.tool === 'top_zalo' ? 'Top Zalo' : '#' + esc(c.cc_id)) + who;
+    return (c.tool === 'top_zalo' ? 'Top Zalo' : '#' + esc(c.cc_id)) + (c.source === 'import' ? ' · 📥 Nạp data' : '') + who;
   }
   function drawCommission() {
     $('.or-com').hidden = !(data && data.isManager);

@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
+import { extractContacts, mobileOf, importTopZaloFile } from '../api/_zaloMapsImport.js';
+
+const book = rows => { const b = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(b, XLSX.utils.aoa_to_sheet(rows), 'S1'); return XLSX.write(b, { type: 'buffer', bookType: 'xlsx' }); };
+
+test('mobileOf restores the leading zero Excel drops', () => {
+  assert.equal(mobileOf(905123456), '0905123456');
+  assert.equal(mobileOf('+84 905 123 456'), '0905123456');
+  assert.equal(mobileOf('02363123456'), '');
+});
+
+test('extractContacts reads phones anywhere and names from the name column', () => {
+  const buf = book([['STT', 'Họ và tên', 'Số điện thoại', 'Ghi chú'], [1, 'Quán A', 905000111, ''], [2, 'Shop B', '0905 000 222; 0386000333', ''], [3, 'Cty C', '02363812345', ''], [4, 'Trùng', '0905000111', '']]);
+  const { contacts, landline } = extractContacts(buf);
+  assert.deepEqual(contacts.map(c => c.phone), ['0905000111', '0905000222', '0386000333']);
+  assert.equal(contacts[0].name, 'Quán A');
+  assert.equal(landline, 1);
+  const csv = Buffer.from('ten,sdt\nAnh Ba,0912345678\n');
+  assert.equal(extractContacts(csv).contacts[0].phone, '0912345678');
+});
+
+test('importTopZaloFile drops numbers another staff contacted and returns a cleaned file', async () => {
+  const inserted = [], files = [];
+  const admin = {
+    rpc: async (_n, a) => ({ data: a.p_phones.map(p => ({ phone: p, allowed: p !== '0905000222', owner_id: p === '0905000222' ? 'p2' : 'p1' })), error: null }),
+    from: table => ({
+      insert: async v => { inserted.push([table, v]); return { data: null, error: null }; },
+      select() { return this; }, in: async () => ({ data: [{ id: 'p2', full_name: 'Nguyễn B' }], error: null }),
+    }),
+  };
+  const buf = book([['Tên', 'SĐT'], ['Quán A', '0905000111'], ['Shop B', '0905000222']]);
+  global.fetch = async () => new Response(buf);
+  const deps = { token: 'x', tg: async () => ({ file_path: 'f.xlsx' }), tgFile: async (_a, _c, name) => { files.push(name); }, logEvent: async () => {} };
+  const text = await importTopZaloFile(admin, { pid: 'p1', chatId: 1, doc: { file_id: 'a', file_name: 'KHTN Hai Chau.xlsx', file_size: buf.length }, caption: '' }, deps);
+  assert.match(text, /1 số được nhận/);
+  assert.match(text, /Nguyễn B: 1/);
+  const camp = inserted.find(i => i[0] === 'outreach_campaigns')[1];
+  assert.equal(camp.source, 'import'); assert.equal(camp.tool, 'top_zalo'); assert.equal(camp.phones_count, 1); assert.match(camp.id, /^tz-\d+$/);
+  assert.deepEqual(inserted.find(i => i[0] === 'outreach_contacts')[1].map(c => c.phone), ['0905000111']);
+  assert.deepEqual(files, ['KHTN Hai Chau_da-loc.xlsx']);
+  assert.match(await importTopZaloFile(admin, { pid: 'p1', chatId: 1, doc: { file_name: 'a.pdf', file_size: 10 } }, deps), /Chỉ nhận file Excel/);
+});
