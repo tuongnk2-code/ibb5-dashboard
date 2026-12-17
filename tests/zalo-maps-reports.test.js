@@ -109,3 +109,19 @@ test('Địa bàn khai thác: ghép phiên quét, kết quả chiến dịch, ph
   assert.equal(areas[0].province, 'Đà Nẵng');
   assert.deepEqual(areas[0].staff.map(x => x.acc).sort(), ['BACH', 'HOA']);
 });
+
+test('Đếm data trùng: giữa nhân sự và tự quét lại', async () => {
+  const { dupStats, markSessionDup, scanRow } = await import('../api/_zaloMaps.js');
+  const k = i => String(i).padStart(12, 'a');
+  const s1 = { profile_id: 'bach', points: [[16, 108, k(1), k(91)], [null, null, k(2), ''], [16, 108, k(3), '']] };
+  const s2 = { profile_id: 'hoa', points: [[16, 108, k(1), k(91)], [16, 108, k(4), '']] };
+  const s3 = { profile_id: 'hoa', points: [[16, 108, k(4), '']] };
+  const old = { profile_id: 'x', points: [] };
+  const d = dupStats([s1, s2, s3, old]);
+  assert.deepEqual(d, { measured: 3, sessions: 4, total: 6, unique: 4, dup: 2, cross: 1, self: 1, crossPhones: 1 });
+  markSessionDup([s1, s2, s3]);
+  assert.equal(s1.dupOthers, 1); assert.equal(s3.dupOthers, 0);
+  // scanRow giữ mã cả khi điểm không có toạ độ, bỏ mã sai định dạng
+  const r = scanRow({ jobId: '1', points: [[null, null, k(5), ''], [16.1, 108.2, 'xyz', ''], [16.1, 108.2]] });
+  assert.deepEqual(r.points, [[null, null, k(5), ''], [16.1, 108.2], [16.1, 108.2]]);
+});

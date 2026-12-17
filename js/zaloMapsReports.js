@@ -120,6 +120,14 @@ async function pump() {
   geoBusy = false;
 }
 
+const pctOf = (a, b) => b ? Math.round(a * 100 / b) + '%' : '0%';
+// Dòng data trùng / tổng data quét cho 1 địa bàn hoặc cả kỳ
+function dupLine(d, full) {
+  if (!d || !d.measured) return `<div class="zt-dup na">Data trùng: chưa đo được <small>(máy GM Scanner cần bản 3.4.0)</small></div>`;
+  const part = d.measured < d.sessions ? ` <small>· đo được ${n(d.measured)}/${n(d.sessions)} phiên</small>` : '';
+  return `<div class="zt-dup${d.cross ? ' bad' : ''}"><b>${n(d.dup)}</b> trùng / <b>${n(d.total)}</b> data quét (${pctOf(d.dup, d.total)}) · <b>${n(d.unique)}</b> data mới${part}
+    ${full !== false ? `<small>Trùng giữa các nhân sự: ${n(d.cross)} · tự quét lại: ${n(d.self)}${d.crossPhones ? ` · SĐT trùng giữa nhân sự: ${n(d.crossPhones)}` : ''}</small>` : ''}</div>`;
+}
 const STATUS_TEXT = { done: '✔ Xong', stopped: '⏹ Dừng giữa chừng', running: '⏳ Đang quét', unknown: '—' };
 export function createScanMap(host) {
   let map = null, L = null, layers = null, heat = null, lastData = null, showHeat = true, geoOf = [];
@@ -146,17 +154,19 @@ export function createScanMap(host) {
     const d = lastData, areas = d.areas || [], ss = d.sessions || [], P = people();
     const sum = k => areas.reduce((s, a) => s + (a[k] || 0), 0), over = areas.filter(a => a.overlap).length;
     $('[data-zt-kpis]').innerHTML = [[n(ss.length), 'phiên quét'], [n(areas.length), 'địa bàn'], [n(sum('places')), 'địa điểm thu được'], [n(sum('sent')), 'tin đã gửi'], [n(sum('replies')), 'khách phản hồi'], [n(sum('agreed')), 'đồng ý / chốt'],
+      [d.dup?.measured ? `${n(d.dup.dup)}/${n(d.dup.total)}` : '—', d.dup?.measured ? `data trùng (${pctOf(d.dup.dup, d.dup.total)})` : 'data trùng · chưa đo', d.dup?.cross ? 'warn' : ''],
       [n(over), 'địa bàn trùng người', over ? 'warn' : '']].map(([v, l, c]) => `<div class="${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
     $('[data-zt-areas]').innerHTML = areas.length ? areas.map((a, i) => `<button type="button" class="zt-area${a.overlap ? ' over' : ''}" data-zt-area="${i}">
       <div class="zt-area-top"><b>📍 ${esc(a.place || 'Không rõ địa bàn')}</b><small>${esc(a.province)}</small></div>
       <div class="zt-chips">${a.staff.map(s => `<span><i style="background:${colorOf(P, s.id)}"></i>${esc(short(s.acc))}</span>`).join('')}</div>
       <div class="zt-kw">${a.keywords.map(esc).join(' · ')}</div>
       <div class="zt-nums"><span>${n(a.sessions)} phiên</span><span>${n(a.places)} địa điểm</span><span>gửi ${n(a.sent)}</span><span>phản hồi ${n(a.replies)}</span>${a.agreed ? `<span>đồng ý ${n(a.agreed)}</span>` : ''}</div>
+      ${dupLine(a.dup)}
       ${a.overlap ? `<em>⚠ ${a.staff.length} người cùng khai thác${a.sameKeyword.length ? ' – trùng cả ngành ' + a.sameKeyword.map(esc).join(', ') : ' (khác ngành)'}</em>` : ''}
       <time>Lần cuối ${when(a.last)}</time></button>`).join('') : '<p class="zt-empty">Chưa có phiên quét nào trong kỳ đã chọn. Thử chọn "7 ngày" hoặc "Tháng này".</p>';
-    $('[data-zt-sessions]').innerHTML = ss.length ? `<table class="zt-table"><thead><tr><th>Thời gian</th><th>Nhân sự</th><th>Ngành nghề</th><th>Địa bàn</th><th>Phường (từ kết quả)</th><th>Địa điểm</th><th>Trạng thái</th><th>Nạp gửi</th><th>Đã gửi</th><th>Phản hồi</th><th>Đồng ý</th></tr></thead><tbody>
+    $('[data-zt-sessions]').innerHTML = ss.length ? `<table class="zt-table"><thead><tr><th>Thời gian</th><th>Nhân sự</th><th>Ngành nghề</th><th>Địa bàn</th><th>Phường (từ kết quả)</th><th>Địa điểm</th><th>Trạng thái</th><th title="Số địa điểm của phiên này đã có nhân sự khác quét trong kỳ">Trùng người khác</th><th>Nạp gửi</th><th>Đã gửi</th><th>Phản hồi</th><th>Đồng ý</th></tr></thead><tbody>
       ${ss.map(s => `<tr><td>${when(s.finished_at || s.started_at)}</td><td><b style="color:${colorOf(P, s.profile_id)}">${esc(short(s.acc))}</b></td><td>${esc(s.keywords)}</td><td>${esc([s.place, s.province].filter(Boolean).join(', '))}</td>
-        <td>${esc((s.wards || []).slice(0, 3).join(', ') || '—')}</td><td class="num">${s.places == null ? '—' : n(s.places)}</td><td>${STATUS_TEXT[s.status] || '—'}</td>
+        <td>${esc((s.wards || []).slice(0, 3).join(', ') || '—')}</td><td class="num">${s.places == null ? '—' : n(s.places)}</td><td>${STATUS_TEXT[s.status] || '—'}</td><td class="num">${s.measured ? (s.dupOthers ? `<b class="zt-bad">${n(s.dupOthers)}</b> <small>(${pctOf(s.dupOthers, s.places || s.dupOthers)})</small>` : '0') : '<small>chưa đo</small>'}</td>
         <td class="num">${s.loaded ? n(s.loaded) : '—'}</td><td class="num">${s.loaded ? n(s.sent) : '—'}</td><td class="num">${s.loaded ? n(s.replies) : '—'}</td><td class="num">${s.loaded ? n(s.agreed) : '—'}</td></tr>`).join('')}</tbody></table>
       <p class="zt-note">"Nạp gửi / Đã gửi / Phản hồi" lấy từ chiến dịch gửi tin chạy trong 4 giờ sau phiên quét. "—" = phiên đó chưa được đưa đi gửi tin.</p>` : '';
   }

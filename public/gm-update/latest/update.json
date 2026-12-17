@@ -1,8 +1,8 @@
 {
- "version": "3.3.1",
+ "version": "3.4.0",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Cập nhật bằng file bấm đúp CAP-NHAT-GM-SCANNER",
- "publishedAt": "2026-12-17T08:22:41.518Z",
+ "notes": "Đếm data trùng giữa các nhân sự trên Địa bàn khai thác",
+ "publishedAt": "2026-12-17T10:17:15.040Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -286,8 +286,8 @@
   },
   {
    "path": "manifest.json",
-   "size": 1857,
-   "sha256": "8f63282b15569c59ccf3cf766a13aa4341ce136cdbf94a5e3cbbbd3e6254b345"
+   "size": 1139,
+   "sha256": "cffae6d563658275be36adfc5072bb6e43681bb47459b97a1d7141e4b20b0b1e"
   },
   {
    "path": "outreach.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 27484,
-   "sha256": "a9e587f1557e0b3f7a127e196478fb4e11699f15532d66bebdfc4ed40c6037d3"
+   "size": 28214,
+   "sha256": "d1219cb229ba72f8b79d8a6c55d86f5fca7a86d8835353ac54762e0f5531af5a"
   },
   {
    "path": "scraper.js",

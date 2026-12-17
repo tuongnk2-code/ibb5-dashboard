@@ -493,7 +493,11 @@ export function scanRow(b) {
   const points = [];
   for (const p of Array.isArray(b.points) ? b.points : []) {
     const lat = num(p?.[0], 5, 25), lng = num(p?.[1], 100, 112);      // khung lãnh thổ Việt Nam
-    if (lat != null && lng != null) points.push([Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]);
+    // máy ≥3.4.0 gửi kèm mã địa điểm + mã SĐT (SHA-256 rút gọn) để đếm data trùng; điểm không toạ độ vẫn giữ mã
+    const pk = /^[0-9a-f]{12}$/.test(p?.[2]) ? p[2] : '', tk = /^[0-9a-f]{12}$/.test(p?.[3]) ? p[3] : '';
+    const ll = lat != null && lng != null ? [Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4] : [null, null];
+    if (pk) points.push([...ll, pk, tk]);
+    else if (ll[0] != null) points.push(ll);
     if (points.length >= 20000) break;
   }
   const arr = (v, n) => (Array.isArray(v) ? v : []).map(x => str(x, 80)).filter(Boolean).slice(0, n);
@@ -569,6 +573,36 @@ export function sessionsFromCommands(cmds, events) {
   return out;
 }
 
+// Đếm data trùng từ mã địa điểm/SĐT: tổng lượt quét, số trùng (giữa người khác nhau / tự quét lại), số data mới
+export function dupStats(sessions) {
+  const withKeys = sessions.filter(s => (s.points || []).some(p => p[2]));
+  const seen = new Map(), phones = new Map();
+  let total = 0;
+  for (const s of withKeys) for (const p of s.points) {
+    if (!p[2]) continue;
+    total++;
+    if (!seen.has(p[2])) seen.set(p[2], []); seen.get(p[2]).push(s.profile_id);
+    if (p[3]) { if (!phones.has(p[3])) phones.set(p[3], new Set()); phones.get(p[3]).add(s.profile_id); }
+  }
+  let cross = 0, self = 0;
+  for (const owners of seen.values()) {
+    if (owners.length < 2) continue;
+    const extra = owners.length - 1, people = new Set(owners).size;
+    if (people > 1) cross += extra; else self += extra;
+  }
+  const crossPhones = [...phones.values()].filter(x => x.size > 1).length;
+  return { measured: withKeys.length, sessions: sessions.length, total, unique: seen.size, dup: total - seen.size, cross, self, crossPhones };
+}
+// Mỗi phiên: bao nhiêu địa điểm của phiên đã có người KHÁC quét trong kỳ
+export function markSessionDup(sessions) {
+  const by = new Map();
+  for (const s of sessions) for (const p of s.points || []) if (p[2]) { if (!by.has(p[2])) by.set(p[2], new Set()); by.get(p[2]).add(s.profile_id); }
+  for (const s of sessions) {
+    const keys = (s.points || []).filter(p => p[2]);
+    s.measured = keys.length > 0;
+    s.dupOthers = keys.filter(p => by.get(p[2]).size > 1).length;
+  }
+}
 export function territoryOf(sessions, camps, contacts, accOf) {
   // chiến dịch Maps chạy trong 4 giờ sau khi phiên quét xong → kết quả của phiên đó
   const used = new Set();
@@ -590,6 +624,7 @@ export function territoryOf(sessions, camps, contacts, accOf) {
   for (const s of sessions) {
     const key = areaKey(s.place) + '|' + provKey(s.province);
     const a = areas.get(key) || { key, place: titleCase(s.place), province: PROVINCE_LABEL[provKey(s.province)] || titleCase(s.province), staff: {}, keywords: {}, sessions: 0, places: 0, sent: 0, replies: 0, agreed: 0, last: null, points: 0 };
+    (a._s = a._s || []).push(s);
     a.sessions++; a.places += s.places || 0; a.sent += s.sent || 0; a.replies += s.replies || 0; a.agreed += s.agreed || 0; a.points += (s.points || []).length;
     a.staff[s.profile_id] = s.acc;
     const kw = titleCase(s.keywords); a.keywords[kw] = a.keywords[kw] || new Set(); a.keywords[kw].add(s.profile_id);
@@ -598,7 +633,8 @@ export function territoryOf(sessions, camps, contacts, accOf) {
   }
   const list = [...areas.values()].map(a => {
     const sameKw = Object.entries(a.keywords).filter(([, set]) => set.size > 1).map(([k]) => k);
-    return { ...a, staff: Object.entries(a.staff).map(([id, acc]) => ({ id, acc })), keywords: Object.keys(a.keywords),
+    const { _s, ...rest } = a;
+    return { ...rest, dup: dupStats(_s), staff: Object.entries(a.staff).map(([id, acc]) => ({ id, acc })), keywords: Object.keys(a.keywords),
       overlap: Object.keys(a.staff).length > 1, sameKeyword: sameKw };
   }).sort((x, y) => (y.overlap - x.overlap) || Date.parse(y.last) - Date.parse(x.last));
   return list;
@@ -632,9 +668,13 @@ export async function mapData(admin, caller, q) {
   }
   const campIds = camps.map(c => c.id);
   const contacts = campIds.length ? checked(await admin.from('outreach_contacts').select('campaign_id,status,ward').in('campaign_id', campIds).limit(20000)) : [];
+  markSessionDup(sessions);
   const areas = territoryOf(sessions, camps, contacts, id => acc[id] || '');
+  const dup = dupStats(sessions);
+  // trả về toạ độ cho bản đồ nhiệt, không trả mã nhận dạng
+  for (const s of sessions) s.points = (s.points || []).filter(p => p[0] != null).map(p => [p[0], p[1]]);
   sessions.sort((a, b) => Date.parse(b.finished_at || b.started_at) - Date.parse(a.finished_at || a.started_at));
-  return { range: r, isManager: caller.role === 'manager', people, sessions, areas };
+  return { range: r, isManager: caller.role === 'manager', people, sessions, areas, dup };
 }
 
 export async function statsData(admin, caller, q) {

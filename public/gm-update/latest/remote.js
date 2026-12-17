@@ -3,7 +3,7 @@
 // Nhân sự số → AI Zalo Maps) qua hàm zm_poll của Supabase, làm xong gửi kết quả về dashboard để báo Telegram.
 // Mặc định TẮT; bật trong trang quản lý (nút 📱 Telegram). Không cần cài máy chủ nào trên máy nhân viên.
 import { db } from './db.js';
-import { makeWorkbook, loadJobPlaces } from './export.js';
+import { makeWorkbook, loadJobPlaces, dedupe } from './export.js';
 import { ALL_KEYWORDS } from './data/keywords.js';
 import { norm } from './util.js';
 import { DASHBOARD_URL, SUPABASE_URL, SUPABASE_ANON } from './config.js';
@@ -451,6 +451,10 @@ export async function remoteOnJob(job) {
   call('/gm/event', { kind: job.status, text, log: job.status === 'done' ? `Quét xong ${fmtN(job.places)} địa điểm` : undefined }, 15000).catch(() => {});
 }
 
+async function shortHash(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(b).slice(0, 6)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
 // ---------- Bản đồ nhiệt: gửi toạ độ các điểm đã quét lên dashboard ----------
 // Chỉ gửi toạ độ (làm tròn ~10 m), từ khóa, địa bàn và số lượng – không gửi tên/SĐT địa điểm.
 let uploading = false;
@@ -459,7 +463,7 @@ export async function uploadScans() {
   try {
     const s = await getRemoteSettings();
     if (!s.enabled || !s.deviceKey) return;
-    const tag = s.deviceKey.slice(-12);
+    const tag = 'v2:' + s.deviceKey.slice(-12);   // v2: gửi lại cả phiên cũ kèm mã nhận dạng để đếm trùng
     const { scansSent = {} } = await chrome.storage.local.get('scansSent');
     const sent = scansSent[tag] || [];
     const all = await db.getAll('jobs');
@@ -467,13 +471,15 @@ export async function uploadScans() {
       && Date.now() - (j.startedAt || j.id) < 90 * 86400e3 && !sent.includes(String(j.id)))
       .sort((a, b) => (a.startedAt || a.id) - (b.startedAt || b.id)).slice(-30);
     for (const j of jobs) {
-      const places = await loadJobPlaces(j.id);
-      const seen = new Set(), points = [];
+      const places = dedupe(await loadJobPlaces(j.id));
+      // Mỗi địa điểm: [vĩ độ, kinh độ, mã địa điểm, mã SĐT]. Mã là SHA-256 rút gọn (không đảo ngược được),
+      // dashboard chỉ dùng để đếm data trùng giữa các nhân sự – không gửi tên, địa chỉ, SĐT.
+      const points = [];
       for (const p of places) {
-        if (p.lat == null || p.lng == null || !isFinite(p.lat) || !isFinite(p.lng)) continue;
-        const k = p.lat.toFixed(4) + ',' + p.lng.toFixed(4);
-        if (seen.has(k)) continue; seen.add(k);
-        points.push([+p.lat.toFixed(4), +p.lng.toFixed(4)]);
+        const ok = p.lat != null && p.lng != null && isFinite(p.lat) && isFinite(p.lng);
+        const pk = await shortHash('p|' + (p.id || p.key || norm(p.name || '') + '|' + norm(p.address || '')));
+        const phone = String(p.phone || '').replace(/\D/g, '').replace(/^84/, '0');
+        points.push([ok ? +p.lat.toFixed(4) : null, ok ? +p.lng.toFixed(4) : null, pk, phone.length >= 9 ? await shortHash('t|' + phone) : '']);
         if (points.length >= 20000) break;
       }
       const cfg = j.config;
