@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
-import { requireManager } from './_supabaseAdmin.js';
-import { outreachIngest,outreachManager } from './_outreach.js';
+import { requireManager,requireProfile } from './_supabaseAdmin.js';
+import { outreachIngest,outreachManager,deviceIngest } from './_outreach.js';
+import { telegramWebhook,deviceApi,zaloMapsUser } from './_zaloMaps.js';
 import { cleanWarehouseLead,warehouseIdentity,warehouseSearch,foldLead,LEAD_VERIFICATION } from '../js/leadWarehouseModel.js';
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 const checked=r=>{if(r.error)throw r.error;return r.data;};
 export function createWarehouseHandler(authenticate=requireManager){return async(req,res)=>{
- res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});if(req.query?.mode==='outreach-ingest')return outreachIngest(req,res);
+ res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});const mode=req.query?.mode;if(mode==='outreach-ingest')return outreachIngest(req,res);if(mode==='tg')return telegramWebhook(req,res).catch(e=>{console.error('tg:',e.code||e.message);res.status(200).json({ok:false});});if(mode==='device')return deviceApi(req,res,{ingest:deviceIngest});
  try{
-  const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');if(req.query?.mode==='outreach')return await outreachManager(req,res,admin,caller);
+  // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự (trừ CTV) dùng được, dữ liệu lọc theo người trong từng hàm
+  if(mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);return await(mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
+  const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');
   if(req.method==='GET'){
    const q=req.query||{};if(q.id){if(!uuid(q.id))return fail(400,'Mã hồ sơ không hợp lệ.');const record=checked(await admin.from('lead_warehouse').select('*').eq('id',q.id).maybeSingle());if(!record)return fail(404,'Không tìm thấy hồ sơ.');const history=checked(await admin.from('lead_warehouse_history').select('revision,action,actor_id,created_at').eq('lead_id',q.id).order('revision',{ascending:false}).limit(30));return res.status(200).json({record,history});}
    const page=Number(q.page??1);if(!Number.isInteger(page)||page<1||page>100000)return fail(400,'Trang không hợp lệ.');

@@ -44,15 +44,18 @@ const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').
 const iso = v => { const n = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(n) && n > 1.5e12 && n < 4.2e12 ? new Date(n).toISOString() : null; };
 const int = v => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : null);
 const phoneOf = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('84')) d = '0' + d.slice(2); return /^0[35789]\d{8}$/.test(d) ? d : ''; };
-const ccIdOf = v => (Number.isSafeInteger(Number(v)) && Number(v) > 0 && Number(v) < 1e12 ? Number(v) : null);
+const ccIdOf = v => (Number.isSafeInteger(Number(v)) && Number(v) > 0 && Number(v) < 1e15 ? Number(v) : null);
 
+const toolOf = c => (c?.tool === 'top_zalo' ? 'top_zalo' : 'chot_care');
+// Chốt Care: "cc-<mã kịch bản Chốt Care>"; Top Zalo: "tz-<mốc thời gian tạo>"
+export const campaignIdOf = c => (toolOf(c) === 'top_zalo' ? 'tz-' : 'cc-') + ccIdOf(c?.ccId);
 export function cleanCampaign(c) {
-  const ccId = ccIdOf(c?.ccId);
-  if (!ccId) throw Error('Mã chiến dịch Chốt Care không hợp lệ.');
+  const ccId = ccIdOf(c?.ccId), tool = toolOf(c);
+  if (!ccId) throw Error('Mã chiến dịch không hợp lệ.');
   if (!['partner', 'customer'].includes(c.segment)) throw Error('Nhóm chiến dịch không hợp lệ.');
   const started = iso(c.startedAt);
   if (!started) throw Error('Thời điểm chạy không hợp lệ.');
-  return { id: 'cc-' + ccId, cc_id: ccId, name: str(c.name, 200) || 'Chiến dịch #' + ccId, segment: c.segment, is_test: c.test === true,
+  return { id: campaignIdOf(c), cc_id: tool === 'chot_care' ? ccId : null, tool, name: str(c.name, 200) || 'Chiến dịch #' + ccId, segment: c.segment, is_test: c.test === true,
     template_id: ccIdOf(c.template), template_name: str(c.templateName, 200), keywords: str(c.keywords, 300), area: str(c.area, 300),
     created_by: str(c.createdBy, 100), started_at: started, phones_count: int(c.phonesCount) ?? 0,
     sent_success: int(c.sentSuccess), sent_failed: int(c.sentFailed), cc_status: Number.isInteger(c.ccStatus) ? c.ccStatus : null };
@@ -62,7 +65,7 @@ export function cleanContact(c) {
   const ccId = ccIdOf(c?.ccId), phone = phoneOf(c?.phone);
   if (!ccId || !phone) throw Error('Liên hệ thiếu mã chiến dịch hoặc SĐT di động.');
   const first = iso(c.firstReplyAt), last = iso(c.lastReplyAt) || first;
-  return { campaign_id: 'cc-' + ccId, phone, place_id: str(c.placeId, 200) || null, name: str(c.name, 200), category: str(c.category, 150),
+  return { campaign_id: campaignIdOf(c), phone, place_id: str(c.placeId, 200) || null, name: str(c.name, 200), category: str(c.category, 150),
     model: str(c.model, 100), offer: str(c.offer, 200), address: str(c.address, 300), ward: str(c.ward, 150), province: str(c.province, 150),
     maps_url: /^https:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(c.mapsUrl || '') ? str(c.mapsUrl, 600) : '',
     first_reply_at: first, last_reply_at: last, reply_count: int(c.replyCount) ?? (last ? 1 : 0), reply_text: str(c.replyText, 1000), zalo_account: str(c.zaloAccount, 100) };
@@ -78,24 +81,40 @@ async function keyCaller(req, admin) {
   return row;
 }
 
-// POST ?mode=outreach-ingest  (header x-outreach-key) body {campaigns:[], contacts:[]}
+// POST ?mode=outreach-ingest  (header x-outreach-key – tổng đài cũ trên máy TP) body {campaigns:[], contacts:[]}
 export async function outreachIngest(req, res, adminOverride, aiOverride) {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Phương thức không hỗ trợ.' });
+  const admin = adminOverride || getSupabaseAdmin();
+  let key;
+  try { key = await keyCaller(req, admin); } catch (e) { return res.status(500).json({ error: 'Chưa lưu được dữ liệu tiếp cận.' }); }
+  if (!key) return res.status(401).json({ error: 'Khóa nạp dữ liệu không hợp lệ.' });
+  return ingestCore(req, res, admin, key.actor_id, aiOverride);
+}
+// Máy GM Scanner (khóa thiết bị) – chiến dịch ghi tên đúng nhân viên sở hữu máy
+export const deviceIngest = (req, res, admin, ownerId) => ingestCore(req, res, admin, ownerId);
+
+async function ingestCore(req, res, admin, ownerId, aiOverride) {
   const fail = (s, error) => res.status(s).json({ error });
   try {
-    if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
-    const admin = adminOverride || getSupabaseAdmin();
-    if (!(await keyCaller(req, admin))) return fail(401, 'Khóa nạp dữ liệu không hợp lệ.');
     const body = req.body || {};
     if (JSON.stringify(body).length > 2_000_000) return fail(400, 'Yêu cầu quá lớn.');
     const campaigns = Array.isArray(body.campaigns) ? body.campaigns : [], contacts = Array.isArray(body.contacts) ? body.contacts : [];
     if (campaigns.length > 200 || contacts.length > 3000) return fail(400, 'Mỗi lượt tối đa 200 chiến dịch và 3.000 liên hệ.');
     const now = new Date().toISOString();
-    const camps = campaigns.map(cleanCampaign).map(c => ({ ...c, updated_at: now }));
-    if (camps.length) checked(await admin.from('outreach_campaigns').upsert(camps, { onConflict: 'id' }));
-    let saved = 0;
+    const camps = campaigns.map(cleanCampaign).map(c => ({ ...c, owner_id: ownerId, updated_at: now }));
     const rows = []; const seen = new Set();
     for (const c of contacts) { const r = cleanContact(c); const k = r.campaign_id + '|' + r.phone; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    // Chỉ được ghi vào chiến dịch của chính mình
+    const touch = [...new Set([...camps.map(c => c.id), ...rows.map(r => r.campaign_id)])];
+    if (touch.length) {
+      const owned = checked(await admin.from('outreach_campaigns').select('id,owner_id').in('id', touch));
+      if (owned.some(o => o.owner_id && o.owner_id !== ownerId)) return fail(403, 'Chiến dịch thuộc nhân viên khác.');
+      const known = new Set([...owned.map(o => o.id), ...camps.map(c => c.id)]);
+      if (rows.some(r => !known.has(r.campaign_id))) return fail(400, 'Liên hệ thuộc chiến dịch chưa được gửi lên.');
+    }
+    if (camps.length) checked(await admin.from('outreach_campaigns').upsert(camps, { onConflict: 'id' }));
+    let saved = 0;
     for (let i = 0; i < rows.length; i += 500) {
       const part = rows.slice(i, i + 500);
       const ids = [...new Set(part.map(r => r.campaign_id))];
@@ -130,9 +149,19 @@ export async function outreachIngest(req, res, adminOverride, aiOverride) {
 }
 
 // GET ?mode=outreach → chiến dịch + phản hồi + thống kê; POST ?mode=outreach {id, status, note} (Trưởng phòng)
+// Phân quyền (anh Tường chốt 17/12/2026): nhân viên chỉ xem / sửa của mình, Trưởng phòng xem toàn phòng.
+async function ownContact(admin, caller, id) {
+  const row = checked(await admin.from('outreach_contacts').select('id,campaign_id').eq('id', id).maybeSingle());
+  if (!row) return null;
+  if (caller.role === 'manager') return row;
+  const c = checked(await admin.from('outreach_campaigns').select('owner_id').eq('id', row.campaign_id).maybeSingle());
+  return c && c.owner_id === caller.id ? row : null;
+}
 export async function outreachManager(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
+  const isManager = caller?.role === 'manager';
   if (req.method === 'POST' && req.body?.action === 'commission') {
+    if (!isManager) return fail(403, 'Chỉ Trưởng phòng sửa chính sách hoa hồng.');
     const value = cleanCommission(req.body.rows);
     checked(await admin.from('outreach_settings').upsert({ key: 'commission', value, updated_at: new Date().toISOString(), updated_by: caller?.id || null }, { onConflict: 'key' }));
     return res.status(200).json({ commission: value });
@@ -140,6 +169,7 @@ export async function outreachManager(req, res, admin, caller) {
   if (req.method === 'POST' && req.body?.action === 'suggest') {
     const id = req.body.id;
     if (!Number.isSafeInteger(id)) return fail(400, 'Mã liên hệ không hợp lệ.');
+    if (!(await ownContact(admin, caller, id))) return fail(404, 'Không tìm thấy liên hệ.');
     const row = checked(await admin.from('outreach_contacts').select('id,campaign_id,phone,name,category,model,offer,address,reply_text,status').eq('id', id).maybeSingle());
     if (!row || !row.reply_text) return fail(404, 'Liên hệ chưa có tin trả lời.');
     const camp = checked(await admin.from('outreach_campaigns').select('segment').eq('id', row.campaign_id).maybeSingle());
@@ -150,18 +180,24 @@ export async function outreachManager(req, res, admin, caller) {
   if (req.method === 'POST') {
     const { id, status, note } = req.body || {};
     if (!Number.isSafeInteger(id) || !Object.hasOwn(OUTREACH_STATUS, status)) return fail(400, 'Dữ liệu cập nhật không hợp lệ.');
+    if (!(await ownContact(admin, caller, id))) return fail(404, 'Không tìm thấy liên hệ.');
     const row = checked(await admin.from('outreach_contacts').update({ status, note: str(note, 1000), updated_at: new Date().toISOString() }).eq('id', id).select('id,status,note').maybeSingle());
     if (!row) return fail(404, 'Không tìm thấy liên hệ.');
     return res.status(200).json({ contact: row });
   }
   if (req.method !== 'GET') return fail(405, 'Phương thức không hỗ trợ.');
-  const campaigns = checked(await admin.from('outreach_campaigns').select('*').order('started_at', { ascending: false }).limit(300));
+  let cq = admin.from('outreach_campaigns').select('*').order('started_at', { ascending: false }).limit(isManager ? 1000 : 300);
+  if (!isManager) cq = cq.eq('owner_id', caller.id);
+  const campaigns = checked(await cq);
+  const ids = campaigns.map(c => c.id);
+  if (!ids.length) return res.status(200).json({ campaigns: [], contacts: [], replies: [], owners: {}, isManager, statuses: OUTREACH_STATUS, intents: INTENT_TEXT, commission: await commissionOf(admin) });
+  const owners = Object.fromEntries(checked(await admin.from('profiles').select('id,full_name').in('id', [...new Set(campaigns.map(c => c.owner_id).filter(Boolean))])).map(p => [p.id, p.full_name]));
   const light = [];
   for (let p = 0; p < 20; p++) {
-    const part = checked(await admin.from('outreach_contacts').select('campaign_id,status,model,province').order('id').range(p * 1000, p * 1000 + 999));
+    const part = checked(await admin.from('outreach_contacts').select('campaign_id,status,model,province').in('campaign_id', ids).order('id').range(p * 1000, p * 1000 + 999));
     light.push(...part);
     if (part.length < 1000) break;
   }
-  const replies = checked(await admin.from('outreach_contacts').select('*').neq('status', 'sent').order('last_reply_at', { ascending: false, nullsFirst: false }).limit(500));
-  return res.status(200).json({ campaigns, contacts: light, replies, statuses: OUTREACH_STATUS, intents: INTENT_TEXT, commission: await commissionOf(admin) });
+  const replies = checked(await admin.from('outreach_contacts').select('*').in('campaign_id', ids).neq('status', 'sent').order('last_reply_at', { ascending: false, nullsFirst: false }).limit(500));
+  return res.status(200).json({ campaigns, contacts: light, replies, owners, isManager, statuses: OUTREACH_STATUS, intents: INTENT_TEXT, commission: await commissionOf(admin) });
 }

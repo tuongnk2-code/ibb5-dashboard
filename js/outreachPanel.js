@@ -50,7 +50,13 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     if (!r.ai_reply) return `<div class="or-ai"><button type="button" data-or-suggest="${r.id}">🤖 AI soạn gợi ý trả lời</button></div>`;
     return `<div class="or-ai"><b>🤖 Gợi ý · ${esc((data.intents || {})[r.ai_intent] || '')}${r.ai_package ? ' · ' + esc(r.ai_package) : ''}</b><p>${esc(r.ai_reply)}</p>${r.ai_next ? `<small>➡ ${esc(r.ai_next)}</small>` : ''}<span><button type="button" data-or-copy="${r.id}">Sao chép</button><button type="button" data-or-suggest="${r.id}">Soạn lại</button></span></div>`;
   }
+  // Chốt Care: #mã kịch bản; Top Zalo: nhãn TZ. Trưởng phòng thấy thêm tên nhân viên.
+  function campTag(c) {
+    const who = data && data.isManager && data.owners && data.owners[c.owner_id] ? ' · ' + esc(data.owners[c.owner_id]) : '';
+    return (c.tool === 'top_zalo' ? 'Top Zalo' : '#' + esc(c.cc_id)) + who;
+  }
   function drawCommission() {
+    $('.or-com').hidden = !(data && data.isManager);
     const rows = (data && data.commission) || [];
     $('[data-or-com]').innerHTML = rows.map((r, i) => `<tr><td><input data-com-s="${i}" value="${esc(r.service)}" maxlength="120"></td><td><input data-com-a="${i}" value="${esc(r.amount)}" inputmode="numeric"></td><td><input data-com-u="${i}" value="${esc(r.unit)}" maxlength="40"></td><td><button type="button" data-com-del="${i}">✕</button></td></tr>`).join('');
   }
@@ -68,10 +74,10 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     const camp = new Map(data.campaigns.map(c => [c.id, c]));
     const replies = data.replies.filter(r => ids.has(r.campaign_id));
     $('[data-or-replies]').innerHTML = replies.length ? replies.map(r => { const c = camp.get(r.campaign_id) || {}; return `<tr><td><b>${esc(r.name || r.phone)}</b><small>${esc(r.phone)} · ${SEG[c.segment] || ''}${c.is_test ? ' · thử' : ''}</small><small>${esc([r.model, r.category].filter(Boolean).join(' · '))}</small>${r.offer ? `<small>Gợi ý: ${esc(r.offer)}</small>` : ''}${r.address ? `<small>📍 ${esc(r.address)}</small>` : ''}</td>
-      <td>“${esc(r.reply_text)}”<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>#${esc(c.cc_id)} ${esc(c.name || '')}</small>${aiBox(r)}</td>
+      <td>“${esc(r.reply_text)}”<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>${campTag(c)} ${esc(c.name || '')}</small>${aiBox(r)}</td>
       <td><select data-or-id="${r.id}">${Object.entries(data.statuses).map(([k, v]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-or-note="${r.id}" value="${esc(r.note)}" placeholder="Ghi chú" maxlength="1000"></td></tr>`; }).join('')
       : '<tr><td colspan="3">Chưa có phản hồi nào.</td></tr>';
-    $('[data-or-camps]').innerHTML = s.camps.length ? s.camps.map(c => { const b = s.byCamp[c.id] || { contacts: 0, replied: 0 }; return `<tr><td><b>#${esc(c.cc_id)}</b> ${esc(c.name)}<small>${SEG[c.segment]}${c.is_test ? ' · gửi thử' : ''} · ${time(c.started_at)}${c.created_by ? ' · ' + esc(c.created_by) : ''}</small></td><td>${n(c.phones_count || b.contacts)}</td><td>${c.sent_success == null ? '—' : n(c.sent_success)}${c.sent_failed ? `<small>lỗi ${n(c.sent_failed)}</small>` : ''}</td><td>${n(b.replied)}<small>${pct(b.replied, c.sent_success || b.contacts)}</small></td></tr>`; }).join('')
+    $('[data-or-camps]').innerHTML = s.camps.length ? s.camps.map(c => { const b = s.byCamp[c.id] || { contacts: 0, replied: 0 }; return `<tr><td><b>${campTag(c)}</b> ${esc(c.name)}<small>${SEG[c.segment]}${c.is_test ? ' · gửi thử' : ''} · ${time(c.started_at)}${c.created_by ? ' · ' + esc(c.created_by) : ''}</small></td><td>${n(c.phones_count || b.contacts)}</td><td>${c.sent_success == null ? '—' : n(c.sent_success)}${c.sent_failed ? `<small>lỗi ${n(c.sent_failed)}</small>` : ''}</td><td>${n(b.replied)}<small>${pct(b.replied, c.sent_success || b.contacts)}</small></td></tr>`; }).join('')
       : '<tr><td colspan="4">Chưa có chiến dịch. Ra lệnh /gui trên Telegram để bắt đầu.</td></tr>';
     const models = Object.entries(s.byModel).sort((a, b) => b[1].contacts - a[1].contacts);
     $('[data-or-models]').innerHTML = models.length ? models.map(([m, b]) => `<tr><td>${esc(m)}</td><td>${n(b.contacts)}</td><td>${n(b.replied)}</td><td>${pct(b.replied, b.contacts)}</td></tr>`).join('') : '<tr><td colspan="4">—</td></tr>';
