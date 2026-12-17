@@ -1,1 +1,4 @@
 *.pdf binary
+
+# Gói cập nhật GM Scanner: giữ nguyên từng byte (mã kiểm tra SHA-256)
+public/gm-update/** -text

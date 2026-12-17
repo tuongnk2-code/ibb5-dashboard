@@ -25,7 +25,9 @@ const files = [];
 fs.rmSync(out, { recursive: true, force: true });
 const list = [];
 for (const rel of files.sort()) {
-  const buf = fs.readFileSync(path.join(src, rel));
+  let buf = fs.readFileSync(path.join(src, rel));
+  // chuẩn hóa xuống dòng LF cho file chữ: Git trên Windows tự đổi CRLF, làm lệch mã kiểm tra
+  if (/\.(js|mjs|json|html|css|txt)$/i.test(rel)) buf = Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
   fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
   fs.writeFileSync(path.join(out, rel), buf);
   list.push({ path: rel, size: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') });

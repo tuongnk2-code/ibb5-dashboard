@@ -2,7 +2,7 @@
  "version": "3.3.1",
  "name": "Quét Google Maps theo Phường/Xã",
  "notes": "Thêm nút Cập nhật 1 chạm",
- "publishedAt": "2026-12-17T07:53:43.803Z",
+ "publishedAt": "2026-12-17T07:56:54.879Z",
  "files": [
   {
    "path": "app.css",
@@ -271,8 +271,8 @@
   },
   {
    "path": "manifest.json",
-   "size": 1899,
-   "sha256": "466413581856a58be50b05af01e3742be3f6e953a2f774114b6a35aeab5ac830"
+   "size": 1857,
+   "sha256": "8f63282b15569c59ccf3cf766a13aa4341ce136cdbf94a5e3cbbbd3e6254b345"
   },
   {
    "path": "outreach.js",
