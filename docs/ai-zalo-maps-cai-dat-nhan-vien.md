@@ -6,7 +6,7 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 ## A. Trưởng phòng chuẩn bị (trên máy TP)
 
 1. **Cấp tài khoản GM Scanner** cho nhân viên: mở GM Scanner → mục **Cấp tài khoản** → tạo tài khoản (vd `bachnd7`) và mật khẩu. Mỗi tài khoản chỉ dùng trên 1 máy.
-2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.1.0.zip` (bản mới nhất trong thư mục Downloads của máy TP).
+2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.1.1.zip` (bản mới nhất trong thư mục Downloads của máy TP).
 3. Kiểm tra nhân viên đã có:
    - Tài khoản dashboard IBB5 (vd `DNG.BachND7`).
    - **Tài khoản Chốt Care riêng** (nếu chạy Chốt Care) hoặc phần mềm Top Zalo.
@@ -45,7 +45,7 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 
 ## E. Lưu ý
 
-- **Mỗi nhân viên một tài khoản Chốt Care riêng.** Hai người dùng chung một tài khoản Chốt Care thì chỉ máy nhận trước mới ghi nhận được chiến dịch.
+- **Mỗi nhân viên một tài khoản Chốt Care riêng** (TP chốt 17/12/2026). Hai máy cùng đăng nhập một tài khoản Chốt Care thì chiến dịch chỉ ghi cho máy nhận trước; TP có thể chuyển chủ, máy kia tự ngừng theo dõi.
 - **Giữ Chrome mở** trong giờ làm việc. Máy tắt thì phản hồi được báo khi mở lại, và hệ thống tính giờ chờ từ lúc phát hiện (không phạt nhân viên vì máy tắt).
 - Số đã có người khác trong phòng nhắn trong **60 ngày**: kịch bản quét Maps và file Top Zalo tự bỏ; chiến dịch Chốt Care tự nạp thì bot báo để biết.
 - **Mất mã kết nối / đổi máy**: trên dashboard bấm **Gỡ** máy cũ → **＋ Kết nối GM Scanner** lấy mã mới. Mỗi người tối đa 3 máy.
