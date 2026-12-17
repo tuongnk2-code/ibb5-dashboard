@@ -43,7 +43,21 @@ Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
 | Khách trả lời | Bot tự báo | Gõ `/phanhoi <SĐT> <nội dung>` |
 | Đã trả lời khách | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard |
 
-## E. Lưu ý
+## E. Cập nhật GM Scanner lên bản mới (quan trọng)
+
+**Luôn cập nhật vào ĐÚNG thư mục đang cài** – không bấm "Tải tiện ích đã giải nén" với thư mục mới.
+Mỗi thư mục mới là một tiện ích mới đối với Chrome: mất đăng nhập, mất mã kết nối, đổi **mã máy** → GM Scanner báo *"Tài khoản đã được dùng trên máy khác"*.
+
+1. Giải nén file zip bản mới ra chỗ tạm.
+2. Chép **đè toàn bộ** file vào thư mục đang cài (vd `C:\GMScanner`), chọn *Thay thế*.
+3. Mở `chrome://extensions` → bấm nút **⟳** ở thẻ GM Scanner → số phiên bản đổi sang bản mới.
+
+**Lỡ cài sang thư mục mới** (báo "đã được dùng trên máy khác"):
+1. TP: trên GM Scanner máy TP → **Cấp tài khoản** → tài khoản của nhân viên → **Reset máy**.
+2. Nhân viên: xóa thẻ GM Scanner cũ (nếu còn), đăng nhập lại GM Scanner ở bản mới.
+3. Dashboard → AI Zalo Maps: **Gỡ** máy cũ → **＋ Kết nối GM Scanner** → dán mã mới vào nút **📱 Telegram**.
+
+## F. Lưu ý
 
 - **Mỗi nhân viên một tài khoản Chốt Care riêng** (TP chốt 17/12/2026). Hai máy cùng đăng nhập một tài khoản Chốt Care thì chiến dịch chỉ ghi cho máy nhận trước; TP có thể chuyển chủ, máy kia tự ngừng theo dõi.
 - **Giữ Chrome mở** trong giờ làm việc. Máy tắt thì phản hồi được báo khi mở lại, và hệ thống tính giờ chờ từ lúc phát hiện (không phạt nhân viên vì máy tắt).
