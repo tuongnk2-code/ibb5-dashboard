@@ -196,7 +196,8 @@ export function createOfficeGL(host, { onDesk } = {}) {
     if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 64), glow(0x34d399, { opacity: 0.7, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
     const dot = '#' + sc.toString(16).padStart(6, '0');
-    const badge = it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : '';
+    const nosync = it.d.sync && !it.d.sync.ok ? `<em class="late" title="${(it.d.sync.miss || []).join(' · ')}">⚠ chưa đồng bộ</em>` : '';
+    const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : '';
     const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15, 0));
     lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name].filter(Boolean).join(' · ');
     g.add(lb);

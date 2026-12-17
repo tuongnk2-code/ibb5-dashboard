@@ -7,6 +7,8 @@ import { teamOf } from '../js/dailyReportModel.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
+import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
+import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -58,6 +60,11 @@ export async function notifyProfile(admin, profileId, text) {
   const chat = await chatOf(admin, profileId);
   if (chat) await tgText(admin, chat, text);
   return !!chat;
+}
+// Báo tất cả Trưởng phòng (trừ chính người vi phạm)
+export async function notifyManagers(admin, exceptId, text) {
+  const bosses = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
+  for (const b of bosses) if (b.id !== exceptId) await notifyProfile(admin, b.id, text).catch(() => false);
 }
 async function logEvent(admin, profileId, kind, text) {
   await admin.from('zm_events').insert({ profile_id: profileId, kind: str(kind, 30), text: str(text, 500) });
@@ -121,7 +128,8 @@ export const TOPZALO_SCRIPT_HELP = [
   '   • Từ phiên quét Maps: /gui 1 khtn (1 = phiên trong /lichsu) → /xacnhan → bot gửi file để nhập vào Top Zalo.',
   '   • Data có sẵn: gửi file Excel/CSV vào đây trước khi nạp Top Zalo (gõ /nap xem chi tiết).',
   '3️⃣ Chạy chiến dịch trên Top Zalo.',
-  '4️⃣ Khách trả lời: /phanhoi <SĐT> <nội dung>, hoặc gửi file Excel khách đã trả lời với chú thích "phanhoi".',
+  '4️⃣ BẮT BUỘC bật máy "Theo dõi Top Zalo" (dashboard → Nhân Sự Số → Kết nối Top Zalo): khách nhắn trên Top Zalo tự đồng bộ về dashboard, khách trả lời tự nhắc 5/10/15 phút, nhắn lại khách là tự ghi nhận đã xử lý.',
+  '   Máy theo dõi tắt: dashboard báo "chưa đồng bộ". Tạm thời ghi tay: /phanhoi <SĐT> <nội dung>, xử lý xong /xong <SĐT>.',
   '',
   'Muốn đổi sang Chốt Care: /congcu chotcare',
 ].join('\n');
@@ -140,10 +148,20 @@ async function linkByChat(admin, chatId) {
   return checked(await admin.from('zm_telegram_links').select('profile_id,profiles(id,role,full_name,acc)').eq('chat_id', chatId).maybeSingle());
 }
 async function activeDevice(admin, profileId) {
-  const rows = checked(await admin.from('zm_devices').select('id,tool,last_seen,status,version').eq('profile_id', profileId).is('revoked_at', null).order('last_seen', { ascending: false, nullsFirst: false }).limit(1));
+  const rows = checked(await admin.from('zm_devices').select('id,tool,last_seen,status,version').eq('profile_id', profileId).is('revoked_at', null).not('name', 'like', TZ_NAME + '%').order('last_seen', { ascending: false, nullsFirst: false }).limit(1));
   return rows[0] || null;
 }
 const online = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < ONLINE_MS);
+const watchOnline = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < 12 * 60_000);   // máy theo dõi báo về ít nhất 5 phút/lần
+// Đồng bộ bắt buộc: dùng Top Zalo thì phải có máy theo dõi đang chạy; dùng Chốt Care thì GM Scanner phải đang kết nối
+export function syncState(d, w, campsToday = []) {
+  const usesTz = d?.tool === 'top_zalo' || campsToday.some(c => c.tool === 'top_zalo');
+  const usesCc = (!d || d.tool === 'chot_care') && campsToday.some(c => c.tool === 'chot_care');
+  const miss = [];
+  if (usesTz && !watchOnline(w)) miss.push(w ? 'Máy theo dõi Top Zalo đang tắt' : 'Chưa cài máy theo dõi Top Zalo');
+  if (usesCc && !online(d)) miss.push('GM Scanner mất kết nối');
+  return { ok: !miss.length, miss, need: usesTz || usesCc };
+}
 const ago = t => { if (!t) return 'chưa kết nối lần nào'; const s = Math.round((Date.now() - Date.parse(t)) / 1000); return s < 90 ? `${s} giây trước` : s < 5400 ? `${Math.round(s / 60)} phút trước` : `${Math.round(s / 3600)} giờ trước`; };
 
 // POST ?mode=tg – Telegram webhook
@@ -229,11 +247,11 @@ async function recordManualReply(admin, pid, args) {
   const rows = camps.length ? checked(await admin.from('outreach_contacts').select('id,name,status,reply_count,first_reply_at').in('campaign_id', camps.map(c => c.id)).eq('phone', phone).order('id', { ascending: false }).limit(1)) : [];
   if (!rows.length) return `Không thấy ${phone} trong các chiến dịch của bạn.`;
   const r = rows[0], now = new Date().toISOString();
-  // Top Zalo: nhân viên tự ghi nhận nghĩa là đang xử lý khách → không tính nhắc 5/10/15 phút
-  checked(await admin.from('outreach_contacts').update({ reply_text: str(m[2], 1000) || '(khách đã trả lời)', last_reply_at: now, handled_at: now, first_reply_at: r.first_reply_at || now,
+  // Bộ quy tắc khóa: ghi nhận phản hồi = bắt đầu tính giờ nhắc 5/10/15 phút, chỉ dừng khi /xong hoặc đã nhắn lại khách
+  checked(await admin.from('outreach_contacts').update({ reply_text: str(m[2], 1000) || '(khách đã trả lời)', last_reply_at: now, first_reply_at: r.first_reply_at || now,
     reply_count: (r.reply_count || 0) + 1, status: ['sent', 'replied'].includes(r.status) ? 'replied' : r.status, updated_at: now }).eq('id', r.id));
   await logEvent(admin, pid, 'reply', `Khách ${r.name || phone} phản hồi`);
-  return `✅ Đã ghi nhận phản hồi của ${r.name || phone}. Cập nhật trạng thái trên dashboard khi có kết quả.`;
+  return `✅ Đã ghi nhận phản hồi của ${r.name || phone}. Trả lời khách xong gõ: /xong ${phone} (quá ${REPLY_RULES.escalate} phút hệ thống báo Trưởng phòng).`;
 }
 
 // /xong <SĐT>: đã trả lời khách → dừng nhắc. Không có SĐT: liệt kê các phản hồi đang chờ.
@@ -348,13 +366,16 @@ export async function officeData(admin, caller) {
   const ownerOf = new Map(waitCamps.length ? checked(await admin.from('outreach_campaigns').select('id,owner_id').in('id', waitCamps)).map(c => [c.id, c.owner_id]) : []);
   const replies = realCamps.length ? checked(await admin.from('outreach_contacts').select('campaign_id,status').in('campaign_id', realCamps.map(c => c.id)).neq('status', 'sent')) : [];
   const desks = profiles.map(p => {
-    const d = devices.filter(x => x.profile_id === p.id).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
+    const w = devices.filter(x => x.profile_id === p.id && isWatch(x)).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
+    const d = devices.filter(x => x.profile_id === p.id && !isWatch(x)).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
     // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
     const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
     const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, team: teamOf(p), telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
+      watch: w ? { online: watchOnline(w), last_seen: w.last_seen, status: w.status } : null,
+      sync: syncState(d, w, mine),
       flow,
       assigns: p.role === 'manager' ? assignsOf(p.id) : [],
       imports: mine.filter(c => c.source === 'import').length,
@@ -368,7 +389,8 @@ export async function officeData(admin, caller) {
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   return { isManager, desks, campaigns, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
-    myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, online: online(d) })),
+    myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, watch: isWatch(d), online: isWatch(d) ? watchOnline(d) : online(d) })),
+    rules: REPLY_RULES_LINES,
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };
 }
 
@@ -403,8 +425,9 @@ export async function zaloMapsUser(req, res, admin, caller) {
     const n = checked(await admin.from('zm_devices').select('id', { count: 'exact', head: false }).eq('profile_id', caller.id).is('revoked_at', null)).length;
     if (n >= 3) return fail(400, 'Mỗi người tối đa 3 máy. Gỡ máy cũ trước khi thêm.');
     const key = 'zm_' + randomBytes(24).toString('base64url');
-    checked(await admin.from('zm_devices').insert({ profile_id: caller.id, name: str(b.name, 60) || 'GM Scanner', key_hash: sha(key), tool: Object.hasOwn(TOOLS, b.tool) ? b.tool : 'chot_care' }));
-    await logEvent(admin, caller.id, 'device', 'Thêm máy GM Scanner');
+    const watch = b.kind === 'tz';
+    checked(await admin.from('zm_devices').insert({ profile_id: caller.id, name: watch ? `${TZ_NAME} ${new Date().toLocaleDateString('vi-VN')}` : (str(b.name, 60).replace(new RegExp('^' + TZ_NAME), '') || 'GM Scanner'), key_hash: sha(key), tool: watch ? 'top_zalo' : (Object.hasOwn(TOOLS, b.tool) ? b.tool : 'chot_care') }));
+    await logEvent(admin, caller.id, 'device', watch ? 'Thêm máy theo dõi Top Zalo' : 'Thêm máy GM Scanner');
     return res.status(200).json({ key });
   }
   if (b.op === 'revoke' || b.op === 'tool') {
@@ -422,7 +445,7 @@ export async function zaloMapsUser(req, res, admin, caller) {
 export async function deviceAuth(req, admin) {
   const key = String(req.headers['x-device-key'] || '');
   if (key.length < 32 || key.length > 200) return null;
-  const d = checked(await admin.from('zm_devices').select('id,profile_id,tool').eq('key_hash', sha(key)).is('revoked_at', null).maybeSingle());
+  const d = checked(await admin.from('zm_devices').select('id,profile_id,tool,name').eq('key_hash', sha(key)).is('revoked_at', null).maybeSingle());
   return d || null;
 }
 
@@ -478,6 +501,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest } = {})
         checked(await admin.from('zm_scans').upsert({ ...row, profile_id: pid }, { onConflict: 'profile_id,job_id' }));
         return res.status(200).json({ ok: true });
       }
+      case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS }));
       case 'ingest': return ingest(req, res, admin, pid);
       default: return fail(400, 'Thao tác không hợp lệ.');
     }

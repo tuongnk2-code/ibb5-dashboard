@@ -95,9 +95,10 @@ export function installZaloMapsOffice(root, place) {
       : `<span>Chưa liên kết</span><button type="button" class="pri" data-zm="link">Liên kết Telegram</button>`}
       ${secret?.code ? `<div class="zm-secret">Mở Telegram, nhắn cho <a href="https://t.me/${esc(data.bot)}" target="_blank" rel="noopener noreferrer">${esc(bot)}</a>: <code>/lienket ${esc(secret.code)}</code> <small>(hết hạn sau 10 phút)</small></div>` : ''}</div>
      <div class="zm-card"><b>💻 Máy GM Scanner</b>${devs.length ? devs.map(d => `<div class="zm-dev"><i class="${d.online ? 'on' : ''}"></i>${esc(d.name)} · ${d.online ? 'đang kết nối' : ago(d.last_seen)}${d.version ? ' · v' + esc(d.version) : ''}
-       <select data-zm-tool="${esc(d.id)}" aria-label="Công cụ gửi">${Object.entries(TOOL).map(([k, v]) => `<option value="${k}"${k === d.tool ? ' selected' : ''}>${v}</option>`).join('')}</select><button type="button" data-zm-revoke="${esc(d.id)}">Gỡ</button></div>`).join('') : '<span>Chưa có máy</span>'}
-      <button type="button" class="pri" data-zm="device">＋ Kết nối GM Scanner</button>
-      ${secret?.key ? `<div class="zm-secret">Mã kết nối (chỉ hiện 1 lần): <code>${esc(secret.key)}</code> <button type="button" data-zm="copy">Sao chép</button><small>Mở GM Scanner → nút 📱 Telegram → dán mã → bật "Điều khiển từ xa" → Lưu.</small></div>` : ''}</div>`;
+       ${d.watch ? '' : `<select data-zm-tool="${esc(d.id)}" aria-label="Công cụ gửi">${Object.entries(TOOL).map(([k, v]) => `<option value="${k}"${k === d.tool ? ' selected' : ''}>${v}</option>`).join('')}</select>`}<button type="button" data-zm-revoke="${esc(d.id)}">Gỡ</button></div>`).join('') : '<span>Chưa có máy</span>'}
+      <button type="button" class="pri" data-zm="device">＋ Kết nối GM Scanner</button> <button type="button" class="pri" data-zm="tzwatch" title="Bắt buộc khi chạy chiến dịch bằng Top Zalo">＋ Kết nối Top Zalo</button>
+      ${secret?.key ? `<div class="zm-secret">Mã kết nối (chỉ hiện 1 lần): <code>${esc(secret.key)}</code> <button type="button" data-zm="copy">Sao chép</button><small>${secret.watch ? 'Tải <a href="/downloads/TheoDoiTopZalo.zip" download>TheoDoiTopZalo.zip</a> → giải nén → bấm đúp CAI-DAT.bat → dán mã này. Chỉ cài 1 lần, máy tự chạy khi mở Windows.' : 'Mở GM Scanner → nút 📱 Telegram → dán mã → bật "Điều khiển từ xa" → Lưu.'}</small></div>` : ''}</div>
+     ${data.rules ? `<div class="zm-card zm-rules"><b>🔒 Quy tắc phản hồi & đồng bộ</b><small>Áp dụng toàn phòng · chỉ Trưởng phòng thay đổi</small><ul>${data.rules.map(r => `<li>${esc(r)}</li>`).join('')}<li>Chạy chiến dịch bắt buộc đồng bộ về dashboard: Chốt Care qua GM Scanner, Top Zalo qua máy theo dõi. Thiếu là robot báo "chưa đồng bộ".</li></ul></div>` : ''}`;
   }
   function draw() {
     if (!data) return;
@@ -138,6 +139,7 @@ export function installZaloMapsOffice(root, place) {
       <div class="zm-avatar"><span class="zm-bot"><i></i><i></i></span><em class="zm-radar"></em></div>
       <b>${esc(d.acc || short(d.name))}</b><small>${esc(s.label)}</small>
       <div class="zm-tags">${d.device ? `<span>${TOOL[d.device.tool]}</span>` : ''}${d.telegram ? '<span>Telegram</span>' : '<span class="no">Chưa Telegram</span>'}</div>
+      ${d.sync && !d.sync.ok ? `<div class="zm-wait late">⚠ Chưa đồng bộ: ${esc(d.sync.miss.join(' · '))}</div>` : ''}
       ${d.waiting || d.late ? `<div class="zm-wait${d.late ? ' late' : ''}">${d.waiting ? '⏳ ' + n(d.waiting) + ' phản hồi chờ' : ''}${d.waiting && d.late ? ' · ' : ''}${d.late ? '🚨 ' + n(d.late) + ' quá 15p' : ''}</div>` : ''}
       ${(() => { const fl = flowSteps(d); return fl ? `<div class="zm-flow${fl.imp ? ' imp' : ''}">${fl.steps.map(s => `<span class="${s.s}" title="${esc(s.l)}${s.v ? ': ' + esc(s.v) : ''}">${esc(s.l.split(' ')[0])}<em>${esc(s.l.split(' ').slice(1).join(' '))}</em><i>${esc(s.v || '–')}</i></span>`).join('<b>›</b>')}</div>` : ''; })()}
       <div class="zm-today"><span>${n(d.today.campaigns)} CD</span><span>${n(d.today.phones)} số</span><span>${n(d.today.replies)} PH</span></div></div>`;
@@ -226,6 +228,7 @@ export function installZaloMapsOffice(root, place) {
       if (b.dataset.zm === 'xlsx') { if (statsData) await exportStatsXlsx(statsData); return; }
       if (b.dataset.zm === 'link') { const r = await api({ op: 'link-code' }); secret = { code: r.code }; if (r.bot) data.bot = r.bot; drawMe(); return; }
       if (b.dataset.zm === 'unlink') { if (!confirm('Hủy liên kết Telegram với tài khoản này?')) return; await api({ op: 'unlink' }); secret = null; return load(); }
+      if (b.dataset.zm === 'tzwatch') { const r = await api({ op: 'device-key', kind: 'tz' }); secret = { key: r.key, watch: true }; await load(); return; }
       if (b.dataset.zm === 'device') { const r = await api({ op: 'device-key', name: 'GM Scanner ' + new Date().toLocaleDateString('vi-VN') }); secret = { key: r.key }; await load(); return; }
       if (b.dataset.zm === 'copy') { await navigator.clipboard.writeText(secret.key); msg('Đã sao chép mã kết nối.'); return; }
       if (b.dataset.zmRevoke) { if (!confirm('Gỡ máy này? Máy sẽ không nhận lệnh nữa.')) return; await api({ op: 'revoke', id: b.dataset.zmRevoke }); return load(); }

@@ -60,5 +60,6 @@ test('reply file: caption "phanhoi" records replies for the staff member\'s own 
   assert.match(text, /1 số không có/);
   assert.equal(updates[0].reply_text, 'cho xin báo giá');
   assert.equal(updates[0].status, 'replied');
-  assert.ok(updates[0].handled_at);
+  assert.equal(updates[0].handled_at, undefined);   // quy tắc khóa: ghi nhận phản hồi = bắt đầu tính giờ nhắc, chưa phải đã xử lý
+  assert.ok(updates[0].last_reply_at);
 });

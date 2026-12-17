@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { REPLY_RULES, parseTzRow, sameText, minutesOf } from '../js/zaloMapsRules.js';
+import { planTz, isWatch } from '../api/_zaloMapsTopZalo.js';
+import { syncState } from '../api/_zaloMaps.js';
+
+test('Bộ quy tắc khóa: 5/10/15 phút, không sửa được lúc chạy, khớp hàm nhắc trên Supabase', () => {
+  assert.deepEqual([REPLY_RULES.remind1, REPLY_RULES.remind2, REPLY_RULES.escalate], [5, 10, 15]);
+  assert.ok(Object.isFrozen(REPLY_RULES));
+  assert.throws(() => { 'use strict'; REPLY_RULES.escalate = 60; });
+  const sql = readFileSync(new URL('../supabase/ai-zalo-maps-sla.sql', import.meta.url), 'utf8');
+  assert.match(sql, new RegExp(`mins >= ${REPLY_RULES.escalate} then 3 when r.mins >= ${REPLY_RULES.remind2} then 2`));
+  assert.match(sql, new RegExp(`interval '${REPLY_RULES.remind1} minutes'`));
+});
+
+test('Đọc dòng trò chuyện Top Zalo (như ảnh anh gửi)', () => {
+  const now = new Date('2026-12-16T10:30:00Z');
+  assert.deepEqual(parseTzRow(['Vũ Loan-0982597656', '48 phút', 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại'], now),
+    { phone: '0982597656', name: 'Vũ Loan', preview: 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại', own: false, mins: 48, unread: 0 });
+  const own = parseTzRow(['Quốc Thắng-0397187813', '18 phút', 'Bạn: Hình ảnh'], now);
+  assert.equal(own.own, true); assert.equal(own.preview, 'Hình ảnh');
+  assert.equal(parseTzRow(['Sự Nguyễn-0974010123', 'Chưa có tin nhắn'], now), null);
+  assert.equal(parseTzRow(['CHỢ CHUNG CƯ H...', '18 phút', 'Nguyenthihue: Khách vừa chia'], now), null);   // nhóm: không có SĐT
+  assert.equal(parseTzRow(['Mĩ Tuyền-0965355679', '35 phút', 'Bạn: Hình ảnh', 'Ngọc Linh-0989568011'], now).phone, '0965355679');
+  assert.equal(minutesOf('16:33', new Date('2026-12-16T09:40:00Z')), 7);   // 16:40 giờ VN
+  assert.ok(sameText('Khách vừa chia ...', 'Khách vừa chia sẻ ảnh'));
+});
+
+test('Quyết định đồng bộ / phản hồi / đã xử lý', () => {
+  const now = Date.parse('2026-12-16T10:00:00Z');
+  const items = [
+    { phone: '0982597656', preview: 'em xem ai làm', own: false, mins: 3 },
+    { phone: '0397187813', preview: 'Hình ảnh', own: true, mins: 1 },
+    { phone: '0909000111', preview: 'cho hỏi giá', own: false, mins: 0 },
+    { phone: '0965355679', preview: 'ok em', own: false, mins: 9 },
+  ];
+  const contacts = [
+    { id: 1, phone: '0982597656', reply_text: null, last_reply_at: null },
+    { id: 2, phone: '0397187813', reply_text: 'alo', last_reply_at: '2026-12-16T09:50:00Z', handled_at: null },
+    { id: 4, phone: '0965355679', reply_text: 'ok em', last_reply_at: '2026-12-16T09:51:00Z' },
+  ];
+  const p = planTz(items, contacts, now);
+  assert.deepEqual(p.missing.map(i => i.phone), ['0909000111']);           // chưa có trên dashboard → tự đồng bộ
+  assert.equal(p.replies.length, 1);
+  assert.equal(p.replies[0].at, '2026-12-16T09:57:00.000Z');               // tính từ lúc khách nhắn (3 phút trước)
+  assert.deepEqual(p.handled.map(h => h.c.id), [2]);                        // đã nhắn lại → dừng nhắc
+});
+
+test('Đồng bộ bắt buộc: thiếu máy theo dõi / GM Scanner là báo chưa đồng bộ', () => {
+  const fresh = new Date().toISOString(), old = new Date(Date.now() - 3600e3).toISOString();
+  assert.equal(isWatch({ name: 'Theo dõi Top Zalo 17/12/2026' }), true);
+  assert.deepEqual(syncState({ tool: 'top_zalo', last_seen: fresh }, null, []).miss, ['Chưa cài máy theo dõi Top Zalo']);
+  assert.equal(syncState({ tool: 'top_zalo', last_seen: fresh }, { last_seen: fresh }, []).ok, true);
+  assert.deepEqual(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care' }]).miss, ['GM Scanner mất kết nối']);
+  assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, []).ok, true);                 // không chạy chiến dịch → không bắt
+});

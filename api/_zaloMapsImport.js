@@ -126,11 +126,11 @@ export async function importRepliesFile(admin, { pid, doc }, deps) {
   for (const c of list) {
     const r = byPhone.get(c.phone);
     if (!r) continue;
-    checked(await admin.from('outreach_contacts').update({ reply_text: c.text || '(khách đã trả lời)', last_reply_at: now, handled_at: now, first_reply_at: r.first_reply_at || now,
+    checked(await admin.from('outreach_contacts').update({ reply_text: c.text || '(khách đã trả lời)', last_reply_at: now, first_reply_at: r.first_reply_at || now,
       reply_count: (r.reply_count || 0) + 1, status: ['sent', 'replied'].includes(r.status) ? 'replied' : r.status, updated_at: now }).eq('id', r.id));
     ok++;
   }
   if (ok) await deps.logEvent(admin, pid, 'reply', `Ghi nhận ${ok} khách phản hồi từ Top Zalo`);
   const miss = list.length - ok;
-  return [`✅ Đã ghi nhận ${ok} khách phản hồi.`, miss ? `• ${miss} số không có trong chiến dịch nào của bạn – bỏ qua.` : '', 'Cập nhật kết quả (đồng ý tư vấn / ký HĐ…) trên dashboard khi có.'].filter(Boolean).join('\n');
+  return [`✅ Đã ghi nhận ${ok} khách phản hồi.`, miss ? `• ${miss} số không có trong chiến dịch nào của bạn – bỏ qua.` : '', 'Trả lời từng khách xong gõ /xong <SĐT> – quá 15 phút chưa xử lý hệ thống báo Trưởng phòng.'].filter(Boolean).join('\n');
 }

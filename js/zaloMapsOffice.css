@@ -227,3 +227,6 @@
 .zm-stats tr.zm-team-h td{background:#1e3a66;color:#ffd166;font-weight:800;text-align:left;padding:5px 8px;letter-spacing:.3px}
 .zm-stats tr.zm-team-t th,.zm-stats tr.zm-team-t td{background:#ffffff10;font-weight:800}
 .zm-floor-team{grid-column:1/-1;margin:6px 0 0;color:#ffd166;font-size:12.5px;font-weight:800;border-bottom:1px solid #ffffff22;padding-bottom:3px}
+.zm-rules ul{margin:4px 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:#dbe8fb}
+.zm-rules small{color:#ffd166;margin-left:8px}
+.zm-rules{grid-column:1/-1;display:block}
