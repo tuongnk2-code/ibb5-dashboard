@@ -191,7 +191,7 @@ export async function outreachManager(req, res, admin, caller) {
   const campaigns = checked(await cq);
   const ids = campaigns.map(c => c.id);
   if (!ids.length) return res.status(200).json({ campaigns: [], contacts: [], replies: [], owners: {}, isManager, statuses: OUTREACH_STATUS, intents: INTENT_TEXT, commission: await commissionOf(admin) });
-  const owners = Object.fromEntries(checked(await admin.from('profiles').select('id,full_name').in('id', [...new Set(campaigns.map(c => c.owner_id).filter(Boolean))])).map(p => [p.id, p.full_name]));
+  const owners = Object.fromEntries(checked(await admin.from('profiles').select('id,full_name,acc').in('id', [...new Set(campaigns.map(c => c.owner_id).filter(Boolean))])).map(p => [p.id, p.acc || p.full_name]));
   const light = [];
   for (let p = 0; p < 20; p++) {
     const part = checked(await admin.from('outreach_contacts').select('campaign_id,status,model,province').in('campaign_id', ids).order('id').range(p * 1000, p * 1000 + 999));

@@ -286,8 +286,8 @@ export async function officeData(admin, caller) {
       late: late.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       today: { campaigns: mine.length, phones: mine.reduce((s, c) => s + (c.phones_count || 0), 0), replies: replies.filter(r => mineIds.has(r.campaign_id)).length } };
   });
-  const names = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
-  return { isManager, desks, events: events.map(e => ({ ...e, name: names[e.profile_id] || '' })),
+  const names = Object.fromEntries(profiles.map(p => [p.id, p.full_name])), accs = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
+  return { isManager, desks, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, online: online(d) })),
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };
 }
@@ -305,7 +305,12 @@ async function overviewText(admin) {
 // GET/POST ?mode=zm (đăng nhập dashboard)
 export async function zaloMapsUser(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
-  if (req.method === 'GET') return res.status(200).json(await officeData(admin, caller));
+  if (req.method === 'GET') {
+    const q = req.query || {};
+    if (q.view === 'stats') return res.status(200).json(await statsData(admin, caller, q));
+    if (q.view === 'map') return res.status(200).json(await mapData(admin, caller, q));
+    return res.status(200).json(await officeData(admin, caller));
+  }
   if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
   const b = req.body || {};
   if (b.op === 'link-code') {
@@ -386,6 +391,12 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest } = {})
         for (const r of blocked) { const n = (owners.find(o => o.id === r.owner_id) || {}).full_name || 'người khác'; byOwner[n] = (byOwner[n] || 0) + 1; }
         return res.status(200).json({ ok: true, allowed: rows.filter(r => r.allowed).map(r => r.phone), blocked: blocked.length, byOwner });
       }
+      case 'scan': {                // khu vực vừa quét → bản đồ nhiệt
+        const row = scanRow(b);
+        if (!row) return fail(400, 'Dữ liệu phiên quét không hợp lệ.');
+        checked(await admin.from('zm_scans').upsert({ ...row, profile_id: pid }, { onConflict: 'profile_id,job_id' }));
+        return res.status(200).json({ ok: true });
+      }
       case 'ingest': return ingest(req, res, admin, pid);
       default: return fail(400, 'Thao tác không hợp lệ.');
     }
@@ -393,4 +404,81 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest } = {})
     console.error('zalo-maps device:', e.code || e.message);
     return fail(500, e.message?.startsWith('Telegram') || e.message?.startsWith('Chưa') ? e.message : 'Máy chủ chưa xử lý được yêu cầu.');
   }
+}
+
+// ---------------- Bản đồ nhiệt & thống kê ----------------
+const num = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
+const isoOf = v => { const d = new Date(typeof v === 'number' ? v : String(v || '')); return Number.isNaN(+d) ? null : d.toISOString(); };
+export function scanRow(b) {
+  const jobId = str(b.jobId, 40);
+  if (!jobId) return null;
+  const points = [];
+  for (const p of Array.isArray(b.points) ? b.points : []) {
+    const lat = num(p?.[0], 5, 25), lng = num(p?.[1], 100, 112);      // khung lãnh thổ Việt Nam
+    if (lat != null && lng != null) points.push([Math.round(lat * 1e4) / 1e4, Math.round(lng * 1e4) / 1e4]);
+    if (points.length >= 20000) break;
+  }
+  const arr = (v, n) => (Array.isArray(v) ? v : []).map(x => str(x, 80)).filter(Boolean).slice(0, n);
+  return { job_id: jobId, keywords: str(b.keywords, 500), area: str(b.area, 1000), street: str(b.street, 300),
+    provinces: arr(b.provinces, 70), wards: arr(b.wards, 300),
+    places: Math.max(0, Math.min(1e6, parseInt(b.places, 10) || 0)), phones: Math.max(0, Math.min(1e6, parseInt(b.phones, 10) || 0)),
+    points, started_at: isoOf(b.startedAt), finished_at: isoOf(b.finishedAt) || new Date().toISOString() };
+}
+// Khoảng ngày theo giờ Việt Nam: from/to dạng YYYY-MM-DD (mặc định hôm nay), tối đa 366 ngày
+export function rangeOf(q = {}) {
+  const ymd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null;
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  let from = ymd(q.from) || today, to = ymd(q.to) || from;
+  if (to < from) [from, to] = [to, from];
+  const a = Date.parse(from + 'T00:00:00+07:00'), z = Date.parse(to + 'T00:00:00+07:00') + 86400e3;
+  if (z - a > 366 * 86400e3) return rangeOf({ from, to: new Date(a + 365 * 86400e3 + 7 * 3600e3).toISOString().slice(0, 10) });
+  return { from, to, start: new Date(a).toISOString(), end: new Date(z).toISOString() };
+}
+async function scopeProfiles(admin, caller, q) {
+  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc'));
+  if (caller.role !== 'manager') profiles = profiles.filter(p => p.id === caller.id);
+  else if (q.who) profiles = profiles.filter(p => p.id === String(q.who));
+  return profiles;
+}
+async function pageAll(build) {
+  const out = [];
+  for (let i = 0; i < 50; i++) { const rows = checked(await build().range(i * 1000, i * 1000 + 999)); out.push(...rows); if (rows.length < 1000) break; }
+  return out;
+}
+export async function mapData(admin, caller, q) {
+  const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
+  const scans = ids.length ? checked(await admin.from('zm_scans').select('id,profile_id,keywords,area,street,provinces,wards,places,phones,points,started_at,finished_at')
+    .in('profile_id', ids).gte('finished_at', r.start).lt('finished_at', r.end).order('finished_at', { ascending: false }).limit(500)) : [];
+  const acc = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
+  return { range: r, isManager: caller.role === 'manager',
+    people: caller.role === 'manager' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [],
+    scans: scans.map(s => ({ ...s, acc: acc[s.profile_id] || '' })) };
+}
+export async function statsData(admin, caller, q) {
+  const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
+  if (!ids.length) return { range: r, rows: [] };
+  const [scans, camps, events] = await Promise.all([
+    admin.from('zm_scans').select('profile_id,places,phones').in('profile_id', ids).gte('finished_at', r.start).lt('finished_at', r.end).limit(5000).then(checked),
+    admin.from('outreach_campaigns').select('id,owner_id,source,tool,is_test,phones_count,sent_success,sent_failed').in('owner_id', ids).gte('started_at', r.start).lt('started_at', r.end).limit(5000).then(checked),
+    admin.from('zm_events').select('profile_id,kind,text').in('profile_id', ids).in('kind', ['sla']).gte('created_at', r.start).lt('created_at', r.end).limit(5000).then(checked),
+  ]);
+  // Phản hồi trong kỳ: tính theo ngày khách trả lời lần đầu (cả chiến dịch tạo trước kỳ)
+  const allCamps = checked(await admin.from('outreach_campaigns').select('id,owner_id,is_test').in('owner_id', ids).limit(10000));
+  const ownerOf = new Map(allCamps.filter(c => !c.is_test).map(c => [c.id, c.owner_id]));
+  const replies = ownerOf.size ? await pageAll(() => admin.from('outreach_contacts').select('campaign_id,status,first_reply_at,handled_at,sla_level')
+    .in('campaign_id', [...ownerOf.keys()]).gte('first_reply_at', r.start).lt('first_reply_at', r.end).order('id')) : [];
+  const WIN = ['agreed', 'assigned', 'won'];
+  const rows = profiles.map(p => {
+    const sc = scans.filter(s => s.profile_id === p.id), cs = camps.filter(c => c.owner_id === p.id && !c.is_test);
+    const rp = replies.filter(x => ownerOf.get(x.campaign_id) === p.id);
+    const sent = cs.reduce((s, c) => s + (c.sent_success || 0), 0);
+    return { id: p.id, acc: p.acc || '', name: p.full_name, role: p.role,
+      scans: sc.length, places: sc.reduce((s, x) => s + (x.places || 0), 0), placePhones: sc.reduce((s, x) => s + (x.phones || 0), 0),
+      campaigns: cs.length, campMaps: cs.filter(c => c.source !== 'import').length, campImport: cs.filter(c => c.source === 'import').length,
+      phones: cs.reduce((s, c) => s + (c.phones_count || 0), 0), sent, failed: cs.reduce((s, c) => s + (c.sent_failed || 0), 0),
+      replies: rp.length, rate: sent ? Math.round(rp.length / sent * 1000) / 10 : 0,
+      handled: rp.filter(x => x.handled_at).length, positive: rp.filter(x => WIN.includes(x.status)).length, won: rp.filter(x => x.status === 'won').length,
+      late: events.filter(e => e.profile_id === p.id && /15 phút/.test(e.text || '')).length };
+  });
+  return { range: r, isManager: caller.role === 'manager', rows };
 }

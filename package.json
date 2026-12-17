@@ -14,10 +14,12 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
     "docx-preview": "0.4.1",
+    "jszip": "3.10.2",
+    "leaflet": "1.9.4",
+    "leaflet.heat": "0.2.0",
     "pdfjs-dist": "6.5.438",
     "pptx-preview": "1.0.7",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "jszip": "3.10.2"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "pptx-preview": {

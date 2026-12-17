@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { scanRow, rangeOf } from '../api/_zaloMaps.js';
+import { office3d } from '../js/zaloMapsOffice3d.js';
+import { totalsOf, noteOf } from '../js/zaloMapsReports.js';
+
+test('scanRow keeps only Vietnamese coordinates, rounds them and caps fields', () => {
+  const r = scanRow({ jobId: 123, keywords: 'tạp hóa', points: [[16.071234, 108.2201], [48.8, 2.3], ['x', 1], [10.5, 106.7]], places: '19', phones: 12, startedAt: 1765950000000 });
+  assert.equal(r.job_id, '123');
+  assert.deepEqual(r.points, [[16.0712, 108.2201], [10.5, 106.7]]);
+  assert.equal(r.places, 19);
+  assert.ok(r.started_at.startsWith('2025') || r.started_at.startsWith('2026'));
+  assert.equal(scanRow({}), null);
+});
+
+test('rangeOf uses Vietnam day bounds, swaps reversed dates and caps at 366 days', () => {
+  const r = rangeOf({ from: '2026-12-17', to: '2026-12-01' });
+  assert.equal(r.from, '2026-12-01');
+  assert.equal(r.start, '2026-11-30T17:00:00.000Z');
+  assert.equal(r.end, '2026-12-17T17:00:00.000Z');
+  const big = rangeOf({ from: '2024-01-01', to: '2026-12-31' });
+  assert.ok(Date.parse(big.end) - Date.parse(big.start) <= 366 * 86400e3);
+  assert.match(rangeOf({ from: 'bad' }).from, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('office3d draws one desk per person with acc labels, boss desk and alarms', () => {
+  const desks = [
+    { id: 'a', acc: 'DNG.BachND7', name: 'Bách', role: 'staff', today: { campaigns: 2 }, late: 1 },
+    { id: 'b', acc: 'DNG.HoaNTB6', name: 'Hòa', role: 'lead', today: {}, waiting: 2 },
+    { id: 'm', acc: 'TP', name: 'Trưởng phòng', role: 'manager', today: {} },
+  ];
+  const svg = office3d(desks, d => ({ cls: d.id === 'a' ? 'scan' : 'idle', label: 'x' }), [['1/3', 'máy']]);
+  assert.equal((svg.match(/role="button"/g) || []).length, 3);
+  assert.match(svg, /DNG\.BachND7/);
+  assert.match(svg, /zm3-alarm/);
+  assert.match(svg, /⏳ 2 chờ/);
+  assert.match(svg, /zm3-ring/);
+  assert.doesNotMatch(svg, /NaN|undefined/);
+});
+
+test('totals and notes', () => {
+  const rows = [{ acc: 'A', sent: 100, replies: 5, handled: 4, late: 1, scans: 1 }, { acc: 'B', sent: 0, replies: 0, scans: 0, campaigns: 0 }];
+  const t = totalsOf(rows);
+  assert.equal(t.sent, 100); assert.equal(t.rate, 5);
+  assert.match(noteOf(rows[0]), /1 phản hồi chưa xử lý · 1 lần trễ/);
+  assert.equal(noteOf(rows[1]), 'Chưa hoạt động trong kỳ');
+});

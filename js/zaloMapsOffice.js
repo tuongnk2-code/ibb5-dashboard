@@ -2,6 +2,8 @@
 // Nhân viên: thấy bàn của mình + nút liên kết Telegram / kết nối GM Scanner. Trưởng phòng: thấy cả phòng.
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
+import { office3d } from './zaloMapsOffice3d.js';
+import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Number(v || 0).toLocaleString('vi-VN');
 const TOOL = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
@@ -44,15 +46,21 @@ export function installZaloMapsOffice(root, place) {
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
    <div class="zm-me" data-zm-me></div>
-   <div class="zm-floor" data-zm-floor></div>
-   <details class="zm-feed-wrap" open><summary>Nhật ký hoạt động</summary><ul class="zm-feed" data-zm-feed></ul></details>`;
+   <nav class="zm-tabs" role="tablist">${[['3d', '🏢 Văn phòng 3D'], ['grid', '▦ Dạng lưới'], ['stats', '📊 Thống kê'], ['map', '🗺 Bản đồ quét']].map(([k, l]) => `<button type="button" role="tab" data-zm-tab="${k}"${k === '3d' ? ' class="on" aria-selected="true"' : ''}>${l}</button>`).join('')}</nav>
+   <div data-zm-view="3d"><div class="zm-3d" data-zm-3d></div><div class="zm-3d-pop" data-zm-pop hidden></div></div>
+   <div data-zm-view="grid" hidden><div class="zm-floor" data-zm-floor></div></div>
+   <div data-zm-view="stats" hidden><div data-zm-range="stats"></div><div class="zm-report" data-zm-stats></div></div>
+   <div data-zm-view="map" hidden><div data-zm-range="map"></div><div data-zm-mapbox></div></div>
+   <details class="zm-feed-wrap" open data-zm-feedbox><summary>Nhật ký hoạt động</summary><ul class="zm-feed" data-zm-feed></ul></details>`;
   place(section);
   const $ = s => section.querySelector(s), msg = t => { $('.zm-msg').textContent = t; };
-  let data = null, loading = false, timer = null, secret = null;
-  async function api(body) {
+  let data = null, loading = false, timer = null, secret = null, tab = '3d', pop = null, scanMap = null, statsData = null;
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const range = { from: today, to: today, who: '' };
+  async function api(body, query = '') {
     const session = await getSession();
     if (!session?.access_token) throw Error('Vui lòng đăng nhập lại.');
-    const r = await fetch('/api/lead-warehouse?mode=zm', { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch('/api/lead-warehouse?mode=zm' + query, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) { section.hidden = true; throw Error(''); }
     if (!r.ok) throw Error(j.error || 'Chưa tải được AI Zalo Maps.');
@@ -76,24 +84,74 @@ export function installZaloMapsOffice(root, place) {
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
     drawMe();
-    $('[data-zm-floor]').innerHTML = desks.map(d => { const s = deskState(d); return `<div class="zm-desk ${s.cls}" title="${esc(d.name)}${d.acc ? ' · ' + esc(d.acc) : ''}">
+    $('[data-zm-floor]').innerHTML = desks.map(deskCard).join('');
+    const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
+    $('[data-zm-3d]').innerHTML = office3d(desks, deskState, kpi);
+    if (pop) showPop(pop);
+    $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(e.acc || short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
+  }
+  function showPop(id) {
+    const d = (data?.desks || []).find(x => x.id === id), box = $('[data-zm-pop]');
+    pop = d ? id : null; box.hidden = !d;
+    if (d) box.innerHTML = `<button type="button" class="x" data-zm="pop-close" aria-label="Đóng">✕</button><p class="who">${esc(d.name)}</p>` + deskCard(d);
+  }
+  function deskCard(d) {
+    const s = deskState(d);
+    return `<div class="zm-desk ${s.cls}" title="${esc(d.name)}${d.acc ? ' · ' + esc(d.acc) : ''}">
       <div class="zm-avatar"><span class="zm-bot"><i></i><i></i></span><em class="zm-radar"></em></div>
-      <b>${esc(short(d.name))}</b><small>${esc(s.label)}</small>
+      <b>${esc(d.acc || short(d.name))}</b><small>${esc(s.label)}</small>
       <div class="zm-tags">${d.device ? `<span>${TOOL[d.device.tool]}</span>` : ''}${d.telegram ? '<span>Telegram</span>' : '<span class="no">Chưa Telegram</span>'}</div>
       ${d.waiting || d.late ? `<div class="zm-wait${d.late ? ' late' : ''}">${d.waiting ? '⏳ ' + n(d.waiting) + ' phản hồi chờ' : ''}${d.waiting && d.late ? ' · ' : ''}${d.late ? '🚨 ' + n(d.late) + ' quá 15p' : ''}</div>` : ''}
       ${(() => { const fl = flowSteps(d); return fl ? `<div class="zm-flow${fl.imp ? ' imp' : ''}">${fl.steps.map(s => `<span class="${s.s}" title="${esc(s.l)}${s.v ? ': ' + esc(s.v) : ''}">${esc(s.l.split(' ')[0])}<em>${esc(s.l.split(' ').slice(1).join(' '))}</em><i>${esc(s.v || '–')}</i></span>`).join('<b>›</b>')}</div>` : ''; })()}
-      <div class="zm-today"><span>${n(d.today.campaigns)} CD</span><span>${n(d.today.phones)} số</span><span>${n(d.today.replies)} PH</span></div></div>`; }).join('');
-    $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
+      <div class="zm-today"><span>${n(d.today.campaigns)} CD</span><span>${n(d.today.phones)} số</span><span>${n(d.today.replies)} PH</span></div></div>`;
   }
   async function load() {
     if (loading) return; loading = true;
     try { data = await api(); section.hidden = false; draw(); } catch (e) { if (e.message) msg(e.message); } finally { loading = false; }
   }
+  // ---- Tab: 3D / lưới / thống kê / bản đồ ----
+  const q = () => `&from=${range.from}&to=${range.to}${range.who ? '&who=' + encodeURIComponent(range.who) : ''}`;
+  function drawRange(which, extra = '') {
+    $(`[data-zm-range="${which}"]`).innerHTML = rangeBar(range, data?.isManager ? (data.desks || []).map(d => ({ id: d.id, acc: d.acc || d.name })) : null);
+    $(`[data-zm-range="${which}"] [data-zr-extra]`).innerHTML = extra;
+  }
+  async function loadStats() {
+    drawRange('stats', '<button type="button" class="pri" data-zm="xlsx">⬇ Xuất Excel</button>');
+    $('[data-zm-stats]').innerHTML = '<p class="zm-empty">Đang tải…</p>';
+    try { statsData = await api(null, '&view=stats' + q()); $('[data-zm-stats]').innerHTML = statsTable(statsData); }
+    catch (e) { $('[data-zm-stats]').innerHTML = `<p class="zm-empty">${esc(e.message || 'Chưa tải được thống kê.')}</p>`; }
+  }
+  async function loadMap() {
+    drawRange('map');
+    scanMap = scanMap || createScanMap($('[data-zm-mapbox]'));
+    try { await scanMap.show(await api(null, '&view=map' + q())); } catch (e) { msg(e.message || 'Chưa tải được bản đồ.'); }
+  }
+  function setTab(k) {
+    tab = k;
+    section.querySelectorAll('[data-zm-tab]').forEach(b => { const on = b.dataset.zmTab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    section.querySelectorAll('[data-zm-view]').forEach(v => { v.hidden = v.dataset.zmView !== k; });
+    $('[data-zm-feedbox]').hidden = k === 'stats' || k === 'map';
+    if (k === 'stats') loadStats();
+    if (k === 'map') loadMap();
+  }
+  const reloadTab = () => tab === 'stats' ? loadStats() : tab === 'map' ? loadMap() : null;
+  section.addEventListener('click', e => {
+    const g = e.target.closest('[data-zm-desk]');
+    if (g) { showPop(g.dataset.zmDesk); return; }
+    const r = e.target.closest('[data-zr]');
+    if (r && applyRange(range, r)) reloadTab();
+  });
+  section.addEventListener('keydown', e => { const g = e.target.closest('[data-zm-desk]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showPop(g.dataset.zmDesk); } });
+  section.addEventListener('change', e => { if (e.target.closest('.zm-range') && applyRange(range, e.target)) reloadTab(); });
   section.addEventListener('click', async e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const b = e.target.closest('button'); if (!b || b.disabled || b.dataset.zr) return;
+    if (b.dataset.zmTab) { setTab(b.dataset.zmTab); return; }
+    if (b.dataset.zm === 'pop-close') { showPop(null); return; }
+    if (b.dataset.zmMode || b.dataset.zmScan) return;
     b.disabled = true;               // chống bấm 2 lần tạo trùng mã / máy
     try {
-      if (b.dataset.zm === 'reload') return load();
+      if (b.dataset.zm === 'reload') { reloadTab(); return load(); }
+      if (b.dataset.zm === 'xlsx') { if (statsData) await exportStatsXlsx(statsData); return; }
       if (b.dataset.zm === 'link') { const r = await api({ op: 'link-code' }); secret = { code: r.code }; if (r.bot) data.bot = r.bot; drawMe(); return; }
       if (b.dataset.zm === 'unlink') { if (!confirm('Hủy liên kết Telegram với tài khoản này?')) return; await api({ op: 'unlink' }); secret = null; return load(); }
       if (b.dataset.zm === 'device') { const r = await api({ op: 'device-key', name: 'GM Scanner ' + new Date().toLocaleDateString('vi-VN') }); secret = { key: r.key }; await load(); return; }
