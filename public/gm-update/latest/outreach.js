@@ -1,0 +1,418 @@
+// Digital Worker – chiến dịch tiếp cận qua Chốt Care.
+// Luồng: /gui (lên kế hoạch từ 1 phiên quét) → /xacnhan → tạo kịch bản trên Chốt Care bằng cách CHÉP kịch bản mẫu
+// anh soạn sẵn, gán số điện thoại → chạy → cứ 2 phút đọc hộp tin Chốt Care → ai trả lời thì cập nhật dữ liệu và
+// báo ngay về Telegram.
+// An toàn: chỉ gửi số di động; mỗi số chỉ được đưa vào chiến dịch 1 lần (sổ "đã liên hệ"); mặc định bỏ địa điểm
+// nằm ngoài địa bàn và nhóm "Loại"; phải /xacnhan trên Telegram mới tạo + chạy.
+import { db } from './db.js';
+import { cc, CC_STATUS } from './chotcare.js';
+import { classifyPlace } from './classify.js';
+import { dedupe, loadJobPlaces } from './export.js';
+import { getLicense } from './auth.js';
+import { buildXlsx } from './xlsx.js';
+
+const PENDING_TTL = 10 * 60 * 1000;
+const WATCH_MINUTES = 2;
+const fmtN = (n) => Number(n || 0).toLocaleString('vi-VN');
+const phoneOf = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('84')) d = '0' + d.slice(2); return /^0[35789]\d{8}$/.test(d) ? d : ''; };
+const today = () => new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+
+let pending = null;
+let notify = async () => {};          // gửi tin về Telegram (do remote.js cấp)
+let pushDash = null;                  // đẩy dữ liệu lên IBB5 Dashboard qua tổng đài (do remote.js cấp)
+
+async function getState() {
+  const { outreach } = await chrome.storage.local.get('outreach');
+  return { campaigns: [], contacted: {}, replied: {}, ...(outreach || {}) };
+}
+async function setState(s) { await chrome.storage.local.set({ outreach: s }); }
+
+export function hasPendingOutreach() { return !!pending && Date.now() - pending.at < PENDING_TTL; }
+export function setOutreachNotifier(fn) { notify = fn; }
+export function setOutreachSync(fn) { pushDash = fn; }
+// Máy này thuộc nhân viên nào / dùng công cụ gửi gì (Chốt Care | Top Zalo) – do AI Zalo Maps trên dashboard quyết định
+const device = { tool: null, api: null, connected: false };
+export function setOutreachDevice(d) {
+  Object.assign(device, d || {});
+  if (device.connected && device.api) ensureWatcher();   // máy đã kết nối AI Zalo Maps: luôn canh phản hồi + chiến dịch tự tạo
+}
+const TOOL_TEXT = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
+// Sổ liên hệ chung toàn phòng: số đã có người khác nhắn trong 60 ngày thì bỏ qua (commit=true: giữ chỗ cho mình)
+async function registry(phones, commit, campaignId, tool) {
+  if (!device.api || !phones.length) return { allowed: phones, blocked: 0, byOwner: {} };
+  const r = await device.api('reserve', { phones, commit, campaignId, tool }, 60000);
+  return { allowed: r.allowed || [], blocked: r.blocked || 0, byOwner: r.byOwner || {} };
+}
+const ownerNote = (byOwner) => Object.entries(byOwner).map(([n, c]) => `${n}: ${c}`).join(', ');
+
+// ---------- /kichban ----------
+export async function templatesText() {
+  const list = await cc.listScripts();
+  if (!list.length) return 'Chốt Care chưa có kịch bản "Nhắn tin đến số điện thoại" nào.';
+  return ['📋 Kịch bản Chốt Care (dùng số ở đầu dòng làm kịch bản MẪU cho /gui):',
+    ...list.slice(0, 25).map(c => `${c.id} · ${c.name} · ${fmtN(c.count)} số · ${CC_STATUS[c.status] || 'Trạng thái ' + c.status}`),
+    '', 'Ví dụ: /gui 1 doitac 123 khtn 456', '(1 = phiên quét số 1 trong /lichsu; 123, 456 = kịch bản mẫu cho Đối tác và KHTN)'].join('\n');
+}
+
+// ---------- /gui: lên kế hoạch ----------
+// Cú pháp: /gui [số phiên] doitac <id mẫu> khtn <id mẫu> [toida <n>] [ngoaidiaban]
+export async function planOutreach(text, recentJobs) {
+  const t = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+  if (/^\s*thu\b/.test(t)) return planTest(t);
+  const num = (re) => { const m = t.match(re); return m ? parseInt(m[1], 10) : null; };
+  const n = num(/^\s*(\d+)/) || 1;
+  const partnerTpl = num(/doi\s*tac\s*:?\s*(\d+)/);
+  const customerTpl = num(/khtn\s*:?\s*(\d+)/);
+  const max = num(/toi\s*da\s*:?\s*(\d+)/) || 300;
+  const includeOutside = /ngoai\s*dia\s*ban/.test(t);
+  const tool = device.tool === 'top_zalo' ? 'top_zalo' : 'chot_care';
+  const wantPartner = /doi\s*tac/.test(t), wantCustomer = /khtn/.test(t);
+  if (tool === 'chot_care' && !partnerTpl && !customerTpl) {
+    return { ok: false, text: 'Cần chọn kịch bản mẫu. Gõ /kichban để xem số kịch bản, rồi gõ ví dụ:\n/gui 1 doitac 123 khtn 456\n(chỉ gửi 1 nhóm: /gui 1 khtn 456)' };
+  }
+  const job = recentJobs[n - 1];
+  if (!job) return { ok: false, text: 'Không tìm thấy phiên quét số ' + n + '. Gõ /lichsu để xem danh sách.' };
+  const st = await getState();
+  const places = dedupe(await loadJobPlaces(job.id)).map(p => (p.segment ? p : { ...p, ...classifyPlace(p) }));
+  const pick = (seg) => {
+    const seen = new Set();
+    const out = [];
+    let skipped = { noMobile: 0, contacted: 0, outside: 0 };
+    for (const p of places) {
+      if (p.segment !== seg) continue;
+      if (!includeOutside && p.inArea === false) { skipped.outside++; continue; }
+      const ph = phoneOf(p.phone);
+      if (!ph) { skipped.noMobile++; continue; }
+      if (st.contacted[ph] || seen.has(ph)) { skipped.contacted++; continue; }
+      seen.add(ph);
+      out.push({ phone: ph, key: p.key });
+    }
+    return { list: out.slice(0, max), over: Math.max(0, out.length - max), skipped };
+  };
+  const scripts = tool === 'chot_care' ? await cc.listScripts() : [];
+  const tplName = (id) => (scripts.find(s => s.id === id) || {}).name;
+  if (tool === 'top_zalo') {
+    const segs = wantPartner || wantCustomer ? [wantPartner && 'partner', wantCustomer && 'customer'].filter(Boolean) : ['partner', 'customer'];
+    const groups = segs.map(seg => ({ segment: seg, label: seg === 'partner' ? 'Đối tác giới thiệu' : 'KHTN', template: null, templateName: '', ...pick(seg) }));
+    return finishPlan(n, job, groups, max, tool);
+  }
+  if (partnerTpl && !tplName(partnerTpl)) return { ok: false, text: `Không thấy kịch bản mẫu số ${partnerTpl} trên Chốt Care. Gõ /kichban để xem.` };
+  if (customerTpl && !tplName(customerTpl)) return { ok: false, text: `Không thấy kịch bản mẫu số ${customerTpl} trên Chốt Care. Gõ /kichban để xem.` };
+  const groups = [];
+  if (partnerTpl) groups.push({ segment: 'partner', label: 'Đối tác giới thiệu', template: partnerTpl, templateName: tplName(partnerTpl), ...pick('partner') });
+  if (customerTpl) groups.push({ segment: 'customer', label: 'KHTN', template: customerTpl, templateName: tplName(customerTpl), ...pick('customer') });
+  return finishPlan(n, job, groups, max, tool);
+}
+
+async function finishPlan(n, job, groups, max, tool) {
+  // kiểm tra sổ liên hệ chung (chưa giữ chỗ – giữ chỗ khi /xacnhan)
+  for (const g of groups) {
+    const r = await registry(g.list.map(x => x.phone), false, null, tool);
+    const ok = new Set(r.allowed);
+    g.list = g.list.filter(x => ok.has(x.phone));
+    g.skipped.others = r.blocked; g.skipped.byOwner = r.byOwner;
+  }
+  const area = (job.config.area || []).map(p => p.s).join(', ');
+  pending = { at: Date.now(), jobId: job.id, area, keywords: (job.config.keywords || []).map(k => k.label).join(', '), groups, tool };
+  const lines = [`📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – phiên ${n}: ${pending.keywords} · ${area}`];
+  for (const g of groups) {
+    lines.push('', tool === 'top_zalo' ? `• ${g.label}: ${fmtN(g.list.length)} số` : `• ${g.label}: ${fmtN(g.list.length)} số → kịch bản mẫu "${g.templateName}" (#${g.template})`);
+    const s = g.skipped;
+    const notes = [s.others && `${fmtN(s.others)} số đã có người khác trong phòng nhắn (${ownerNote(s.byOwner)})`, s.contacted && `${fmtN(s.contacted)} số bạn đã liên hệ trước`, s.noMobile && `${fmtN(s.noMobile)} không có số di động`, s.outside && `${fmtN(s.outside)} ngoài địa bàn`, g.over && `${fmtN(g.over)} vượt mức tối đa ${max}`].filter(Boolean);
+    if (notes.length) lines.push('  bỏ qua: ' + notes.join(' · '));
+  }
+  if (!groups.some(g => g.list.length)) { pending = null; return { ok: false, text: lines.concat('', 'Không còn số nào để gửi.').join('\n') }; }
+  lines.push('', tool === 'top_zalo'
+    ? 'Bấm /xacnhan: hệ thống giữ các số này cho bạn và gửi file Excel danh sách vào đây để nhập vào Top Zalo. Khách trả lời thì ghi nhận bằng /phanhoi <SĐT> <nội dung>.'
+    : 'Hệ thống sẽ CHÉP kịch bản mẫu (nội dung, ảnh, tài khoản gửi, khung giờ, giãn cách) và chạy ngay trên Chốt Care.',
+  'Đúng thì bấm /xacnhan, sai thì /huy.');
+  return { ok: true, text: lines.join('\n') };
+}
+
+// /gui thu <số kịch bản mẫu> <SĐT> [SĐT...] – gửi thử tới đúng các số chỉ định (không lấy từ phiên quét,
+// không ghi vào sổ "đã liên hệ" để không chặn lần gửi thật sau này).
+async function planTest(t) {
+  const phones = [...new Set((t.match(/(?:\+?84|0)\d{9}/g) || []).map(phoneOf).filter(Boolean))];
+  const rest = t.replace(/(?:\+?84|0)\d{9}/g, ' ');
+  const tm = rest.match(/\b(\d{3,7})\b/);
+  if (!tm || !phones.length) return { ok: false, text: 'Cách gõ gửi thử: /gui thu <số kịch bản mẫu> <số điện thoại>\nvd: /gui thu 70212 0905642245' };
+  const template = parseInt(tm[1], 10);
+  const scripts = await cc.listScripts();
+  const tpl = scripts.find(s => s.id === template);
+  if (!tpl) return { ok: false, text: `Không thấy kịch bản mẫu số ${template} trên Chốt Care. Gõ /kichban để xem.` };
+  pending = { at: Date.now(), jobId: null, test: true, area: 'gửi thử', keywords: 'thử',
+    groups: [{ segment: 'customer', label: 'Gửi thử', template, templateName: tpl.name, list: phones.map(p => ({ phone: p, key: null })), over: 0, skipped: {} }] };
+  return { ok: true, text: [`🧪 Gửi THỬ qua Chốt Care bằng kịch bản mẫu "${tpl.name}" (#${template})`,
+    `Tới ${phones.length} số: ${phones.join(', ')}`,
+    'Chốt Care chỉ gửi trong khung giờ và theo thời gian chờ đã đặt trong kịch bản mẫu.',
+    'Đúng thì bấm /xacnhan, sai thì /huy. Nhận được tin thì trả lời lại 1 câu để thử báo phản hồi.'].join('\n') };
+}
+
+export function cancelOutreach() { const had = !!pending; pending = null; return had; }
+
+// ---------- /xacnhan: tạo kịch bản + chạy ----------
+export async function confirmOutreach() {
+  if (!hasPendingOutreach()) { pending = null; return { ok: false, text: 'Không có lệnh gửi nào đang chờ (hoặc đã quá 10 phút). Gõ lại /gui.' }; }
+  const p = pending; pending = null;
+  const st = await getState();
+  const tool = p.tool || 'chot_care';
+  if (tool === 'top_zalo') return confirmTopZalo(p, st);
+  const lines = ['🚀 Đã tạo và chạy chiến dịch trên Chốt Care:'];
+  const created = [];
+  for (const g of p.groups) {
+    if (!g.list.length) continue;
+    if (!p.test) {          // giữ chỗ trong sổ chung ngay trước khi gửi (người khác vừa giữ thì bỏ)
+      const r = await registry(g.list.map(x => x.phone), true, null, tool);
+      const ok = new Set(r.allowed);
+      g.list = g.list.filter(x => ok.has(x.phone));
+      if (!g.list.length) { lines.push(`• ${g.label}: các số vừa được người khác giữ, không gửi.`); continue; }
+    }
+    const name = `GM ${today()} ${g.label} – ${p.keywords} – ${p.area}`.slice(0, 120);
+    const r = await cc.createFromTemplate(g.template, name, g.list.map(x => x.phone));
+    await cc.start([r.id]);
+    const lic = await getLicense().catch(() => null);
+    const camp = { ccId: r.id, tool: 'chot_care', name, segment: g.segment, jobId: p.jobId, template: g.template, templateName: g.templateName, keywords: p.keywords, area: p.area,
+      createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(),
+      lastCheck: Date.now() - 60000, phones: Object.fromEntries(g.list.map(x => [x.phone, x.key])), replies: 0, active: true };
+    st.campaigns.push(camp);
+    if (!p.test) for (const x of g.list) st.contacted[x.phone] = Date.now();
+    camp.test = !!p.test;
+    created.push(camp);
+    // đánh dấu trên dữ liệu địa điểm
+    for (const x of g.list) {
+      if (!x.key) continue;
+      const rec = await db.get('places', x.key);
+      if (rec) { rec.outreach = { ccId: r.id, segment: g.segment, at: Date.now(), status: 'Đã đưa vào chiến dịch' }; await db.put('places', rec); }
+    }
+    lines.push(`• ${g.label}: kịch bản #${r.id} "${name}" · ${fmtN(r.count)} số · ${r.accounts} tài khoản gửi · khung giờ ${String(r.from || '').slice(0, 5)}–${String(r.to || '').slice(0, 5)}`);
+  }
+  await setState(st);
+  ensureWatcher();
+  syncDashboard().catch(() => {});
+  lines.push('', `Khách / đối tác trả lời sẽ được báo về đây (kiểm tra ${WATCH_MINUTES} phút/lần). Gõ /phanhoi để xem tổng hợp.`);
+  return { ok: true, text: lines.join('\n') };
+}
+
+// Top Zalo (phần mềm cài máy): giữ số trong sổ chung, gửi file Excel để nhân viên nhập vào Top Zalo.
+// Phản hồi được ghi nhận bằng lệnh /phanhoi <SĐT> <nội dung> trên Telegram (dashboard xử lý).
+async function confirmTopZalo(p, st) {
+  const lines = ['🟦 Đã chuẩn bị danh sách cho Top Zalo:'];
+  const lic = await getLicense().catch(() => null);
+  let i = 0;
+  for (const g of p.groups) {
+    if (!g.list.length) continue;
+    const id = Date.now() + (i++);
+    const r = await registry(g.list.map(x => x.phone), true, 'tz-' + id, 'top_zalo');
+    const ok = new Set(r.allowed);
+    const list = g.list.filter(x => ok.has(x.phone));
+    if (!list.length) { lines.push(`• ${g.label}: các số vừa được người khác giữ, không có số nào.`); continue; }
+    const rows = [];
+    for (const x of list) {
+      const rec = x.key ? await db.get('places', x.key).catch(() => null) : null;
+      const k = rec && !rec.segment ? { ...rec, ...classifyPlace(rec) } : rec;
+      rows.push([x.phone, rec ? rec.name : '', k ? k.model || '' : '', k ? k.offer || '' : '', rec ? rec.address || '' : '', rec ? rec.realWard || rec.ward || '' : '']);
+    }
+    const name = `GM ${today()} ${g.label} – ${p.keywords} – ${p.area}`.slice(0, 120);
+    const blob = await buildXlsx([{ name: g.label, columns: [{ header: 'Số điện thoại', width: 16 }, { header: 'Tên', width: 36 }, { header: 'Mô hình', width: 22 }, { header: 'Gợi ý dịch vụ', width: 28 }, { header: 'Địa chỉ', width: 55 }, { header: 'Phường/Xã', width: 22 }], rows }]);
+    const file = `TopZalo_${g.segment === 'partner' ? 'DoiTac' : 'KHTN'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = ''; for (let j = 0; j < buf.length; j += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(j, j + 0x8000));
+    await device.api('file', { name: file, base64: btoa(s), caption: `${name}\n${fmtN(list.length)} số – nhập file này vào Top Zalo để gửi.` }, 90000);
+    const camp = { ccId: id, tool: 'top_zalo', name, segment: g.segment, jobId: p.jobId, template: null, templateName: '', keywords: p.keywords, area: p.area,
+      createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(), lastCheck: Date.now(),
+      phones: Object.fromEntries(list.map(x => [x.phone, x.key])), replies: 0, active: false };
+    st.campaigns.push(camp);
+    for (const x of list) st.contacted[x.phone] = Date.now();
+    for (const x of list) {
+      if (!x.key) continue;
+      const rec = await db.get('places', x.key);
+      if (rec) { rec.outreach = { tool: 'top_zalo', id, segment: g.segment, at: Date.now(), status: 'Đã xuất cho Top Zalo' }; await db.put('places', rec); }
+    }
+    lines.push(`• ${g.label}: ${fmtN(list.length)} số – file ${file}${r.blocked ? ` (bỏ ${fmtN(r.blocked)} số người khác vừa giữ)` : ''}`);
+  }
+  await setState(st);
+  syncDashboard().catch(() => {});
+  lines.push('', 'Nhập file vào Top Zalo để gửi. Khách trả lời → gõ /phanhoi <SĐT> <nội dung> để ghi nhận lên dashboard.');
+  return { ok: true, text: lines.join('\n') };
+}
+
+// ---------- Canh phản hồi ----------
+export async function ensureWatcher() {
+  // tạo lại mỗi lần sẽ đặt lại bộ đếm giờ → chỉ tạo khi chưa có
+  if (await chrome.alarms.get('outreach-watch')) return;
+  chrome.alarms.create('outreach-watch', { periodInMinutes: WATCH_MINUTES });
+}
+let watching = false;
+// ---------- Nhận chiến dịch nhân viên TỰ NẠP DATA trên Chốt Care (không qua quét Maps) ----------
+// 5 phút/lần: kịch bản đang chạy, hoặc kịch bản mới tạo sau khi bật tính năng và đã chạy, mà GM Scanner chưa quản lý
+// → thêm vào danh sách theo dõi phản hồi, báo Telegram, đẩy dashboard (nguồn "nạp data").
+// Bỏ qua: kịch bản chưa chạy lần nào (mẫu / nháp), kịch bản mẫu GM đã dùng để chép.
+const ADOPT_MINUTES = 5;
+const segmentByName = (name) => (/doi\s*tac|ctv|gioi\s*thieu/.test(String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')) ? 'partner' : 'customer');
+async function adoptChotCare(st) {
+  if (!device.api || !device.connected || device.tool !== 'chot_care' || Date.now() - (st.lastAdopt || 0) < ADOPT_MINUTES * 60e3) return false;
+  st.lastAdopt = Date.now();
+  let list;
+  try { list = await cc.listScripts(); } catch { return true; }          // chưa đăng nhập Chốt Care: thử lại lần sau
+  const maxId = Math.max(0, ...list.map(s => Number(s.id) || 0));
+  if (st.ccSeenMax == null) st.ccSeenMax = maxId;                        // lần đầu: chỉ nhận kịch bản đang chạy
+  const known = new Set(st.campaigns.filter(c => c.tool !== 'top_zalo').map(c => c.ccId));
+  const templates = new Set(st.campaigns.map(c => c.template).filter(Boolean));
+  const lic = await getLicense().catch(() => null);
+  for (const s of list) {
+    if (known.has(s.id) || templates.has(s.id) || s.status == null) continue;
+    if (!(s.status === 1 || s.id > st.ccSeenMax)) continue;
+    let d;
+    try { d = await cc.phones(s.id); } catch { continue; }
+    if (!d.phones.length) continue;
+    const r = await registry(d.phones, true, 'cc-' + s.id, 'chot_care').catch(() => ({ blocked: 0, byOwner: {} }));
+    const now = Date.now();
+    const camp = { ccId: s.id, tool: 'chot_care', source: 'import', name: s.name || ('Chốt Care #' + s.id), segment: segmentByName(s.name), jobId: null, template: null, templateName: '',
+      keywords: '', area: '', createdBy: lic ? lic.username : '', ver: 1, startedAt: now, lastCheck: now - 10 * 60e3,
+      phones: Object.fromEntries(d.phones.map(p => [p, null])), replies: 0, active: true };
+    st.campaigns.push(camp);
+    for (const p of d.phones) if (!st.contacted[p]) st.contacted[p] = now;
+    await notify([
+      `📥 Đã nhận chiến dịch Chốt Care bạn tự chạy: ${camp.name} (#${s.id})`,
+      `• ${fmtN(d.phones.length)} số – khách trả lời sẽ được báo về đây và ghi lên dashboard.`,
+      r.blocked ? `⚠️ ${fmtN(r.blocked)} số trong danh sách đã có người khác trong phòng nhắn trong 60 ngày (${ownerNote(r.byOwner)}).` : '',
+    ].filter(Boolean).join('\n'), { kind: 'import', log: `Nạp ${d.phones.length} số vào Chốt Care – ${camp.name}` });
+  }
+  st.ccSeenMax = Math.max(st.ccSeenMax, maxId);
+  return true;
+}
+
+export async function checkReplies() {
+  if (watching) return;
+  watching = true;
+  try {
+    const st = await getState();
+    if (await adoptChotCare(st).catch(e => { console.warn('adopt', e); return false; })) await setState(st);
+    const active = st.campaigns.filter(c => c.active && c.tool !== 'top_zalo' && Date.now() - c.startedAt < 30 * 86400e3);   // theo dõi 30 ngày (Chốt Care)
+    if (!active.length) return;
+    const since = Math.min(...active.map(c => c.lastCheck)) - 120000;   // lùi 2 phút cho chắc
+    const phoneToCamp = new Map();
+    for (const c of active) for (const ph of Object.keys(c.phones)) phoneToCamp.set(ph, c);
+    const replies = await cc.replies(since, [...phoneToCamp.keys()]);
+    const now = Date.now();
+    for (const r of replies) {
+      const camp = phoneToCamp.get(r.phone);
+      if (!camp) continue;
+      const prev = st.replied[r.phone];
+      if (prev && prev.lastTs >= r.lastTs) continue;          // đã báo tin này rồi
+      const first = !prev;
+      st.replied[r.phone] = { ccId: camp.ccId, firstTs: prev ? prev.firstTs : r.firstTs, lastTs: r.lastTs, text: r.text };
+      if (first) camp.replies = (camp.replies || 0) + 1;
+      camp.ver = (camp.ver || 0) + 1;
+      st.replied[r.phone].account = r.account;
+      if (r.name) st.replied[r.phone].name = r.name;
+      st.replied[r.phone].count = (prev ? prev.count || 1 : 0) + 1;
+      const key = camp.phones[r.phone];
+      const rec = key ? await db.get('places', key).catch(() => null) : null;
+      if (rec) {
+        rec.outreach = { ...(rec.outreach || {}), status: 'Đã phản hồi', replyAt: r.lastTs, replyText: r.text, replyAccount: r.account };
+        await db.put('places', rec);
+      }
+      const who = camp.test ? '🧪 PHẢN HỒI (gửi thử)' : camp.segment === 'partner' ? '🤝 ĐỐI TÁC phản hồi' : '🙋 KHTN phản hồi';
+      await notify([
+        `${who}${first ? '' : ' (tin mới)'}`,
+        `${rec ? rec.name : r.name} · ${r.phone}`,
+        rec ? `${rec.category || ''}${rec.model ? ' · ' + rec.model : ''}` : '',
+        rec ? `📍 ${rec.address || ''}${rec.realWard ? ' (' + rec.realWard + ')' : ''}` : '',
+        `💬 "${r.text}"`,
+        `Zalo nhận: ${r.account} · chiến dịch #${camp.ccId}`,
+        rec && rec.offer ? `Gợi ý: ${rec.offer}` : '',
+        `⏰ Trả lời khách xong gõ: /xong ${r.phone} (quá 5 phút sẽ nhắc, 15 phút báo Trưởng phòng)`,
+      ].filter(Boolean).join('\n'));
+    }
+    for (const c of active) c.lastCheck = now;
+    await setState(st);
+    await syncDashboard().catch(e => console.warn('outreach sync', e));
+  } catch (e) {
+    console.warn('outreach watcher', e);
+  } finally { watching = false; }
+}
+
+// ---------- Đẩy dữ liệu về IBB5 Dashboard ----------
+// Gửi chiến dịch chưa đồng bộ (vừa tạo / có phản hồi mới) và làm mới số liệu gửi của chiến dịch đang chạy mỗi 30 phút.
+// Lỗi mạng: giữ cờ chưa đồng bộ để lần canh sau gửi lại (dashboard ghi đè theo chiến dịch + SĐT nên gửi lại không nhân đôi).
+let syncing = false;
+export async function syncDashboard(force = false) {
+  if (!pushDash || syncing) return { ok: false, skipped: true };
+  syncing = true;
+  try {
+    const st = await getState();
+    const now = Date.now();
+    const due = st.campaigns.filter(c => !c.foreign && (force || (c.ver || 0) !== (c.syncedVer ?? -1) || (c.active && now - c.startedAt < 30 * 86400e3 && now - (c.syncedAt || 0) > 30 * 60e3)));
+    let sent = 0;
+    for (const c of due) {
+      let s = null;
+      if (c.tool !== 'top_zalo') { try { s = await cc.stats(c.ccId); } catch (e) { /* Chốt Care chưa sẵn sàng: vẫn đẩy phần còn lại */ } }
+      if (s && s.__error) s = null;
+      const contacts = [];
+      for (const [phone, key] of Object.entries(c.phones)) {
+        const rec = key ? await db.get('places', key).catch(() => null) : null;
+        const rp = st.replied[phone] && st.replied[phone].ccId === c.ccId ? st.replied[phone] : null;
+        const k = rec && !rec.segment ? { ...rec, ...classifyPlace(rec) } : rec;
+        contacts.push({ ccId: c.ccId, tool: c.tool || 'chot_care', phone, placeId: rec ? rec.id : null, name: rec ? rec.name : (rp && rp.name) || '', category: rec ? rec.category : '',
+          model: k ? k.model : '', offer: k ? k.offer : '', address: rec ? rec.address : '',
+          ward: rec ? rec.realWard || rec.ward : '', province: rec ? rec.realProvince || rec.province : '', mapsUrl: rec ? rec.link : '',
+          firstReplyAt: rp ? rp.firstTs : null, lastReplyAt: rp ? rp.lastTs : null, replyText: rp ? rp.text : '', replyCount: rp ? rp.count || 1 : 0, zaloAccount: rp ? rp.account || '' : '' });
+      }
+      const campaign = { ccId: c.ccId, tool: c.tool || 'chot_care', source: c.source || 'maps', name: c.name, segment: c.segment, test: !!c.test, template: c.template, templateName: c.templateName || '',
+        keywords: c.keywords || '', area: c.area || '', createdBy: c.createdBy || '', startedAt: c.startedAt, phonesCount: contacts.length,
+        sentSuccess: s ? s.success : null, sentFailed: s ? s.failed : null, ccStatus: s && Number.isInteger(s.status) ? s.status : null };
+      let r;
+      try { r = await pushDash({ campaigns: [campaign], contacts }); }
+      catch (e) {
+        // Chiến dịch đã được ghi cho nhân viên khác (dùng chung tài khoản Chốt Care, hoặc TP chuyển chủ):
+        // máy này ngừng theo dõi để không báo phản hồi nhầm người.
+        if (/thuộc nhân viên khác/.test(e && e.message)) { c.foreign = true; continue; }
+        throw e;
+      }
+      if (!r || r.error || r.ok === false) throw new Error((r && r.error) || 'Dashboard chưa nhận dữ liệu');
+      // AI trên dashboard soạn sẵn câu trả lời cho tin mới => gửi kèm về Telegram để anh chép rồi gửi
+      for (const g of r.suggestions || []) {
+        await notify([`🤖 Gợi ý trả lời cho ${g.name || g.phone} · ${g.phone}`, [g.intent, g.package].filter(Boolean).join(' · '), '', g.reply, '', g.next ? '➡ ' + g.next : '',
+          '(AI soạn – anh xem lại trước khi gửi qua Zalo/Chốt Care)'].filter((x, i) => x || i === 2 || i === 4).join('\n'));
+      }
+      c.sentVer = c.ver || 0; c.syncedAt = Date.now(); sent++;
+    }
+    const foreign = due.filter(c => c.foreign);
+    if (foreign.length) {
+      const fresh = await getState();
+      for (const c of foreign) { const x = fresh.campaigns.find(y => y.ccId === c.ccId); if (x) { x.foreign = true; x.active = false; } }
+      await setState(fresh);
+      await notify(`ℹ️ Máy này ngừng theo dõi ${foreign.length} chiến dịch đã thuộc nhân viên khác trên dashboard: ${foreign.map(c => c.name).join(', ').slice(0, 300)}`, { kind: 'info' });
+    }
+    if (sent) {
+      const fresh = await getState();          // ghi lại cờ đồng bộ, không đè dữ liệu phản hồi vừa thay đổi
+      for (const c of due) { const x = fresh.campaigns.find(y => y.ccId === c.ccId); if (x && c.syncedAt) { x.syncedVer = c.sentVer; x.syncedAt = c.syncedAt; } }
+      await setState(fresh);
+    }
+    return { ok: true, sent };
+  } finally { syncing = false; }
+}
+
+// ---------- /phanhoi ----------
+export async function outreachSummary() {
+  const st = await getState();
+  const camps = st.campaigns.filter(c => !c.foreign).slice(-8).reverse();
+  if (!camps.length) return 'Chưa có chiến dịch tiếp cận nào. Gõ /kichban rồi /gui để bắt đầu.';
+  const lines = ['📊 Chiến dịch tiếp cận gần đây:'];
+  for (const c of camps) {
+    let s = null;
+    try { s = await cc.stats(c.ccId); } catch (e) { /* Chốt Care chưa mở / hết phiên */ }
+    const total = Object.keys(c.phones).length;
+    const rate = s && s.success ? Math.round((c.replies || 0) / s.success * 1000) / 10 : 0;
+    lines.push('', `#${c.ccId} ${c.name}`,
+      s ? `Gửi: ${fmtN(s.success)} thành công · ${fmtN(s.failed)} lỗi / ${fmtN(total)} số · ${CC_STATUS[s.status] || ''}` : `${fmtN(total)} số (chưa đọc được thống kê Chốt Care)`,
+      `Phản hồi: ${fmtN(c.replies || 0)}${s && s.success ? ` (${rate}% trên số đã gửi)` : ''}`);
+  }
+  const recent = Object.entries(st.replied).sort((a, b) => b[1].lastTs - a[1].lastTs).slice(0, 5);
+  if (recent.length) {
+    lines.push('', '🕒 Phản hồi mới nhất:');
+    for (const [ph, r] of recent) lines.push(`• ${ph}: "${String(r.text).slice(0, 80)}"`);
+  }
+  return lines.join('\n');
+}

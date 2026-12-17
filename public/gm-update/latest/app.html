@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>GM Scanner – Quét Google Maps</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="sidepanel.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="app">
+  <!-- ================= THANH MENU ================= -->
+  <nav class="topbar">
+    <div class="brand">
+      <div class="logo">GM</div>
+      <div class="brand-txt"><b id="appName">GM Scanner</b><span id="appSub">QUÉT GOOGLE MAPS</span></div>
+    </div>
+    <button type="button" class="gm-upd hidden" id="gmUpdate" title="Cập nhật GM Scanner lên bản mới nhất"></button>
+    <div class="menu" id="menu">
+      <a class="mi" data-view="scan" href="#scan">
+        <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        Quét Maps <span class="pill live hidden" id="navLive">ĐANG CHẠY</span>
+      </a>
+      <a class="mi" data-view="data" href="#data">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>
+        Dữ liệu <span class="pill" id="navData">0</span>
+      </a>
+      <a class="mi" data-view="history" href="#history">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        Lịch sử <span class="pill" id="navHist">0</span>
+      </a>
+      <a class="mi hidden" data-view="admin" href="#admin" id="navAdmin">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg>
+        Cấp tài khoản
+      </a>
+    </div>
+    <div class="userbox" id="userbox">
+      <div class="avatar"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+      <div class="uinfo">
+        <b id="uName">Chưa đăng nhập</b>
+        <span id="uRole"></span>
+      </div>
+    </div>
+    <button class="logout hidden" id="btnLogout" title="Đăng xuất">
+      <svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg>
+      <span>Đăng<br>xuất</span>
+    </button>
+  </nav>
+
+  <!-- ================= ĐĂNG NHẬP ================= -->
+  <section class="view" id="view-login">
+    <div class="pagehead">
+      <div class="phicon"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+      <div><h1>ĐĂNG NHẬP <span class="chip">TÀI KHOẢN PHÒNG KINH DOANH</span></h1>
+        <p>Đăng nhập bằng tài khoản trưởng phòng cấp để sử dụng công cụ quét Google Maps.</p></div>
+    </div>
+    <div class="authcard">
+      <div class="authtitle"><span class="tag">BẢO MẬT</span> Đăng nhập tài khoản</div>
+      <form id="loginForm">
+        <label>Tài khoản</label>
+        <input id="lUser" autocomplete="username" placeholder="Nhập tên tài khoản…">
+        <label>Mật khẩu</label>
+        <input id="lPass" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu…">
+        <button class="btn-main" type="submit" id="btnLogin">Đăng nhập</button>
+      </form>
+      <div class="errbox hidden" id="loginErr"></div>
+      <div class="machine">Mã máy: <code id="machineId">…</code> <button class="link" id="copyMachine">Sao chép</button></div>
+      <details class="srv">
+        <summary>Máy chủ tài khoản</summary>
+        <div class="row"><input id="apiUrl"placeholder="https://script.google.com/macros/s/…/exec"><button id="saveApi">Lưu</button></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= QUÉT MAPS ================= -->
+  <section class="view hidden" id="view-scan">
+    <div class="pagehead slim">
+      <div class="phicon"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
+      <div><h1 id="scanTitle">TẠO CHIẾN DỊCH QUÉT</h1>
+        <p id="scanSub">Chọn ngành nghề, chọn địa bàn, rồi bấm Bắt đầu quét.</p></div>
+      <span id="badge" class="badge idle">Chưa chạy</span>
+    </div>
+
+    <div id="msg" class="alert hidden"></div>
+    <div id="confirmBox" class="confirm hidden">
+      <p id="confirmText"></p>
+      <div class="btns"><button id="confirmYes" class="primary">Đồng ý</button><button id="confirmNo">Hủy</button></div>
+    </div>
+
+    <!-- ========== TẠO CHIẾN DỊCH ========== -->
+    <div id="setupPane" class="setup">
+      <section class="card step">
+        <div class="sthead">
+          <span class="num">1</span><b>Ngành nghề</b><span class="muted" id="kwCount"></span>
+          <span class="sp"></span>
+          <label class="chk mini" title="VD: quán cà phê + quán cafe + coffee"><input type="checkbox" id="optSyn" checked> Tìm thêm từ đồng nghĩa</label>
+        </div>
+        <div class="row">
+          <input id="kwInput" list="kwList" placeholder="Gõ từ khóa bất kỳ rồi Enter, vd: quán nướng, bất động sản…" autocomplete="off">
+          <button id="kwAdd">+ Thêm</button>
+        </div>
+        <datalist id="kwList"></datalist>
+        <div id="kwChips" class="chips"></div>
+        <button type="button" class="sugg-toggle" id="kwToggle">▸ Gợi ý theo nhóm ngành <span class="muted">(không bắt buộc)</span></button>
+        <div id="kwSuggest">
+          <div class="gtabs" id="kwTabs"></div>
+          <div class="gitems" id="kwGroups"></div>
+        </div>
+      </section>
+
+      <section class="card step">
+        <div class="sthead">
+          <span class="num">2</span><b>Địa bàn</b><span class="muted">34 tỉnh/thành · 3.321 xã/phường (sau sáp nhập)</span>
+          <span class="sp"></span>
+          <button id="provAll" class="ghost sm">Toàn quốc</button>
+          <button id="provNone" class="ghost sm">Bỏ chọn hết</button>
+        </div>
+        <div class="picker">
+          <div class="pleft">
+            <input id="provSearch" placeholder="Tìm tỉnh/thành hoặc xã/phường…" autocomplete="off">
+            <div id="provList" class="plist"></div>
+          </div>
+          <div class="pright" id="wardPane"></div>
+        </div>
+        <div class="areabar"><span id="areaSummary" class="muted">Chưa chọn địa bàn.</span><div id="areaChips" class="chips"></div></div>
+      </section>
+
+      <section class="card step launch">
+        <div class="sthead"><span class="num">3</span><b>Bắt đầu</b></div>
+        <div class="opts">
+          <label>Số tab
+            <select id="optConc"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+          </label>
+          <label>Chế độ
+            <select id="optMode">
+              <option value="full" selected>Đầy đủ (có SĐT, địa chỉ đầy đủ)</option>
+              <option value="fast">Nhanh (chỉ đọc danh sách)</option>
+            </select>
+          </label>
+          <label>Cửa sổ quét
+            <select id="optWin">
+              <option value="multi" selected>Mỗi tab 1 cửa sổ (nhanh, khuyên dùng)</option>
+              <option value="single">Gom 1 cửa sổ (gọn, chạy lần lượt)</option>
+            </select>
+          </label>
+          <details class="adv">
+            <summary>Nâng cao</summary>
+            <label>Nghỉ giữa lượt tìm (giây)
+              <span class="pair"><input id="sdMin" type="number" min="1" step="0.5" value="3"> – <input id="sdMax" type="number" min="1" step="0.5" value="6"></span>
+            </label>
+            <label>Nghỉ giữa địa điểm (giây)
+              <span class="pair"><input id="pdMin" type="number" min="0" step="0.5" value="1"> – <input id="pdMax" type="number" min="0" step="0.5" value="2.5"></span>
+            </label>
+          </details>
+        </div>
+        <div class="launchbar">
+          <div class="est"><div id="estimate">Chọn ngành nghề và địa bàn để xem ước tính.</div><div class="hint" id="modeHint"></div></div>
+          <button id="btnBackRun" class="ghost hidden">← Xem chiến dịch hiện tại</button>
+          <button id="btnStart" class="btn-main go">▶ Bắt đầu quét</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========== CHIẾN DỊCH ĐANG CHẠY / KẾT QUẢ ========== -->
+    <div id="runPane" class="hidden">
+      <section class="card runcard">
+        <div class="runhead">
+          <div class="runinfo">
+            <div class="kwline" id="runKw"></div>
+            <div class="muted" id="runArea"></div>
+          </div>
+          <button id="btnNew" class="btn-main sm newbtn">+ Tạo chiến dịch mới</button>
+        </div>
+
+        <div id="alert" class="alert hidden"></div>
+
+        <div class="progress"><div id="bar"></div></div>
+        <div class="stats">
+          <div><b id="stDone">0</b>/<span id="stTotal">0</span><small>lượt tìm</small></div>
+          <div><b id="stPlaces">0</b><small>địa điểm</small></div>
+          <div><b id="stErr">0</b><small>lỗi</small></div>
+          <div><b id="stEta">–</b><small>còn lại</small></div>
+        </div>
+
+        <div class="btns ctl">
+          <button id="btnPause">⏸ Tạm dừng</button>
+          <button id="btnResume" class="primary">▶ Tiếp tục</button>
+          <button id="btnStop" class="danger">■ Dừng & đóng tab</button>
+          <button id="btnShow" class="ghost">Xem cửa sổ quét</button>
+        </div>
+        <div id="slots" class="slots"></div>
+        <details class="sub"><summary>Nhật ký</summary><pre id="log"></pre></details>
+      </section>
+
+      <section class="card exportcard">
+        <div class="sthead"><b>⬇ Xuất file Excel</b><span class="muted" id="fileInfo"></span></div>
+        <div class="exportrow">
+          <label>Chia sheet theo
+            <select id="optSplit"><option value="keyword" selected>Từ khóa</option><option value="ward">Xã/phường</option><option value="segment">Nhóm (Đối tác / KHTN / Loại)</option></select>
+          </label>
+          <label class="chk inline" title="Theo tọa độ và ranh giới phường/xã mới. Google hay trả cả địa điểm ở phường/xã lân cận."><input type="checkbox" id="optOnlyArea" checked> Chỉ xuất địa điểm nằm trong địa bàn đã chọn</label>
+          <label class="chk inline"><input type="checkbox" id="optSummary" checked> Thêm sheet "Tổng hợp"</label>
+          <label class="chk inline"><input type="checkbox" id="optSaveAs" checked> Hỏi chỗ lưu file</label>
+          <span class="sp"></span>
+          <a class="linkbtn" href="#data">Xem bảng dữ liệu</a>
+          <button id="btnExport" class="btn-main">⬇ Lưu & tải file Excel</button>
+        </div>
+      </section>
+
+      <section class="card exportcard" id="verifyCard">
+        <div class="sthead"><b>🔎 Kiểm tra chất lượng dữ liệu</b>
+          <span class="muted">Mở lại đúng trang từng địa điểm để đối chiếu thông tin, và quét lại một số lượt tìm để đo độ sót. Chỗ sai sẽ được sửa, chỗ sót sẽ được bổ sung.</span></div>
+        <div class="exportrow">
+          <label>Số địa điểm đối chiếu
+            <select id="vSample"><option value="50">50 (nhanh)</option><option value="100" selected>100</option><option value="300">300</option><option value="all">Tất cả</option></select>
+          </label>
+          <label>Số lượt tìm quét lại (đo độ sót)
+            <select id="vSearch"><option value="0">Không</option><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option><option value="20">20</option></select>
+          </label>
+          <span class="sp"></span>
+          <button id="btnVerifyStop" class="danger hidden">■ Dừng kiểm tra</button>
+          <button id="btnVerify" class="btn-main">🔎 Bắt đầu kiểm tra</button>
+        </div>
+        <div id="vProgress" class="vprog hidden"><div class="progress"><div id="vBar"></div></div><span id="vText"></span></div>
+        <div id="vResult" class="vres hidden"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= DỮ LIỆU ================= -->
+  <section class="view hidden" id="view-data">
+    <div class="pagehead">
+      <div class="phicon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg></div>
+      <div><h1>DỮ LIỆU ĐÃ QUÉT <span class="chip">ĐÃ GỘP TRÙNG</span></h1>
+        <p>Xem, tìm kiếm và lọc các địa điểm của từng phiên quét. Xuất ra Excel bất cứ lúc nào.</p></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <select id="dJob" class="wide"></select>
+        <input id="dSearch" placeholder="Tìm tên, địa chỉ, số điện thoại…">
+        <select id="dKw"><option value="">Tất cả từ khóa</option></select>
+        <select id="dStatus">
+          <option value="">Mọi trạng thái</option>
+          <option>Đang hoạt động</option><option>Tạm thời đóng cửa</option><option>Đóng cửa vĩnh viễn</option>
+        </select>
+        <select id="dMatch"><option value="">Địa bàn: tất cả</option><option value="1">Trong địa bàn đã chọn</option><option value="0">Ngoài địa bàn</option></select>
+        <select id="dSeg"><option value="">Nhóm: tất cả</option><option value="partner">Đối tác giới thiệu</option><option value="customer">KHTN</option><option value="exclude">Loại</option></select>
+        <select id="dKwm"><option value="">Khớp ngành: tất cả</option><option value="1">Đúng ngành</option><option value="0">Khác ngành</option></select>
+        <label class="chk inline"><input type="checkbox" id="dPhone"> Có số điện thoại</label>
+        <button class="btn-main sm" id="dExport">⬇ Xuất Excel phiên này</button>
+      </div>
+      <div class="tinfo" id="dInfo"></div>
+      <div class="tablewrap">
+        <table class="tbl" id="dTable">
+          <thead><tr><th>#</th><th>Nhóm</th><th>Tên</th><th>Ngành</th><th>Địa chỉ</th><th>Điện thoại</th><th>Trạng thái</th><th>Phường/Xã thực tế</th><th>Tỉnh/TP</th><th>Trong địa bàn</th><th>Đúng ngành</th><th>Maps</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="pager"><button id="dPrev">‹ Trước</button><span id="dPage"></span><button id="dNext">Sau ›</button></div>
+    </div>
+  </section>
+
+  <!-- ================= LỊCH SỬ ================= -->
+  <section class="view hidden" id="view-history">
+    <div class="pagehead">
+      <div class="phicon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      <div><h1>LỊCH SỬ PHIÊN QUÉT <span class="chip">LƯU TRÊN MÁY</span></h1>
+        <p>Mỗi lần bấm Bắt đầu quét là một phiên. Mở lại dữ liệu, tải Excel hoặc xóa phiên cũ.</p></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <label class="chk inline"><input type="checkbox" id="hAll"> Chọn tất cả</label>
+        <span class="muted" id="hSelInfo">Tích các phiên muốn gộp thành 1 file tổng (tự lọc trùng giữa các phiên).</span>
+        <span style="flex:1"></span>
+        <button class="btn-main sm" id="hMerge" disabled>⬇ Gộp các phiên đã chọn → 1 file Excel tổng</button>
+      </div>
+      <div class="okbox hidden" id="hMsg"></div>
+      <div class="tablewrap">
+        <table class="tbl" id="hTable">
+          <thead><tr><th></th><th>Người quét</th><th>Bắt đầu</th><th>Từ khóa</th><th>Địa bàn</th><th>Lượt tìm</th><th>Địa điểm</th><th>Trạng thái</th><th>Kiểm tra</th><th>Thao tác</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="empty hidden" id="hEmpty">Chưa có phiên quét nào.</div>
+    </div>
+  </section>
+
+  <!-- ================= CẤP TÀI KHOẢN ================= -->
+  <section class="view hidden" id="view-admin">
+    <div class="pagehead">
+      <div class="phicon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></div>
+      <div><h1>CẤP TÀI KHOẢN NHÂN VIÊN <span class="chip">GOOGLE SHEETS CLOUD</span></h1>
+        <p>Chỉ trưởng phòng thấy mục này. Tài khoản tạo mới luôn là Nhân viên: chỉ được quét và xuất Excel, không có quyền quản trị.</p></div>
+      <span class="blackpill">ADMIN CONTROL</span>
+    </div>
+
+    <div id="adminPanel">
+      <div class="admingrid">
+        <div class="panel">
+          <h3 class="ptitle">Tạo tài khoản nhân viên</h3>
+          <form id="createForm" class="form">
+            <label>Tên tài khoản<input id="cUser" placeholder="vd: nv.lan" autocomplete="off"></label>
+            <label>Mật khẩu
+              <span class="row"><input id="cPass" autocomplete="off" placeholder="tối thiểu 6 ký tự"><button type="button" id="genPass">Tạo ngẫu nhiên</button></span>
+            </label>
+            <label>Ghi chú<input id="cNote" placeholder="họ tên, số điện thoại nhân viên…" autocomplete="off"></label>
+            <p class="hint">Không có thời hạn sử dụng. Nhân viên nghỉ việc thì bấm <b>Khóa</b> hoặc <b>Xóa</b>.</p>
+            <button class="btn-main" type="submit">+ Tạo tài khoản</button>
+          </form>
+          <div class="okbox hidden" id="createOk"></div>
+          <div class="errbox hidden" id="createErr"></div>
+        </div>
+        <div class="panel">
+          <div class="toolbar">
+            <h3 class="ptitle">Danh sách tài khoản <span class="pill" id="uCount">0</span></h3>
+            <input id="uSearch" placeholder="Tìm tài khoản, ghi chú, mã máy…">
+            <button id="uRefresh">↻ Tải lại</button>
+          </div>
+          <div class="errbox hidden" id="listErr"></div>
+          <div class="tablewrap">
+            <table class="tbl" id="uTable">
+              <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Mã máy</th><th>Trạng thái</th><th>Ghi chú</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <div class="toolbar">
+          <h3 class="ptitle">Chiến dịch của nhân sự <span class="pill" id="jCount">0</span></h3>
+          <select id="jUser"><option value="">Tất cả nhân sự</option></select>
+          <select id="jStatus"><option value="">Mọi trạng thái</option><option value="running">Đang quét</option><option value="paused">Tạm dừng</option><option value="done">Hoàn tất</option><option value="stopped">Đã dừng</option><option value="captcha">Cần xác minh</option></select>
+          <input id="jSearch" placeholder="Tìm từ khóa, địa bàn…">
+          <button id="jRefresh">↻ Tải lại</button>
+        </div>
+        <div class="tinfo" id="jInfo">Mỗi chiến dịch ở máy nhân viên tự báo về đây khi bắt đầu, tạm dừng, kết thúc và 2 phút/lần khi đang quét.</div>
+        <div class="errbox hidden" id="jErr"></div>
+        <div class="tablewrap">
+          <table class="tbl" id="jTable">
+            <thead><tr><th>Người quét</th><th>Bắt đầu</th><th>Từ khóa</th><th>Địa bàn</th><th>Lượt tìm</th><th>Địa điểm</th><th>Trạng thái</th><th>Kiểm tra</th><th>Cập nhật</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- hộp thoại dùng chung -->
+  <div class="modal hidden" id="modal">
+    <div class="mbox">
+      <h3 id="mTitle"></h3>
+      <div id="mBody"></div>
+      <div class="mact" id="mAct"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
