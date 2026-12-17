@@ -523,15 +523,120 @@ async function pageAll(build) {
   for (let i = 0; i < 50; i++) { const rows = checked(await build().range(i * 1000, i * 1000 + 999)); out.push(...rows); if (rows.length < 1000) break; }
   return out;
 }
+// ---------------- Địa bàn khai thác (góc nhìn quản trị) ----------------
+// Nguồn: lệnh /quet + xác nhận + sự kiện "Quét xong N địa điểm" (mọi phiên bản máy) · zm_scans (máy ≥3.2.0: toạ độ, phường)
+// · chiến dịch Maps chạy ngay sau phiên quét (gửi, phản hồi, đồng ý). Không có tên/SĐT khách.
+const LOC_PREFIX = /^(duong|pho|phuong|xa|quan|huyen|thi xa|thanh pho|tp\.?|tinh)\s+/;
+export const areaKey = s => toKey(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().replace(LOC_PREFIX, '').trim();
+const PROVINCE_FIX = { 'da dang': 'da nang', 'danang': 'da nang', 'dn': 'da nang', 'hcm': 'ho chi minh', 'tphcm': 'ho chi minh', 'sai gon': 'ho chi minh' };
+const PROVINCE_LABEL = { 'da nang': 'Đà Nẵng', 'ho chi minh': 'TP. Hồ Chí Minh', 'ha noi': 'Hà Nội', 'quang nam': 'Quảng Nam', 'hue': 'Huế', 'thua thien hue': 'Huế' };
+const titleCase = s => String(s || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+export function parseScanText(text) {
+  const parts = String(text || '').split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
+  const keywords = parts[0] || '', rest = parts.slice(1);
+  const province = rest.length > 1 ? rest[rest.length - 1] : '';
+  const place = (rest.length > 1 ? rest.slice(0, -1) : rest).join(', ');
+  return { keywords, place, province };
+}
+const provKey = s => { const k = areaKey(s); return PROVINCE_FIX[k] || k; };
+const WIN = ['agreed', 'assigned', 'won'];
+
+// Ghép lệnh /quet → /xacnhan → kết quả thành phiên quét
+export function sessionsFromCommands(cmds, events) {
+  const out = [], by = new Map();
+  for (const c of cmds) { if (!by.has(c.profile_id)) by.set(c.profile_id, []); by.get(c.profile_id).push(c); }
+  for (const [pid, list] of by) {
+    list.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    const evs = events.filter(e => e.profile_id === pid).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    let plan = null;
+    const starts = [];
+    for (const c of list) {
+      if (c.type === 'plan') plan = c;
+      else if (c.type === 'confirm' && plan && Date.parse(c.created_at) - Date.parse(plan.created_at) < 30 * 60e3) { starts.push({ plan, at: c.created_at }); plan = null; }
+    }
+    starts.forEach((s, i) => {
+      const t0 = Date.parse(s.at), t1 = i + 1 < starts.length ? Date.parse(starts[i + 1].at) : t0 + 8 * 3600e3;
+      const end = evs.find(e => ['done', 'stopped'].includes(e.kind) && Date.parse(e.created_at) >= t0 && Date.parse(e.created_at) < t1);
+      const isLast = i === starts.length - 1;
+      if (!end && !isLast) return;                       // bị thay bằng lần chạy lại ngay sau → bỏ cho gọn
+      const m = end && String(end.text || '').match(/([\d.,]+)\s*địa điểm/);
+      const { keywords, place, province } = parseScanText(s.plan.args?.text);
+      out.push({ profile_id: pid, keywords, place, province, started_at: s.at, finished_at: end?.created_at || null,
+        status: end ? end.kind : (Date.now() - t0 < 8 * 3600e3 ? 'running' : 'unknown'),
+        places: m ? Number(m[1].replace(/[.,]/g, '')) : null, phones: null, points: [], wards: [] });
+    });
+  }
+  return out;
+}
+
+export function territoryOf(sessions, camps, contacts, accOf) {
+  // chiến dịch Maps chạy trong 4 giờ sau khi phiên quét xong → kết quả của phiên đó
+  const used = new Set();
+  for (const s of [...sessions].sort((a, b) => Date.parse(a.finished_at || a.started_at) - Date.parse(b.finished_at || b.started_at))) {
+    const t = Date.parse(s.finished_at || s.started_at);
+    s.campaigns = camps.filter(c => !used.has(c.id) && c.owner_id === s.profile_id && c.source === 'maps' && Date.parse(c.started_at) >= t - 5 * 60e3 && Date.parse(c.started_at) < t + 4 * 3600e3);
+    s.campaigns.forEach(c => used.add(c.id));
+    const ids = new Set(s.campaigns.map(c => c.id)), mine = contacts.filter(x => ids.has(x.campaign_id));
+    s.sent = s.campaigns.reduce((n, c) => n + (c.sent_success || 0), 0);
+    s.loaded = s.campaigns.reduce((n, c) => n + (c.phones_count || 0), 0);
+    s.replies = mine.filter(x => x.status !== 'sent').length;
+    s.agreed = mine.filter(x => WIN.includes(x.status)).length;
+    const wards = {}; for (const x of mine) if (x.ward) wards[x.ward] = (wards[x.ward] || 0) + 1;
+    s.wards = [...new Set([...(s.wards || []), ...Object.keys(wards)])].slice(0, 8);
+    s.acc = accOf(s.profile_id);
+    s.campaigns = s.campaigns.map(c => c.id);
+  }
+  const areas = new Map();
+  for (const s of sessions) {
+    const key = areaKey(s.place) + '|' + provKey(s.province);
+    const a = areas.get(key) || { key, place: titleCase(s.place), province: PROVINCE_LABEL[provKey(s.province)] || titleCase(s.province), staff: {}, keywords: {}, sessions: 0, places: 0, sent: 0, replies: 0, agreed: 0, last: null, points: 0 };
+    a.sessions++; a.places += s.places || 0; a.sent += s.sent || 0; a.replies += s.replies || 0; a.agreed += s.agreed || 0; a.points += (s.points || []).length;
+    a.staff[s.profile_id] = s.acc;
+    const kw = titleCase(s.keywords); a.keywords[kw] = a.keywords[kw] || new Set(); a.keywords[kw].add(s.profile_id);
+    const t = s.finished_at || s.started_at; if (!a.last || Date.parse(t) > Date.parse(a.last)) a.last = t;
+    areas.set(key, a);
+  }
+  const list = [...areas.values()].map(a => {
+    const sameKw = Object.entries(a.keywords).filter(([, set]) => set.size > 1).map(([k]) => k);
+    return { ...a, staff: Object.entries(a.staff).map(([id, acc]) => ({ id, acc })), keywords: Object.keys(a.keywords),
+      overlap: Object.keys(a.staff).length > 1, sameKeyword: sameKw };
+  }).sort((x, y) => (y.overlap - x.overlap) || Date.parse(y.last) - Date.parse(x.last));
+  return list;
+}
+
 export async function mapData(admin, caller, q) {
   const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
-  const scans = ids.length ? checked(await admin.from('zm_scans').select('id,profile_id,keywords,area,street,provinces,wards,places,phones,points,started_at,finished_at')
-    .in('profile_id', ids).gte('finished_at', r.start).lt('finished_at', r.end).order('finished_at', { ascending: false }).limit(500)) : [];
+  const people = caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [];
+  if (!ids.length) return { range: r, people, sessions: [], areas: [] };
   const acc = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
-  return { range: r, isManager: caller.role === 'manager',
-    people: caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name })) : [],
-    scans: scans.map(s => ({ ...s, acc: acc[s.profile_id] || '' })) };
+  const late = new Date(Date.parse(r.end) + 8 * 3600e3).toISOString();
+  const [scans, cmds, events, camps] = await Promise.all([
+    admin.from('zm_scans').select('id,profile_id,job_id,keywords,area,street,provinces,wards,places,phones,points,started_at,finished_at')
+      .in('profile_id', ids).gte('finished_at', r.start).lt('finished_at', r.end).order('finished_at', { ascending: false }).limit(500).then(checked),
+    admin.from('zm_commands').select('profile_id,type,args,created_at').in('profile_id', ids).in('type', ['plan', 'confirm'])
+      .gte('created_at', r.start).lt('created_at', r.end).order('created_at').limit(2000).then(checked),
+    admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).in('kind', ['done', 'stopped'])
+      .gte('created_at', r.start).lt('created_at', late).order('created_at').limit(2000).then(checked),
+    admin.from('outreach_campaigns').select('id,owner_id,source,phones_count,sent_success,started_at').in('owner_id', ids).eq('is_test', false).eq('source', 'maps')
+      .gte('started_at', r.start).lt('started_at', late).limit(1000).then(checked),
+  ]);
+  const sessions = sessionsFromCommands(cmds, events);
+  // máy ≥3.2.0 gửi kèm toạ độ: gắn vào phiên trùng giờ, phiên quét trực tiếp trên máy (không qua Telegram) thêm mới
+  for (const sc of scans) {
+    const t = Date.parse(sc.finished_at);
+    const hit = sessions.find(s => s.profile_id === sc.profile_id && s.finished_at && Math.abs(Date.parse(s.finished_at) - t) < 15 * 60e3);
+    const extra = { points: sc.points || [], wards: sc.wards || [], phones: sc.phones, places: sc.places };
+    if (hit) Object.assign(hit, extra);
+    else sessions.push({ profile_id: sc.profile_id, keywords: sc.keywords, place: sc.street || (sc.wards || []).slice(0, 3).join(', ') || sc.area, province: (sc.provinces || [])[0] || '',
+      started_at: sc.started_at, finished_at: sc.finished_at, status: 'done', ...extra });
+  }
+  const campIds = camps.map(c => c.id);
+  const contacts = campIds.length ? checked(await admin.from('outreach_contacts').select('campaign_id,status,ward').in('campaign_id', campIds).limit(20000)) : [];
+  const areas = territoryOf(sessions, camps, contacts, id => acc[id] || '');
+  sessions.sort((a, b) => Date.parse(b.finished_at || b.started_at) - Date.parse(a.finished_at || a.started_at));
+  return { range: r, isManager: caller.role === 'manager', people, sessions, areas };
 }
+
 export async function statsData(admin, caller, q) {
   const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
   if (!ids.length) return { range: r, rows: [] };

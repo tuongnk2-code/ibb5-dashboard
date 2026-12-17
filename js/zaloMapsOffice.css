@@ -182,3 +182,38 @@
 .zm-list-table tr:hover td{background:#ffffff08}
 .zm-list-table .ok{color:#34d399}.zm-list-table .off{color:#8a97ab}.zm-list-table .late{color:#ff6b6b;font-weight:700}
 .zm-list-empty{color:#9fb3d1;padding:14px 4px;margin:0}
+/* ---- Địa bàn khai thác ---- */
+.zm-office .leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important;border:0!important;margin:0!important;padding:0!important;box-shadow:none!important;outline:1px solid transparent}
+.zt{display:flex;flex-direction:column;gap:10px}
+.zt-kpis{display:flex;gap:8px;flex-wrap:wrap}
+.zt-kpis div{background:#ffffff14;border:1px solid #ffffff24;border-radius:10px;padding:5px 12px;min-width:96px}
+.zt-kpis b{display:block;font-size:18px;color:#ffd166}.zt-kpis span{font-size:11px;color:#bcd2f2}
+.zt-kpis .warn{border-color:#ef4444;background:#ef444422}.zt-kpis .warn b{color:#ff8a8a}
+.zt-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;align-items:stretch}
+@media (max-width:1000px){.zt-main{grid-template-columns:1fr}}
+.zt-mapcol{display:flex;flex-direction:column;gap:6px;min-width:0}
+.zt-mapcol .zm-map{height:clamp(380px,56vh,620px);border-radius:12px;overflow:hidden}
+.zt-maptools{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;color:#cfe0f7}
+.zt-maptools span{display:inline-flex;gap:12px;flex-wrap:wrap}.zt-maptools span span{gap:5px;align-items:center}
+.zt-maptools i{display:inline-block;width:10px;height:10px;border-radius:50%}.zt-maptools i.over{background:#ef4444}
+.zt-side{display:flex;flex-direction:column;min-height:0;max-height:calc(clamp(380px,56vh,620px) + 26px)}
+.zt-side h5,.zt-h{margin:0 0 6px;color:#fff;font-size:13.5px}.zt-side h5 small,.zt-h small{color:#9fb3d1;font-weight:400}
+.zt-areas{overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.zt-area{text-align:left;font:inherit;color:#e6efff;background:#ffffff0f;border:1px solid #ffffff22;border-left:4px solid #60a5fa;border-radius:10px;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.zt-area:hover,.zt-area.on{background:#ffffff1c;border-color:#ffd166}
+.zt-area.over{border-left-color:#ef4444}
+.zt-area-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.zt-area-top small{color:#9fb3d1}
+.zt-chips{display:flex;gap:5px;flex-wrap:wrap}.zt-chips span{display:inline-flex;align-items:center;gap:4px;background:#0d1b2e;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700}
+.zt-chips i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.zt-kw{font-size:12px;color:#cfe0f7}
+.zt-nums{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:11.5px;color:#ffd166}
+.zt-area em{font-style:normal;font-size:11.5px;font-weight:700;color:#ff8a8a}
+.zt-area time{font-size:11px;color:#8ea4c4}
+.zt-empty{color:#9fb3d1;font-size:12.5px;margin:6px 0}
+.zt-tablewrap{overflow:auto}
+.zt-table{width:100%;border-collapse:collapse;font-size:12.5px;color:#e6efff}
+.zt-table th{text-align:left;color:#9fc0ec;font-weight:700;padding:6px 8px;border-bottom:1px solid #ffffff26;white-space:nowrap}
+.zt-table td{padding:6px 8px;border-bottom:1px solid #ffffff12}.zt-table td.num{text-align:right}
+.zt-note{font-size:11.5px;color:#8ea4c4;margin:6px 0 0}
+.zt-tip{background:#0d1b2eee;color:#fff;border:1px solid #ffffff40;font-size:11.5px;box-shadow:none}.zt-tip::before{display:none}
+.zt{padding:0 16px 14px}

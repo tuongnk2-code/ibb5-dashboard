@@ -92,48 +92,110 @@ export function colorOf(people, id) {
   const i = Math.max(0, people.findIndex(p => p.id === id));
   return PALETTE[i % PALETTE.length];
 }
+// Địa bàn khai thác: ai đã khai thác ở đâu, ngành gì, kết quả ra sao, có trùng nhau không.
+// Bản đồ OpenStreetMap + tra vị trí tuyến/phường bằng Nominatim (miễn phí, lưu tạm trên máy 30 ngày, tối đa 1 lượt/giây).
+const GEO_TTL = 30 * 86400e3;
+const geoQueue = [];
+let geoBusy = false;
+function geocode(place, province) {
+  const key = 'zm-geo:' + (place + '|' + province).toLowerCase();
+  try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < GEO_TTL) return Promise.resolve(c.v); } catch { /* bỏ qua */ }
+  return new Promise(resolve => { geoQueue.push({ key, q: [place, province, 'Việt Nam'].filter(Boolean).join(', '), resolve }); pump(); });
+}
+async function pump() {
+  if (geoBusy) return; geoBusy = true;
+  while (geoQueue.length) {
+    const job = geoQueue.shift();
+    let v = null;
+    try {
+      const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=vn&polygon_geojson=1&polygon_threshold=0.0003&accept-language=vi&q=' + encodeURIComponent(job.q);
+      const r = await fetch(u, { headers: { Accept: 'application/json' } });
+      const j = r.ok ? await r.json() : [];
+      if (j[0]) v = { lat: +j[0].lat, lng: +j[0].lon, geojson: j[0].geojson || null, name: j[0].display_name || '' };
+      try { localStorage.setItem(job.key, JSON.stringify({ at: Date.now(), v })); } catch { /* đầy bộ nhớ: bỏ qua */ }
+    } catch { /* mất mạng: lần sau tra lại */ }
+    job.resolve(v);
+    await new Promise(r => setTimeout(r, 1100));
+  }
+  geoBusy = false;
+}
+
+const STATUS_TEXT = { done: '✔ Xong', stopped: '⏹ Dừng giữa chừng', running: '⏳ Đang quét', unknown: '—' };
 export function createScanMap(host) {
-  let map = null, layers = null, L = null, lastData = null, mode = 'heat';
-  host.innerHTML = `<div class="zm-map-wrap"><div class="zm-map" data-zm-map></div><aside class="zm-map-side"><div class="zm-map-mode">
-    <button type="button" data-zm-mode="heat" class="on">🔥 Nhiệt</button><button type="button" data-zm-mode="dot">● Theo nhân sự</button></div>
-    <div class="zm-map-legend" data-zm-legend></div><ol class="zm-map-list" data-zm-list></ol></aside></div>`;
+  let map = null, L = null, layers = null, heat = null, lastData = null, showHeat = true, geoOf = [];
+  host.innerHTML = `<div class="zt">
+    <div class="zt-kpis" data-zt-kpis></div>
+    <div class="zt-main">
+      <div class="zt-mapcol"><div class="zm-map" data-zm-map></div>
+        <div class="zt-maptools"><label data-zt-heatwrap hidden><input type="checkbox" data-zt-heat checked> Lớp nhiệt điểm quét</label><span data-zt-legend></span></div></div>
+      <aside class="zt-side"><h5>Địa bàn đã khai thác <small>· bấm để xem trên bản đồ</small></h5><div class="zt-areas" data-zt-areas></div></aside>
+    </div>
+    <h5 class="zt-h">Nhật ký phiên quét <small>· ai quét, ngành gì, ở đâu, kết quả ra sao</small></h5>
+    <div class="zt-tablewrap" data-zt-sessions></div></div>`;
   const $ = s => host.querySelector(s);
   async function ensure() {
     if (map) return;
     L = await loadLeaflet();
-    map = L.map($('[data-zm-map]'), { preferCanvas: true, zoomControl: true }).setView([16.06, 108.21], 12);
+    map = L.map($('[data-zm-map]'), { zoomControl: true, zoomSnap: 1 }).setView([16.06, 108.21], 12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    layers = L.layerGroup().addTo(map);
+    layers = L.featureGroup().addTo(map);
   }
-  function draw() {
-    if (!map || !lastData) return;
-    layers.clearLayers();
-    const scans = lastData.scans || [];
-    const people = lastData.people?.length ? lastData.people : [...new Map(scans.map(s => [s.profile_id, { id: s.profile_id, acc: s.acc }])).values()];
-    const all = scans.flatMap(s => s.points || []);
-    if (mode === 'heat') {
-      if (all.length) L.heatLayer(all, { radius: 16, blur: 18, maxZoom: 16, minOpacity: 0.35 }).addTo(layers);
-    } else {
-      const r = L.canvas({ padding: 0.3 });
-      for (const s of scans) for (const p of s.points || []) L.circleMarker(p, { renderer: r, radius: 3.5, weight: 0, fillOpacity: 0.75, fillColor: colorOf(people, s.profile_id) }).bindTooltip(`${esc(s.acc)} · ${esc(s.keywords)}`).addTo(layers);
+  const people = () => lastData.people?.length ? lastData.people : [...new Map((lastData.sessions || []).map(s => [s.profile_id, { id: s.profile_id, acc: s.acc }])).values()];
+  const short = a => String(a || '').replace(/^dng\./i, '');
+  function drawLists() {
+    const d = lastData, areas = d.areas || [], ss = d.sessions || [], P = people();
+    const sum = k => areas.reduce((s, a) => s + (a[k] || 0), 0), over = areas.filter(a => a.overlap).length;
+    $('[data-zt-kpis]').innerHTML = [[n(ss.length), 'phiên quét'], [n(areas.length), 'địa bàn'], [n(sum('places')), 'địa điểm thu được'], [n(sum('sent')), 'tin đã gửi'], [n(sum('replies')), 'khách phản hồi'], [n(sum('agreed')), 'đồng ý / chốt'],
+      [n(over), 'địa bàn trùng người', over ? 'warn' : '']].map(([v, l, c]) => `<div class="${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+    $('[data-zt-areas]').innerHTML = areas.length ? areas.map((a, i) => `<button type="button" class="zt-area${a.overlap ? ' over' : ''}" data-zt-area="${i}">
+      <div class="zt-area-top"><b>📍 ${esc(a.place || 'Không rõ địa bàn')}</b><small>${esc(a.province)}</small></div>
+      <div class="zt-chips">${a.staff.map(s => `<span><i style="background:${colorOf(P, s.id)}"></i>${esc(short(s.acc))}</span>`).join('')}</div>
+      <div class="zt-kw">${a.keywords.map(esc).join(' · ')}</div>
+      <div class="zt-nums"><span>${n(a.sessions)} phiên</span><span>${n(a.places)} địa điểm</span><span>gửi ${n(a.sent)}</span><span>phản hồi ${n(a.replies)}</span>${a.agreed ? `<span>đồng ý ${n(a.agreed)}</span>` : ''}</div>
+      ${a.overlap ? `<em>⚠ ${a.staff.length} người cùng khai thác${a.sameKeyword.length ? ' – trùng cả ngành ' + a.sameKeyword.map(esc).join(', ') : ' (khác ngành)'}</em>` : ''}
+      <time>Lần cuối ${when(a.last)}</time></button>`).join('') : '<p class="zt-empty">Chưa có phiên quét nào trong kỳ đã chọn. Thử chọn "7 ngày" hoặc "Tháng này".</p>';
+    $('[data-zt-sessions]').innerHTML = ss.length ? `<table class="zt-table"><thead><tr><th>Thời gian</th><th>Nhân sự</th><th>Ngành nghề</th><th>Địa bàn</th><th>Phường (từ kết quả)</th><th>Địa điểm</th><th>Trạng thái</th><th>Nạp gửi</th><th>Đã gửi</th><th>Phản hồi</th><th>Đồng ý</th></tr></thead><tbody>
+      ${ss.map(s => `<tr><td>${when(s.finished_at || s.started_at)}</td><td><b style="color:${colorOf(P, s.profile_id)}">${esc(short(s.acc))}</b></td><td>${esc(s.keywords)}</td><td>${esc([s.place, s.province].filter(Boolean).join(', '))}</td>
+        <td>${esc((s.wards || []).slice(0, 3).join(', ') || '—')}</td><td class="num">${s.places == null ? '—' : n(s.places)}</td><td>${STATUS_TEXT[s.status] || '—'}</td>
+        <td class="num">${s.loaded ? n(s.loaded) : '—'}</td><td class="num">${s.loaded ? n(s.sent) : '—'}</td><td class="num">${s.loaded ? n(s.replies) : '—'}</td><td class="num">${s.loaded ? n(s.agreed) : '—'}</td></tr>`).join('')}</tbody></table>
+      <p class="zt-note">"Nạp gửi / Đã gửi / Phản hồi" lấy từ chiến dịch gửi tin chạy trong 4 giờ sau phiên quét. "—" = phiên đó chưa được đưa đi gửi tin.</p>` : '';
+  }
+  async function drawMap() {
+    if (!map) return;
+    layers.clearLayers(); if (heat) { map.removeLayer(heat); heat = null; }
+    const areas = lastData.areas || [], P = people();
+    const pts = (lastData.sessions || []).flatMap(s => s.points || []);
+    $('[data-zt-heatwrap]').hidden = !pts.length;
+    if (pts.length && showHeat) heat = L.heatLayer(pts, { radius: 16, blur: 18, maxZoom: 16, minOpacity: 0.35 }).addTo(map);
+    $('[data-zt-legend]').innerHTML = P.filter(p => areas.some(a => a.staff.some(s => s.id === p.id))).map(p => `<span><i style="background:${colorOf(P, p.id)}"></i>${esc(short(p.acc))}</span>`).join('') + (areas.some(a => a.overlap) ? '<span><i class="over"></i>Địa bàn trùng người</span>' : '');
+    const token = lastData;
+    geoOf = await Promise.all(areas.map(a => a.place ? geocode(a.place, a.province) : null));
+    if (token !== lastData) return;
+    areas.forEach((a, i) => {
+      const g = geoOf[i]; if (!g) return;
+      const col = a.overlap ? '#ef4444' : colorOf(P, a.staff[0]?.id);
+      if (g.geojson && g.geojson.type !== 'Point') L.geoJSON(g.geojson, { style: { color: col, weight: 7, opacity: 0.85, fillColor: col, fillOpacity: 0.12 } }).addTo(layers);
+      L.circleMarker([g.lat, g.lng], { radius: Math.min(22, 7 + Math.sqrt(a.places || 1)), color: '#fff', weight: 2, fillColor: col, fillOpacity: 0.9 })
+        .bindTooltip(`<b>${esc(a.place)}</b> · ${n(a.places)} địa điểm<br>${a.staff.map(s => esc(short(s.acc))).join(', ')}`, { permanent: true, direction: 'top', className: 'zt-tip', offset: [0, -8] })
+        .addTo(layers).on('click', () => focusArea(i));
+    });
+    const b = layers.getBounds();
+    if (b.isValid()) map.fitBounds(b.pad(0.25), { maxZoom: 15 });
+    else if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 15 });
+  }
+  function focusArea(i) {
+    host.querySelectorAll('[data-zt-area]').forEach(b => b.classList.toggle('on', +b.dataset.ztArea === i));
+    const g = geoOf[i];
+    if (g && map) {
+      if (g.geojson && g.geojson.type !== 'Point') map.fitBounds(L.geoJSON(g.geojson).getBounds().pad(0.3), { maxZoom: 17 });
+      else map.setView([g.lat, g.lng], 16);
     }
-    // khung mỗi phiên quét: bấm để phóng tới
-    const byPerson = {};
-    for (const s of scans) { byPerson[s.profile_id] = byPerson[s.profile_id] || { acc: s.acc, scans: 0, places: 0 }; byPerson[s.profile_id].scans++; byPerson[s.profile_id].places += s.places || 0; }
-    $('[data-zm-legend]').innerHTML = Object.entries(byPerson).sort((a, b) => b[1].places - a[1].places)
-      .map(([id, v]) => `<span><i style="background:${colorOf(people, id)}"></i>${esc(v.acc)} <small>${n(v.scans)} phiên · ${n(v.places)} điểm</small></span>`).join('') || '<small>Chưa có phiên quét nào trong kỳ.</small>';
-    $('[data-zm-list]').innerHTML = scans.map((s, i) => `<li><button type="button" data-zm-scan="${i}"><b style="color:${colorOf(people, s.profile_id)}">${esc(s.acc)}</b> · ${when(s.finished_at)}<br>
-      <span>${esc(s.keywords)}</span><small>${esc(s.area)}</small><em>${n(s.places)} điểm · ${n(s.phones)} có SĐT${(s.points || []).length ? '' : ' · không có toạ độ'}</em></button></li>`).join('');
-    if (all.length) map.fitBounds(L.latLngBounds(all), { padding: [24, 24], maxZoom: 15 });
+    host.querySelector(`[data-zt-area="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-  host.addEventListener('click', e => {
-    const m = e.target.closest('[data-zm-mode]');
-    if (m) { mode = m.dataset.zmMode; host.querySelectorAll('[data-zm-mode]').forEach(b => b.classList.toggle('on', b === m)); draw(); return; }
-    const s = e.target.closest('[data-zm-scan]');
-    if (s && map) { const pts = lastData.scans[+s.dataset.zmScan]?.points || []; if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 17 }); }
-  });
+  host.addEventListener('click', e => { const a = e.target.closest('[data-zt-area]'); if (a) focusArea(+a.dataset.ztArea); });
+  host.addEventListener('change', e => { if (e.target.matches('[data-zt-heat]')) { showHeat = e.target.checked; drawMap(); } });
   return {
-    async show(data) { lastData = data; await ensure(); map.invalidateSize(); draw(); },
+    async show(data) { lastData = data; drawLists(); await ensure(); map.invalidateSize(); await drawMap(); },
     resize() { if (map) map.invalidateSize(); },
   };
 }

@@ -83,3 +83,29 @@ test('maskPhone chỉ để lộ 3 số cuối', async () => {
   assert.equal(maskPhone('0905123456'), '•••••••456');
   assert.equal(maskPhone(''), '');
 });
+
+test('Địa bàn khai thác: ghép phiên quét, kết quả chiến dịch, phát hiện trùng tuyến', async () => {
+  const { sessionsFromCommands, territoryOf, parseScanText, areaKey } = await import('../api/_zaloMaps.js');
+  assert.deepEqual(parseScanText('quán cafe, huỳnh văn nghệ, đà nẵng'), { keywords: 'quán cafe', place: 'huỳnh văn nghệ', province: 'đà nẵng' });
+  assert.equal(areaKey('đường Huỳnh Văn Nghệ'), areaKey('huỳnh văn nghệ'));
+  const cmd = (p, type, at, text) => ({ profile_id: p, type, created_at: at, args: text ? { text } : {} });
+  const cmds = [
+    cmd('bach', 'plan', '2026-12-17T06:42:41Z', 'quán tạp hoá, đường huỳnh văn nghệ, đà đãng'), cmd('bach', 'confirm', '2026-12-17T06:42:47Z'),
+    cmd('hoa', 'plan', '2026-12-17T07:14:22Z', 'quán cafe, huỳnh văn nghệ, đà nẵng'), cmd('hoa', 'confirm', '2026-12-17T07:15:36Z'),
+    cmd('hoa', 'plan', '2026-12-17T08:45:59Z', 'quán cafe, đường huỳnh văn nghệ, đà nẵng'), cmd('hoa', 'confirm', '2026-12-17T08:46:07Z'),
+  ];
+  const events = [{ profile_id: 'bach', kind: 'done', text: 'Quét xong 19 địa điểm', created_at: '2026-12-17T06:44:15Z' },
+    { profile_id: 'hoa', kind: 'done', text: 'Quét xong 115 địa điểm', created_at: '2026-12-17T08:50:40Z' }];
+  const s = sessionsFromCommands(cmds, events);
+  assert.equal(s.length, 2);                               // lần chạy lại không kết quả của Hòa được bỏ
+  const camps = [{ id: 'cc-70274', owner_id: 'bach', source: 'maps', phones_count: 4, sent_success: 2, started_at: '2026-12-17T06:51:50Z' }];
+  const contacts = [{ campaign_id: 'cc-70274', status: 'replied', ward: 'Phường Ngũ Hành Sơn' }, { campaign_id: 'cc-70274', status: 'sent', ward: 'Phường Ngũ Hành Sơn' }];
+  const areas = territoryOf(s, camps, contacts, id => id.toUpperCase());
+  assert.equal(areas.length, 1);
+  assert.equal(areas[0].overlap, true);
+  assert.equal(areas[0].places, 134);
+  assert.equal(areas[0].sent, 2);
+  assert.equal(areas[0].replies, 1);
+  assert.equal(areas[0].province, 'Đà Nẵng');
+  assert.deepEqual(areas[0].staff.map(x => x.acc).sort(), ['BACH', 'HOA']);
+});
