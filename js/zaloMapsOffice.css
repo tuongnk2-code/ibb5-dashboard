@@ -230,3 +230,6 @@
 .zm-rules ul{margin:4px 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:#dbe8fb}
 .zm-rules small{color:#ffd166;margin-left:8px}
 .zm-rules{grid-column:1/-1;display:block}
+.zm-dl{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px}
+.zm-dl a{background:#f47a20;color:#fff;border-radius:8px;padding:4px 10px;text-decoration:none;font-size:12.5px;font-weight:700}
+.zm-dl small{flex-basis:100%;color:#cfe0f7;font-size:11.5px;line-height:1.45}
