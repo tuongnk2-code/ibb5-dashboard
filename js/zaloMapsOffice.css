@@ -113,3 +113,12 @@
 .zm-map-list button:hover{background:#ffffff0d}.zm-map-list span{display:block;color:#fff}.zm-map-list small{display:block;color:#9db5d8}.zm-map-list em{font-style:normal;color:#ffd166;font-size:11.5px}
 .zm-map .leaflet-tooltip{font-size:12px}
 @media (max-width:860px){.zm-map-wrap{grid-template-columns:1fr}.zm-map{height:420px}.zm-3d-pop{position:static;width:auto;margin:8px 16px}}
+/* ---- 3D: trung tâm & đường liên kết ---- */
+.zm3-hub .zm3-ring{animation:zm3-dash 6s linear infinite}
+.zm3-hub.on .zm3-ring{animation-duration:2s}
+.zm3-hub .zm3-holo{transform-box:fill-box;transform-origin:center;animation:zm3-bob 3s ease-in-out infinite}
+.zm3-hub:not(.on){opacity:.75}
+.zm3-flowline{animation:zm3-dash 1.1s linear infinite}
+.zm3-link.late .zm3-flowline{animation-duration:.5s}
+@keyframes zm3-dash{to{stroke-dashoffset:-32}}
+@keyframes zm3-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}

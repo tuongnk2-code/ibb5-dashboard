@@ -45,3 +45,12 @@ test('totals and notes', () => {
   assert.match(noteOf(rows[0]), /1 phản hồi chưa xử lý · 1 lần trễ/);
   assert.equal(noteOf(rows[1]), 'Chưa hoạt động trong kỳ');
 });
+
+test('linksOf shows only what is really happening', async () => {
+  const { linksOf } = await import('../js/zaloMapsOffice3d.js');
+  assert.deepEqual(linksOf({ device: { online: true, status: { status: 'running' }, tool: 'chot_care' } }).map(l => l.hub), ['maps']);
+  assert.deepEqual(linksOf({ flow: { source: 'import', tool: 'top_zalo', phones: 50, sent: null } }).map(l => l.hub), ['import', 'topzalo']);
+  assert.deepEqual(linksOf({ flow: { source: 'maps', tool: 'chot_care', phones: 50, sent: 50 } }), []);   // gửi xong: không còn liên kết
+  assert.deepEqual(linksOf({ late: 1 }), [{ hub: 'reply', late: true }]);
+  assert.deepEqual(linksOf({ device: { online: false, status: { status: 'running' } } }), []);
+});
