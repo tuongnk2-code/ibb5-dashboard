@@ -52,6 +52,7 @@ test('Đồng bộ bắt buộc: thiếu máy theo dõi / GM Scanner là báo ch
   assert.equal(isWatch({ name: 'Theo dõi Top Zalo 17/12/2026' }), true);
   assert.deepEqual(syncState({ tool: 'top_zalo', last_seen: fresh }, null, []).miss, ['Chưa cài máy theo dõi Top Zalo']);
   assert.equal(syncState({ tool: 'top_zalo', last_seen: fresh }, { last_seen: fresh }, []).ok, true);
-  assert.deepEqual(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care' }]).miss, ['GM Scanner mất kết nối']);
-  assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, []).ok, true);                 // không chạy chiến dịch → không bắt
+  assert.deepEqual(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care', started_at: fresh }]).miss, ['GM Scanner mất kết nối']);
+  assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, []).ok, true);
+  assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care', started_at: new Date(Date.now() - 5 * 3600e3).toISOString() }]).ok, true);   // quá 4 giờ                 // không chạy chiến dịch → không bắt
 });

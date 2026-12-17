@@ -154,7 +154,8 @@ async function activeDevice(admin, profileId) {
 const online = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < ONLINE_MS);
 const watchOnline = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < 12 * 60_000);   // máy theo dõi báo về ít nhất 5 phút/lần
 // Đồng bộ bắt buộc: dùng Top Zalo thì phải có máy theo dõi đang chạy; dùng Chốt Care thì GM Scanner phải đang kết nối
-export function syncState(d, w, campsToday = []) {
+export function syncState(d, w, campsAll = []) {
+  const campsToday = campsAll.filter(c => Date.now() - Date.parse(c.started_at || 0) < 4 * 3600e3);   // bắt buộc trong 4 giờ sau khi chạy chiến dịch
   const usesTz = d?.tool === 'top_zalo' || campsToday.some(c => c.tool === 'top_zalo');
   const usesCc = (!d || d.tool === 'chot_care') && campsToday.some(c => c.tool === 'chot_care');
   const miss = [];
