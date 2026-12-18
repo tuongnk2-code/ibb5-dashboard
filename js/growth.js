@@ -1,0 +1,212 @@
+// KÊNH KHAI THÁC – Radar nhà mới · Doanh nghiệp mới · Hàng xóm vừa lắp · Chiến dịch tự học · Đối tác & link
+import { getSession } from './auth.js';
+import './growth.css';
+import { GROWTH_TABS, PARTNER_KIND, ITEM_STATUS, SLOTS, clusterCells } from './growthModel.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = v => Number(v || 0).toLocaleString('vi-VN');
+const pct = v => (Math.round(v * 1000) / 10).toLocaleString('vi-VN') + '%';
+const dmy = iso => { if (!iso) return '—'; const d = new Date(Date.parse(iso) + 7 * 3600e3); return d.toISOString().slice(8, 10) + '/' + d.toISOString().slice(5, 7); };
+const short = a => String(a || '').replace(/^DNG\./i, '');
+
+async function api(view, body) {
+  const s = await getSession();
+  if (!s?.access_token) throw Error('Vui lòng đăng nhập lại.');
+  const r = await fetch('/api/lead-warehouse?mode=growth' + (view ? '&view=' + view : ''), { method: body ? 'POST' : 'GET', cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(j.error || 'Chưa tải được dữ liệu.');
+  return j;
+}
+
+// ---- Định vị địa danh (OpenStreetMap Nominatim, miễn phí, lưu đệm 30 ngày, tối đa 1 lần/1,1 giây) ----
+let geoQueue = Promise.resolve();
+function geocode(q, reverse) {
+  const key = 'zm-geo:' + (reverse ? 'r:' : '') + q, hit = JSON.parse(localStorage.getItem(key) || 'null');
+  if (hit && Date.now() - hit.t < 30 * 864e5) return Promise.resolve(hit.v);
+  geoQueue = geoQueue.then(() => new Promise(r => setTimeout(r, 1100))).then(async () => {
+    const url = reverse ? `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=vi&${q}`
+      : `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=vi&countrycodes=vn&q=${encodeURIComponent(q)}`;
+    const j = await (await fetch(url)).json().catch(() => null);
+    const v = reverse ? (j?.address ? [j.address.quarter || j.address.neighbourhood || j.address.road, j.address.suburb || j.address.city_district || j.address.town].filter(Boolean).join(', ') : '')
+      : (j && j[0] ? { lat: +j[0].lat, lng: +j[0].lon } : null);
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), v }));
+    return v;
+  });
+  return geoQueue;
+}
+async function qrDataUrl(text) { const QR = await import('qrcode'); return QR.toDataURL(text, { margin: 1, width: 360, errorCorrectionLevel: 'M' }); }
+async function printFlyer(p, kind) {
+  const qr = await qrDataUrl(p.link), w = window.open('', '_blank');
+  if (!w) { alert('Trình duyệt chặn cửa sổ in. Cho phép popup rồi thử lại.'); return; }
+  const neighbor = kind === 'neighbor';
+  const one = `<div class="f"><div class="t">${neighbor ? 'NHÀ GẦN BẠN VỪA LẮP <b>FPT</b>' : 'LẮP INTERNET · CAMERA <b>FPT</b>'}</div>
+    <div class="s">${neighbor ? 'Cáp quang đã kéo tới khu mình → lắp nhanh trong ngày' : 'Tư vấn miễn phí · Lắp nhanh trong ngày'}</div>
+    <img src="${qr}"><div class="q">Quét mã để nhận ưu đãi &amp; tư vấn</div><div class="n">${esc(p.staffName || '')} · FPT Telecom Đà Nẵng</div></div>`;
+  w.document.write(`<!doctype html><meta charset=utf-8><title>${neighbor ? 'Tờ hàng xóm' : 'QR đối tác'} ${esc(p.name)}</title><style>@page{size:A4;margin:8mm}body{margin:0;font-family:Arial,sans-serif}
+    .g{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.f{border:1.5px dashed #999;border-radius:6mm;padding:6mm;text-align:center;height:132mm;box-sizing:border-box}
+    .t{font-size:17pt;font-weight:800;color:#0b2a5b}.t b{color:#f47a20}.s{font-size:11pt;margin:3mm 0}img{width:62mm;height:62mm}.q{font-size:12pt;font-weight:700;color:#f47a20}.n{font-size:10pt;color:#444;margin-top:3mm}</style>
+    <div class="g">${one.repeat(4)}</div><script>onload=()=>setTimeout(()=>print(),300)<\/script>`);
+  w.document.close();
+}
+
+export function renderGrowth(section, profile) {
+  if (!section || profile?.role === 'ctv') return;
+  section.className = 'panel gr';
+  let tab = 'radar', map = null, layers = null, cache = {}, satellite = null;
+  section.innerHTML = `<div class="gr-head"><div><small>IBB5 · KÊNH KHAI THÁC TỰ ĐỘNG</small><h2>Kênh khai thác</h2></div>
+    <nav class="gr-tabs">${GROWTH_TABS.map(([k, l]) => `<button type="button" data-gr-tab="${k}">${l}</button>`).join('')}</nav></div><div class="gr-msg" data-gr-msg></div><div data-gr-body></div>`;
+  const $ = s => section.querySelector(s), body = $('[data-gr-body]');
+  const msg = (t, bad) => { const m = $('[data-gr-msg]'); m.textContent = t || ''; m.className = 'gr-msg' + (bad ? ' bad' : ''); };
+  const peopleSelect = (ps, val, attr, label = '— Chưa giao —') => `<select ${attr}><option value="">${label}</option>${[1, 2, 3, null].map(t => {
+    const list = ps.filter(p => (p.team || null) === t); return list.length ? `<optgroup label="${t ? 'Bầy ' + t : 'Trưởng phòng / khác'}">${list.map(p => `<option value="${p.id}"${p.id === val ? ' selected' : ''}>${esc(short(p.acc))}</option>`).join('')}</optgroup>` : '';
+  }).join('')}</select>`;
+  const statusSelect = (val, attr) => `<select ${attr}>${Object.entries(ITEM_STATUS).map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+
+  async function show(t) {
+    tab = t; msg('Đang tải…');
+    section.querySelectorAll('[data-gr-tab]').forEach(b => b.classList.toggle('on', b.dataset.grTab === t));
+    try { cache[t] = await api(t); msg(''); draw(); } catch (e) { msg(e.message, true); }
+  }
+  function draw() {
+    const d = cache[tab]; if (!d) return;
+    if (tab === 'radar') return drawRadar(d);
+    if (tab === 'business') return drawBusiness(d);
+    if (tab === 'neighbor') return drawNeighbor(d);
+    if (tab === 'learn') return drawLearn(d);
+    if (tab === 'partners') return drawPartners(d);
+  }
+
+  // ---------- RADAR NHÀ MỚI ----------
+  async function drawRadar(d) {
+    if (!satellite) satellite = await fetch('/radar/vetinh.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const clusters = satellite ? clusterCells(satellite.cells).slice(0, 40) : [];
+    const sat = new Map(d.items.filter(i => i.kind === 'satellite').map(i => [i.ext_id, i]));
+    const news = d.items.filter(i => i.kind === 'news').sort((a, b) => (b.score - a.score) || String(b.published_at).localeCompare(String(a.published_at)));
+    body.innerHTML = `<div class="gr-kpi"><div><b>${n(clusters.length)}</b>khu đang mọc nhà (vệ tinh)</div><div><b>${n(clusters.reduce((s, c) => s + c.ha, 0))} ha</b>diện tích nhà mới</div>
+      <div><b>${n(news.length)}</b>tin khu dân cư / tái định cư</div><div><b>${n(d.partners.length)}</b>đối tác đã mời</div><div><b>${n(d.partners.reduce((s, p) => s + p.leads, 0))}</b>khách đối tác gửi</div>
+      <button type="button" data-gr-refresh>↻ Làm mới tin</button></div>
+      <p class="gr-src">Vệ tinh: ${satellite ? `ảnh Sentinel-2 ${esc(satellite.recent.from)} → ${esc(satellite.recent.to)} so với ${esc(satellite.base.from)} → ${esc(satellite.base.to)} (cập nhật hằng tháng, ô 200 m – thấy cụm nhà, không thấy từng căn)` : 'chưa có dữ liệu'} · Tin: Google Tin tức, tự làm mới 6 giờ/lần.</p>
+      <div class="gr-radar"><div class="gr-map" data-gr-map></div>
+      <div class="gr-side"><h4>🛰 Khu đang mọc nhà</h4><div class="gr-list">${clusters.map((c, i) => { const it = sat.get(c.id); return `<div class="gr-row" data-gr-focus="${c.lat},${c.lng}">
+        <b>#${i + 1} <span data-gr-name="${c.lat},${c.lng}">${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}</span></b><small>${c.cells.length} ô · ~${c.ha} ha nhà mới · mức ${Math.round(c.change * 100)}%</small>
+        <div class="gr-act">${peopleSelect(d.people, it?.owner_id, `data-gr-cell='${esc(JSON.stringify({ id: c.id, lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), change: c.change }))}'`)}${it ? statusSelect(it.status, `data-gr-status="${it.id}"`) : ''}</div></div>`; }).join('') || '<p class="gr-empty">Chưa có dữ liệu vệ tinh.</p>'}</div>
+      <h4>📰 Tin khu dân cư mới</h4><div class="gr-list">${news.map(i => `<div class="gr-row"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+        <small>${dmy(i.published_at)} · ${esc((i.info?.tags || []).join(', '))}${i.info?.qty ? ' · ' + esc(i.info.qty) : ''}${i.place ? ' · 📍 ' + esc(i.place) : ''}</small>
+        <div class="gr-act">${peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`)}${statusSelect(i.status, `data-gr-status="${i.id}"`)}</div></div>`).join('') || '<p class="gr-empty">Chưa có tin phù hợp.</p>'}</div></div></div>
+      <p class="gr-hint">Giao một khu cho nhân sự → Telegram gửi ngay vị trí + 5 lệnh /quet đối tác quanh khu (cửa hàng vật liệu, nhà thầu, điện nước, nội thất, môi giới). Đối tác đồng ý → tạo link ở tab "Đối tác & link"; khách họ gửi vào thẳng dashboard, áp quy tắc 5/10/15 phút.</p>`;
+    const L = (await import('leaflet')).default; await import('leaflet/dist/leaflet.css');
+    if (map) { map.remove(); map = null; }
+    map = L.map($('[data-gr-map]'), { zoomControl: true }).setView([15.99, 108.2], 11);
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    const img = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh nền © Esri' }).addTo(map);
+    L.control.layers({ 'Ảnh vệ tinh': img, 'Bản đồ đường': osm }).addTo(map);
+    layers = L.layerGroup().addTo(map);
+    for (const c of (satellite?.cells || [])) { const dd = 0.0009; L.rectangle([[c.lat - dd, c.lng - dd], [c.lat + dd, c.lng + dd]], { color: c.change > 0.6 ? '#ff3b30' : '#ffb020', weight: 1, fillOpacity: 0.35 }).addTo(layers); }
+    clusters.forEach((c, i) => L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'gr-pin', html: `<b>${i + 1}</b>` }) }).addTo(layers).bindTooltip(`Khu #${i + 1}: ~${c.ha} ha nhà mới`));
+    if (clusters.length) map.fitBounds(L.latLngBounds(clusters.map(c => [c.lat, c.lng])).pad(0.2));
+    for (const i of news.filter(x => x.place).slice(0, 15)) geocode(i.place + ', Đà Nẵng').then(p => { if (p && map) L.circleMarker([p.lat, p.lng], { radius: 9, color: '#3b82f6', weight: 3, fillOpacity: 0.3 }).addTo(layers).bindTooltip(esc(i.title)); });
+    for (const el of body.querySelectorAll('[data-gr-name]')) { const [la, lo] = el.dataset.grName.split(','); geocode(`lat=${la}&lon=${lo}`, true).then(v => { if (v) el.textContent = v; }); }
+  }
+
+  // ---------- DOANH NGHIỆP MỚI ----------
+  function drawBusiness(d) {
+    const f = section._bizFilter || { q: '', mine: false, st: '' };
+    const k = s => String(s || '').toLowerCase();
+    const rows = d.items.filter(i => (!f.q || k(i.title + ' ' + i.place + ' ' + i.info?.industry?.name).includes(k(f.q))) && (!f.mine || i.owner_id === d.me) && (!f.st || i.status === f.st));
+    const week = d.items.filter(i => Date.now() - Date.parse(i.published_at || i.created_at) < 7 * 864e5).length;
+    body.innerHTML = `<div class="gr-kpi"><div><b>${n(d.items.length)}</b>doanh nghiệp mới đã ghi nhận</div><div><b>${n(week)}</b>thành lập 7 ngày qua</div>
+      <div><b>${n(d.items.filter(i => i.score >= 2).length)}</b>ngành cần mạng ngay ★★</div><div><b>${n(d.items.filter(i => i.owner_id).length)}</b>đã giao</div><div><b>${n(d.items.filter(i => i.status === 'won').length)}</b>ra HĐ</div>
+      <button type="button" data-gr-refresh>↻ Làm mới</button></div>
+      <div class="gr-filter"><input data-gr-q placeholder="Tìm tên, phường, ngành…" value="${esc(f.q)}"><select data-gr-st><option value="">Mọi trạng thái</option>${Object.entries(ITEM_STATUS).map(([s, l]) => `<option value="${s}"${s === f.st ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label><span>${n(rows.length)} doanh nghiệp</span></div>
+      <div class="gr-table"><table><thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
+      ${rows.map(i => `<tr><td>${dmy(i.published_at)}</td><td><b>${'★'.repeat(i.score || 0)} ${esc(i.title)}</b><small>MST ${esc(i.ext_id)}</small></td><td>${esc(i.info?.industry?.name || '—')}</td>
+        <td><b>${esc(i.ward || '')}</b><small>${esc(i.place || '')}</small></td>
+        <td><a href="https://www.google.com/maps/search/${encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng'))}" target="_blank" rel="noopener noreferrer">Google Maps</a></td>
+        <td>${d.canAssign || !i.owner_id || i.owner_id === d.me ? peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`, d.canAssign ? '— Chưa giao —' : '— Nhận việc —') : esc(short(d.people.find(p => p.id === i.owner_id)?.acc))}</td>
+        <td>${statusSelect(i.status, `data-gr-status="${i.id}"`)}</td></tr>`).join('') || '<tr><td colspan="7" class="gr-empty">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
+      <p class="gr-hint">Nguồn: danh sách doanh nghiệp mới đăng ký tại Đà Nẵng (thông tin đăng ký kinh doanh công khai), tự làm mới 6 giờ/lần. ★★ = ngành cần Internet/camera ngay khi mở (quán, spa, văn phòng, bán lẻ…). Giao việc → nhân sự nhận Telegram kèm link tìm số trên Google Maps.</p>`;
+  }
+
+  // ---------- HÀNG XÓM VỪA LẮP ----------
+  function drawNeighbor(d) {
+    const by = new Map(d.flyers.map(f => [f.ref, f]));
+    body.innerHTML = `<div class="gr-kpi"><div><b>${n(d.contracts.length)}</b>HĐ Online 10 ngày qua</div><div><b>${n(d.flyers.length)}</b>tờ QR đã tạo</div>
+      <div><b>${n(d.flyers.reduce((s, f) => s + f.leads, 0))}</b>khách hàng xóm quét mã</div><div><b>${n(d.flyers.reduce((s, f) => s + f.won, 0))}</b>ra HĐ</div></div>
+      <div class="gr-table"><table><thead><tr><th>Ngày Online</th><th>Mã HĐ</th><th>Nhân viên</th><th>Khách</th><th>Khu / đường để in tờ</th><th>Tờ QR</th><th>Khách quét</th></tr></thead><tbody>
+      ${d.contracts.map(c => { const f = by.get(c.id); return `<tr><td>${esc(c.date.slice(8, 10) + '/' + c.date.slice(5, 7))}</td><td>${esc(c.id)}</td><td>${c.team ? 'B' + c.team + ' · ' : ''}${esc(short(c.staff))}</td><td>${esc(c.customer || '')}</td>
+        <td>${f ? esc(f.name.replace(/^Hàng xóm [^–]+– /, '')) : `<input data-gr-street="${esc(c.id)}" placeholder="VD: K12 Nguyễn Sinh Sắc">`}</td>
+        <td>${f ? `<button type="button" data-gr-print="${esc(f.id)}">🖨 In lại</button>` : `<button type="button" class="pri" data-gr-flyer="${esc(c.id)}">＋ Tạo tờ QR</button>`}</td><td>${f ? `<b>${n(f.leads)}</b>${f.won ? ' · ' + n(f.won) + ' HĐ' : ''}` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="gr-empty">Chưa có HĐ Online trong 10 ngày qua.</td></tr>'}</tbody></table></div>
+      <p class="gr-hint">Mỗi HĐ vừa Online: nhập khu/đường → in tờ (4 tờ/A4) → dán/phát cho ~10 nhà quanh đó ngay lúc kỹ thuật lắp. Hàng xóm quét QR để lại số → vào dashboard, giao đúng nhân viên, nhắc 5/10/15 phút. Bảng tính được tờ nào mang về khách.</p>`;
+  }
+
+  // ---------- CHIẾN DỊCH TỰ HỌC ----------
+  function drawLearn(d) {
+    const tr = r => `<tr><td><b>${esc(r.key)}</b></td><td>${n(r.campaigns)}</td><td>${n(r.sent)}</td><td>${n(r.replies)}</td><td><span class="gr-bar" style="--w:${Math.min(100, r.rate * 400)}%">${pct(r.rate)}</span></td><td>${pct(r.score)}</td><td>${n(r.positive)}</td><td>${n(r.won)}</td><td>${r.enough ? '✔' : 'đang thử'}</td></tr>`;
+    const head = l => `<thead><tr><th>${l}</th><th>Chiến dịch</th><th>Đã gửi</th><th>Phản hồi</th><th>Tỉ lệ PH</th><th>Tỉ lệ chắc chắn ≥</th><th>Đồng ý TV+</th><th>Ra HĐ</th><th>Đủ mẫu</th></tr></thead>`;
+    const w = d.winner, c = d.challenger, slot = d.bestSlot;
+    const text = w ? `🧪 CHIẾN DỊCH TỰ HỌC – kết quả ${n(d.campaigns)} chiến dịch 90 ngày qua\n🏆 Mẫu tin đang thắng: "${w.key}" – tỉ lệ phản hồi ${pct(w.rate)} trên ${n(w.sent)} tin.${slot ? `\n⏰ Khung giờ gửi tốt nhất: ${slot.key} (${pct(slot.rate)}).` : ''}${c ? `\n🔬 Mẫu đang thử: "${c.key}" – mỗi người chạy 1 chiến dịch nhỏ bằng mẫu này để hệ thống so sánh.` : ''}\nDùng mẫu thắng cho chiến dịch chính từ hôm nay.` : '';
+    body.innerHTML = `<div class="gr-win">${w ? `<div><small>🏆 MẪU TIN ĐANG THẮNG</small><b>${esc(w.key)}</b><span>${pct(w.rate)} phản hồi · ${n(w.sent)} tin · ${n(w.won)} HĐ</span></div>` : '<div><small>🏆 MẪU TIN ĐANG THẮNG</small><b>Chưa đủ dữ liệu</b><span>Cần mẫu có ≥ 30 tin đã gửi</span></div>'}
+      <div><small>⏰ KHUNG GIỜ TỐT NHẤT</small><b>${slot ? esc(slot.key) : '—'}</b><span>${slot ? pct(slot.rate) + ' phản hồi' : 'Chưa đủ dữ liệu'}</span></div>
+      <div><small>🔬 ĐANG THỬ</small><b>${c ? esc(c.key) : '—'}</b><span>${c ? n(c.sent) + ' tin · ' + pct(c.rate) : 'Thêm mẫu mới trên Chốt Care để thử'}</span></div>
+      ${d.isManager && w ? '<button type="button" class="pri" data-gr-broadcast>📣 Gửi kết quả cho cả phòng (Telegram)</button>' : ''}</div>
+      <h4>Theo mẫu tin (kịch bản Chốt Care / Top Zalo)</h4><div class="gr-table"><table>${head('Mẫu tin')}<tbody>${d.templates.map(tr).join('') || '<tr><td colspan="9" class="gr-empty">Chưa có chiến dịch ghi tên mẫu tin.</td></tr>'}</tbody></table></div>
+      <h4>Theo khung giờ gửi</h4><div class="gr-table"><table>${head('Khung giờ')}<tbody>${SLOTS.map(([, , k]) => d.slots.find(s => s.key === k)).filter(Boolean).map(tr).join('') || '<tr><td colspan="9" class="gr-empty">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
+      <p class="gr-hint">Xếp hạng bằng "tỉ lệ chắc chắn" (cận dưới thống kê): mẫu ít tin không được xếp trên mẫu nhiều tin chỉ vì may mắn. Mẫu cần ≥ 30 tin mới được tính thắng. Dữ liệu tự cập nhật từ mọi chiến dịch của cả phòng.</p>`;
+    section._learnText = text;
+  }
+
+  // ---------- ĐỐI TÁC & LINK ----------
+  function drawPartners(d) {
+    const list = d.partners.filter(p => p.kind !== 'neighbor');
+    body.innerHTML = `<form class="gr-new" data-gr-newpartner><b>＋ Link giới thiệu mới</b>
+      <select name="kind"><option value="partner">Đối tác (nhà thầu, VLXD, môi giới…)</option><option value="staff">Link riêng của tôi (đăng Zalo/Facebook)</option></select>
+      <input name="name" required maxlength="120" placeholder="Tên đối tác / tên link"><input name="phone" maxlength="15" placeholder="SĐT đối tác (nếu có)"><input name="note" maxlength="300" placeholder="Ghi chú: khu, hoa hồng…">
+      ${d.canAssign ? peopleSelect(d.people, d.me, 'name="owner"', '— Người phụ trách —') : ''}<button class="pri" type="submit">Tạo link + QR</button></form>
+      <div class="gr-table"><table><thead><tr><th>Đối tác / link</th><th>Loại</th><th>Phụ trách</th><th>Link</th><th>Khách gửi</th><th>Ra HĐ</th><th>Gần nhất</th><th></th></tr></thead><tbody>
+      ${list.map(p => `<tr class="${p.active ? '' : 'off'}"><td><b>${esc(p.name)}</b><small>${esc(p.phone || '')} ${esc(p.note || '')}</small></td><td>${PARTNER_KIND[p.kind]}</td><td>${esc(short(d.people.find(x => x.id === p.owner_id)?.acc))}</td>
+        <td><button type="button" data-gr-copy="${esc(p.link)}">Sao chép</button> <button type="button" data-gr-print="${esc(p.id)}">🖨 QR</button></td><td><b>${n(p.leads)}</b></td><td>${n(p.won)}</td><td>${dmy(p.last)}</td>
+        <td><button type="button" data-gr-off="${esc(p.id)}" data-active="${p.active ? 0 : 1}">${p.active ? 'Tắt' : 'Bật'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="gr-empty">Chưa có link nào.</td></tr>'}</tbody></table></div>
+      <p class="gr-hint">Khách mở link/quét QR → để lại số → vào dashboard, giao đúng người phụ trách, Telegram báo ngay, nhắc 5/10/15 phút theo quy tắc khóa. Tính được đối tác nào mang về bao nhiêu khách và HĐ để trả hoa hồng.</p>`;
+  }
+
+  // ---------- Thao tác ----------
+  const findPartner = id => (cache.partners?.partners || []).concat(cache.neighbor?.flyers || [], cache.radar?.partners || []).find(p => p.id === id);
+  section.addEventListener('click', async ev => {
+    const b = ev.target.closest('button,[data-gr-focus]'); if (!b) return;
+    try {
+      if (b.dataset.grTab) return show(b.dataset.grTab);
+      if (b.dataset.grFocus && map && !ev.target.closest('select')) { const [la, lo] = b.dataset.grFocus.split(','); map.setView([+la, +lo], 16); return; }
+      if (b.hasAttribute('data-gr-refresh')) { msg('Đang lấy dữ liệu mới…'); cache[tab] = await api(tab + '&refresh=1'); msg(''); return draw(); }
+      if (b.dataset.grCopy) { await navigator.clipboard.writeText(b.dataset.grCopy); return msg('Đã sao chép link.'); }
+      if (b.dataset.grPrint) { const p = findPartner(b.dataset.grPrint); if (p) return printFlyer({ ...p, staffName: profile.full_name }, p.kind); return; }
+      if (b.dataset.grOff) { await api('', { op: 'partner-off', id: b.dataset.grOff, active: b.dataset.active === '1' }); return show(tab); }
+      if (b.dataset.grFlyer) {
+        const id = b.dataset.grFlyer, street = section.querySelector(`[data-gr-street="${CSS.escape(id)}"]`)?.value.trim();
+        if (!street) return msg('Nhập khu/đường của HĐ trước khi tạo tờ.', true);
+        const { partner } = await api('', { op: 'partner', kind: 'neighbor', name: `Hàng xóm ${id} – ${street}`, ref: id });
+        await printFlyer({ ...partner, staffName: profile.full_name }, 'neighbor'); return show('neighbor');
+      }
+      if (b.hasAttribute('data-gr-broadcast')) { if (!confirm('Gửi kết quả mẫu tin thắng cho toàn bộ nhân sự qua Telegram?')) return; const r = await api('', { op: 'broadcast-winner', text: section._learnText }); return msg(`Đã gửi cho ${r.sent} nhân sự.`); }
+    } catch (e) { msg(e.message, true); }
+  });
+  section.addEventListener('change', async ev => {
+    const el = ev.target;
+    try {
+      if (el.dataset.grOwner) { await api('', { op: 'item', id: el.dataset.grOwner, owner: el.value || null }); msg(el.value ? 'Đã giao, nhân sự nhận Telegram.' : 'Đã bỏ giao.'); return show(tab); }
+      if (el.dataset.grCell) { await api('', { op: 'item', cell: JSON.parse(el.dataset.grCell), owner: el.value || null }); msg(el.value ? 'Đã giao khu, nhân sự nhận Telegram kèm lệnh quét đối tác.' : 'Đã bỏ giao.'); return show(tab); }
+      if (el.dataset.grStatus) { await api('', { op: 'item', id: el.dataset.grStatus, status: el.value }); return msg('Đã cập nhật trạng thái.'); }
+      if (el.matches('[data-gr-st],[data-gr-mine]')) { section._bizFilter = { ...(section._bizFilter || {}), st: $('[data-gr-st]').value, mine: $('[data-gr-mine]').checked }; return drawBusiness(cache.business); }
+    } catch (e) { msg(e.message, true); }
+  });
+  section.addEventListener('input', ev => { if (ev.target.matches('[data-gr-q]')) { section._bizFilter = { ...(section._bizFilter || {}), q: ev.target.value }; clearTimeout(section._qt); section._qt = setTimeout(() => { drawBusiness(cache.business); const q = $('[data-gr-q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); } });
+  section.addEventListener('submit', async ev => {
+    if (!ev.target.matches('[data-gr-newpartner]')) return; ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    try { const { partner } = await api('', { op: 'partner', ...f }); await navigator.clipboard.writeText(partner.link).catch(() => {}); msg('Đã tạo link và sao chép: ' + partner.link); show('partners'); } catch (e) { msg(e.message, true); }
+  });
+  let started = false;
+  const start = () => { if (!started && location.hash === '#channels') { started = true; show('radar'); } };
+  window.addEventListener('hashchange', start); start();
+}

@@ -6,6 +6,7 @@ import { installMetricProgress } from './metricProgress.js';
 import { renderDailyCommitments } from './dailyCommitments.js';
 import { renderProspects } from './prospects.js';
 import { renderDigitalWorker } from './digitalWorker.js';
+import { renderGrowth } from './growth.js';
 import { commitmentTarget, canViewCommitment } from './dashboardStateModel.js';
 import { renderCustomerCare } from './customerCare.js';
 import { renderChannelShareChart } from './channelShareChart.js';
@@ -1273,6 +1274,8 @@ installRemainingSchedule({after:document.getElementById('pendRows').closest('.pe
 renderCustomerCare(document.getElementById('customerCare'),window.IBB5_CURRENT_PROFILE||{});
 
 renderDigitalWorker(document.getElementById('digitalWorker'),window.IBB5_CURRENT_PROFILE||{});
+
+renderGrowth(document.getElementById('channels'),window.IBB5_CURRENT_PROFILE||{});
 
 renderProspects(document.getElementById('prospects'),window.IBB5_CURRENT_PROFILE||{});
 

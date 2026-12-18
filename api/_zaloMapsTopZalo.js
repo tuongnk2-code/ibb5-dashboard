@@ -10,6 +10,8 @@ export const isWatch = d => String(d?.name || '').startsWith(TZ_NAME);
 const dayVN = (t = Date.now()) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, max);
 
+// Mã chiến dịch tự đồng bộ: đúng định dạng bảng (tz- + tối đa 15 chữ số), cố định theo nhân sự + ngày
+export const syncCampaignId = (pid, t = Date.now()) => 'tz-' + dayVN(t).replace(/-/g, '') + String(parseInt(String(pid).replace(/[^0-9a-f]/gi, '').slice(0, 8) || '0', 16) % 1e6).padStart(6, '0');
 // Quyết định việc cần làm cho từng dòng (thuần, để kiểm thử)
 export function planTz(items, contacts, now = Date.now()) {
   const byPhone = new Map();
@@ -66,7 +68,7 @@ export async function topZaloSync(admin, dev, b, deps) {
 
   // 3) Đồng bộ bắt buộc: khách trên Top Zalo chưa có trên dashboard → chiến dịch tự đồng bộ trong ngày
   if (plan.missing.length) {
-    const id = `tzs-${pid.slice(0, 8)}-${dayVN().replace(/-/g, '')}`;
+    const id = syncCampaignId(pid);
     const reg = checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: id, p_tool: 'top_zalo', p_phones: plan.missing.map(i => i.phone), p_days: REGISTRY_DAYS, p_commit: true }));
     const okPhones = new Set(reg.filter(r => r.allowed).map(r => r.phone));
     res.blocked = plan.missing.length - okPhones.size;

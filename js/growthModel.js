@@ -1,0 +1,117 @@
+// KÊNH TĂNG TRƯỞNG – các hàm thuần (dùng chung máy chủ + giao diện, có kiểm thử).
+export const GROWTH_TABS = [
+  ['radar', '📡 Radar nhà mới'],
+  ['business', '🏢 Doanh nghiệp mới'],
+  ['neighbor', '🏘 Hàng xóm vừa lắp'],
+  ['learn', '🧪 Chiến dịch tự học'],
+  ['partners', '🔗 Đối tác & link'],
+];
+export const PARTNER_KIND = { partner: 'Đối tác giới thiệu', neighbor: 'Hàng xóm vừa lắp', staff: 'Link riêng nhân sự' };
+export const ITEM_STATUS = { new: 'Mới', assigned: 'Đã giao', contacted: 'Đã tiếp cận', won: 'Ra HĐ', skip: 'Bỏ qua' };
+// Đối tượng quét đối tác quanh khu đang mọc nhà (gửi kèm lệnh /quet cho nhân sự)
+export const RADAR_PARTNER_KEYWORDS = ['cửa hàng vật liệu xây dựng', 'nhà thầu xây dựng', 'điện nước', 'thiết kế nội thất', 'môi giới nhà đất'];
+
+const strip = s => String(s || '').normalize('NFC');
+const decode = s => strip(s).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
+export const toKey = s => strip(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+
+// ---- Radar lớp 1: tin công khai (Google Tin tức RSS) ----
+export const NEWS_QUERIES = ['Đà Nẵng khu tái định cư bàn giao', 'Đà Nẵng giao đất tái định cư', 'Đà Nẵng khu dân cư mới', 'Đà Nẵng khu đô thị bàn giao',
+  'Đà Nẵng nhà ở xã hội', 'Đà Nẵng đấu giá đất', 'Đà Nẵng khởi công khu dân cư', 'Đà Nẵng cấp giấy phép xây dựng nhà ở'];
+export const newsUrl = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:45d')}&hl=vi&gl=VN&ceid=VN:vi`;
+export function parseRss(xml) {
+  return [...String(xml || '').matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, b]) => {
+    const tag = t => decode((b.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [])[1] || '');
+    const title = tag('title'), source = tag('source');
+    return { title: source && title.endsWith(' - ' + source) ? title.slice(0, -(source.length + 3)) : title, url: tag('link'), source, published: tag('pubDate') };
+  }).filter(i => i.title && /^https?:\/\//.test(i.url));
+}
+const DN_AREA = /(đà nẵng|hội an|điện bàn|hòa vang|liên chiểu|cẩm lệ|sơn trà|ngũ hành sơn|hải châu|thanh khê|hòa xuân|hòa khánh|hòa quý|hòa minh|an hải|tam kỳ|duy xuyên|đại lộc)/i;
+const SIGNALS = [[/tái định cư|tđc/i, 3, 'Tái định cư'], [/giao đất|bàn giao (đất|lô|nền)/i, 3, 'Giao đất'], [/bàn giao/i, 2, 'Bàn giao'], [/khu dân cư|kdc/i, 2, 'Khu dân cư'],
+  [/khu đô thị/i, 2, 'Khu đô thị'], [/nhà ở xã hội/i, 2, 'Nhà ở xã hội'], [/đấu giá (quyền sử dụng )?đất|lô đất/i, 2, 'Đấu giá đất'], [/cấp (giấy )?phép xây dựng/i, 2, 'Cấp phép xây dựng'],
+  [/khởi công|động thổ/i, 1, 'Khởi công'], [/phân lô|nền đất/i, 1, 'Phân lô']];
+const NOISE = /(khởi tố|bắt giữ|lừa đảo|tai nạn|cháy|truy nã|xét xử|hà nội|tp\.? ?hcm|hồ chí minh|bắc ninh|hải phòng|cần thơ|nghệ an|khánh hòa)/i;
+export function newsSignal(item) {
+  const t = strip(item.title);
+  if (!DN_AREA.test(t) || NOISE.test(t)) return null;
+  let score = 0; const tags = [];
+  for (const [re, w, tag] of SIGNALS) if (re.test(t)) { score += w; tags.push(tag); }
+  if (score < 2) return null;
+  const place = (t.match(/((?:khu|dự án) (?:tái định cư|dân cư|đô thị|nhà ở xã hội|TĐC|KDC)[^,.;:–\-"“”()]{0,45})/i) || t.match(/((?:phường|xã) [A-ZĐ][\p{L}]*(?: [A-ZĐ][\p{L}]*){0,3})/u) || [])[1] || '';
+  const qty = (t.match(/(\d[\d.,]*)\s*(lô|căn|hộ|nền|ha)(?=[\s,.;:)]|$)/i) || []);
+  return { score, tags, place: place.trim(), qty: qty[0] || '' };
+}
+
+// ---- Săn doanh nghiệp mới thành lập (trang danh sách công khai theo tỉnh) ----
+export function parseBusinessList(html) {
+  const out = [];
+  for (const blk of String(html || '').split('class="company-name"').slice(1)) {
+    const url = (blk.match(/href="(https:\/\/infodoanhnghiep\.com\/thong-tin\/[^"]+)"/) || [])[1];
+    const text = decode(blk.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
+    const name = decode((blk.match(/title="([^"]+)"/) || [])[1] || '');
+    const mst = (text.match(/Mã số thuế:\s*([0-9-]{10,14})/) || [])[1];
+    const date = (text.match(/(\d{2})\/(\d{2})\/(\d{4})/) || []);
+    const address = ((text.match(/Địa chỉ:\s*(.+?)(?:\s+ĐN\b|$)/) || [])[1] || '').trim();
+    if (!name || !mst || !url) continue;
+    out.push({ name, mst, url, address, ward: wardOf(address), founded: date[0] ? `${date[3]}-${date[2]}-${date[1]}` : null });
+  }
+  return out;
+}
+export const wardOf = addr => ((strip(addr).match(/((?:Phường|Xã|Đặc khu) [^,]+)/) || [])[1] || '').trim();
+export function parseIndustry(html) {
+  const text = decode(String(html || '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
+  const m = text.match(/(\d{4})\s+([^()]{3,120}?)\s*\(Ngành chính\)/);
+  return m ? { code: m[1], name: m[2].trim() } : null;
+}
+// Ngành dễ cần mạng/camera ngay khi mở → ưu tiên lên đầu
+export function businessPriority(b) {
+  const k = toKey((b.industry?.name || '') + ' ' + b.name);
+  if (/(nha hang|an uong|cafe|ca phe|khach san|luu tru|homestay|spa|lam dep|ban le|cua hang|sieu thi|phong kham|giao duc|dao tao|van phong|phan mem|cong nghe)/.test(k)) return 2;
+  if (/(xay dung|bat dong san|tu van|thuong mai|dich vu)/.test(k)) return 1;
+  return 0;
+}
+
+// ---- Chiến dịch tự học: xếp hạng mẫu tin và khung giờ ----
+// Cận dưới Wilson 90%: mẫu ít tin không được xếp trên mẫu nhiều tin chỉ vì may mắn
+export function wilson(k, n, z = 1.645) {
+  if (!n) return 0;
+  const p = k / n, d = 1 + z * z / n;
+  return Math.max(0, (p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d);
+}
+export const hourVN = iso => (new Date(Date.parse(iso) + 7 * 3600e3)).getUTCHours();
+export const SLOTS = [[7, 9, '7–9h'], [9, 11, '9–11h'], [11, 14, '11–14h'], [14, 17, '14–17h'], [17, 20, '17–20h'], [20, 24, '20–24h']];
+export function learnStats(camps, replies, minSent = 30) {
+  const by = (key) => {
+    const m = new Map();
+    for (const c of camps) {
+      const k = key(c); if (!k) continue;
+      const r = m.get(k) || { key: k, campaigns: 0, sent: 0, replies: 0, positive: 0, won: 0, tools: new Set(), owners: new Set() };
+      const rp = replies.get(c.id) || { replies: 0, positive: 0, won: 0 };
+      r.campaigns++; r.sent += c.sent_success || 0; r.replies += rp.replies; r.positive += rp.positive; r.won += rp.won; r.tools.add(c.tool); r.owners.add(c.owner_id);
+      m.set(k, r);
+    }
+    return [...m.values()].map(r => ({ ...r, tools: [...r.tools], owners: r.owners.size, rate: r.sent ? r.replies / r.sent : 0, score: wilson(r.replies, r.sent), enough: r.sent >= minSent }))
+      .sort((a, b) => (b.enough - a.enough) || b.score - a.score || b.sent - a.sent);
+  };
+  const templates = by(c => (c.template_name || '').trim() || null);
+  const slots = by(c => { const h = hourVN(c.started_at); return (SLOTS.find(([a, b]) => h >= a && h < b) || [])[2] || null; });
+  const winner = templates.find(t => t.enough) || null;
+  const challenger = templates.find(t => t !== winner && !t.enough) || templates.find(t => t !== winner) || null;
+  return { templates, slots, winner, challenger, bestSlot: slots.find(s => s.enough) || null };
+}
+
+// ---- Link giới thiệu ----
+export const cleanPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('84')) d = '0' + d.slice(2); return /^0[35789]\d{8}$/.test(d) ? d : ''; };
+export const leadLink = (origin, code) => `${origin.replace(/\/$/, '')}/gt.html?c=${code}`;
+
+// Gom ô vệ tinh 200 m liền nhau thành cụm (khu)
+export function clusterCells(cells, maxKm = 0.45) {
+  const out = [];
+  for (const c of [...cells].sort((a, b) => b.change - a.change)) {
+    const g = out.find(k => Math.hypot((k.lat - c.lat) * 111, (k.lng - c.lng) * 107) < maxKm + Math.sqrt(k.cells.length) * 0.12);
+    if (g) { g.cells.push(c); const m = g.cells.length; g.lat += (c.lat - g.lat) / m; g.lng += (c.lng - g.lng) / m; g.change = Math.max(g.change, c.change); }
+    else out.push({ lat: c.lat, lng: c.lng, change: c.change, cells: [c] });
+  }
+  return out.map(g => ({ ...g, id: 'cl-' + g.lat.toFixed(3) + '-' + g.lng.toFixed(3), ha: g.cells.length * 4 })).sort((a, b) => b.cells.length - a.cells.length);
+}
+

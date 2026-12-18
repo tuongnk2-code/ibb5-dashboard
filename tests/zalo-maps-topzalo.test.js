@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { REPLY_RULES, parseTzRow, sameText, minutesOf } from '../js/zaloMapsRules.js';
-import { planTz, isWatch } from '../api/_zaloMapsTopZalo.js';
+import { planTz, isWatch, syncCampaignId } from '../api/_zaloMapsTopZalo.js';
 import { syncState } from '../api/_zaloMaps.js';
 
 test('Bộ quy tắc khóa: 5/10/15 phút, không sửa được lúc chạy, khớp hàm nhắc trên Supabase', () => {
@@ -55,4 +55,10 @@ test('Đồng bộ bắt buộc: thiếu máy theo dõi / GM Scanner là báo ch
   assert.deepEqual(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care', started_at: fresh }]).miss, ['GM Scanner mất kết nối']);
   assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, []).ok, true);
   assert.equal(syncState({ tool: 'chot_care', last_seen: old }, null, [{ tool: 'chot_care', started_at: new Date(Date.now() - 5 * 3600e3).toISOString() }]).ok, true);   // quá 4 giờ                 // không chạy chiến dịch → không bắt
+});
+
+test('Mã chiến dịch tự đồng bộ đúng định dạng bảng', () => {
+  const id = syncCampaignId('3f2a9c10-1111-2222-3333-444455556666', Date.parse('2026-12-18T03:00:00Z'));
+  assert.match(id, /^tz-[0-9]{1,15}$/);
+  assert.ok(id.startsWith('tz-20261218'));
 });

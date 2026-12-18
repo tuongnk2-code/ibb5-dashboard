@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lắp Internet, Camera FPT – Đà Nẵng</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f6fb;color:#13233f}
+  header{background:linear-gradient(135deg,#f47a20,#e85d04);color:#fff;padding:22px 18px 26px}
+  header small{opacity:.9;font-weight:700;letter-spacing:.5px}header h1{margin:6px 0 4px;font-size:24px;line-height:1.25}header p{margin:0;opacity:.95}
+  main{max-width:520px;margin:-14px auto 24px;padding:0 14px}
+  .card{background:#fff;border-radius:14px;box-shadow:0 6px 22px #0b1d3a14;padding:16px;margin-bottom:12px}
+  .perk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:12.5px}.perk b{display:block;font-size:20px}
+  label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+  input,select,textarea{width:100%;font:inherit;font-size:16px;border:1px solid #c9d4e6;border-radius:10px;padding:11px 12px;background:#fbfcff}
+  button{width:100%;margin-top:14px;font:inherit;font-size:17px;font-weight:800;border:0;border-radius:12px;padding:14px;background:#f47a20;color:#fff;cursor:pointer}
+  button:disabled{opacity:.6}.note{font-size:12px;color:#5b6b85;margin-top:10px;line-height:1.5}
+  .ok{text-align:center;padding:26px 10px}.ok b{font-size:42px;display:block}.err{color:#c62828;font-weight:700;margin-top:8px}
+  .hp{position:absolute;left:-5000px}
+</style>
+</head>
+<body>
+<header><small>FPT TELECOM ĐÀ NẴNG · IBB5</small><h1 id="h">Lắp Internet, Camera FPT nhanh trong ngày</h1><p id="sub">Để lại số, nhân viên gọi lại tư vấn trong vài phút.</p></header>
+<main>
+  <div class="card perk"><div><b>⚡</b>Lắp trong ngày</div><div><b>📶</b>Wi‑Fi 6 phủ sóng</div><div><b>📹</b>Camera xem qua điện thoại</div></div>
+  <form class="card" id="f">
+    <label for="name">Tên anh/chị</label><input id="name" autocomplete="name" maxlength="80" placeholder="VD: Anh Minh">
+    <label for="phone">Số điện thoại *</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="15" placeholder="09xx xxx xxx">
+    <label for="need">Anh/chị cần</label>
+    <select id="need"><option>Lắp Internet gia đình</option><option>Lắp Internet + Camera</option><option>Lắp Camera</option><option>Internet cho cửa hàng / công ty</option><option>Nhà đang xây – tư vấn đi dây trước</option><option>Khác</option></select>
+    <label for="address">Khu vực / địa chỉ</label><input id="address" maxlength="200" placeholder="VD: K12 Nguyễn Sinh Sắc, Hòa Khánh">
+    <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button id="b" type="submit">Gửi – nhận tư vấn miễn phí</button>
+    <div class="err" id="e" role="alert"></div>
+    <p class="note">Số điện thoại chỉ dùng để nhân viên FPT Telecom liên hệ tư vấn theo yêu cầu của anh/chị, không chia sẻ cho bên khác.</p>
+  </form>
+</main>
+<script>
+  const c = new URLSearchParams(location.search).get('c') || '';
+  const api = '/api/lead-warehouse?mode=gt&c=' + encodeURIComponent(c);
+  fetch(api).then(r => r.json()).then(j => {
+    if (!j.ok) { document.getElementById('f').innerHTML = '<p class="err">' + (j.error || 'Link không hợp lệ.') + '</p>'; return; }
+    if (j.kind === 'neighbor') { document.getElementById('h').textContent = 'Nhà gần bạn vừa lắp FPT – hạ tầng đã có sẵn'; document.getElementById('sub').textContent = 'Lắp nhanh vì cáp quang đã kéo tới khu mình. Để lại số, nhân viên ' + j.staff + ' gọi lại ngay.'; }
+    else document.getElementById('sub').textContent = 'Để lại số, nhân viên ' + j.staff + ' gọi lại tư vấn trong vài phút.';
+  }).catch(() => {});
+  document.getElementById('f').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const b = document.getElementById('b'), e = document.getElementById('e'), v = id => document.getElementById(id).value.trim();
+    e.textContent = ''; b.disabled = true; b.textContent = 'Đang gửi…';
+    try {
+      const r = await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ c, name: v('name'), phone: v('phone'), need: v('need'), address: v('address'), website: v('website') }) });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Chưa gửi được.');
+      document.getElementById('f').innerHTML = '<div class="ok"><b>✅</b><h2>Đã nhận thông tin!</h2><p>Nhân viên FPT Telecom sẽ gọi lại anh/chị trong ít phút.</p></div>';
+    } catch (x) { e.textContent = x.message; b.disabled = false; b.textContent = 'Gửi – nhận tư vấn miễn phí'; }
+  });
+</script>
+</body>
+</html>
