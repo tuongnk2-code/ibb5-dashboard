@@ -1,14 +1,16 @@
 # Encouragement photo backgrounds
 
-License checked 2026-11-21: https://www.pexels.com/license/
+License checked 2026-12-18: https://www.pexels.com/license/
 
-Images are served locally as compressed WebP backgrounds. Text and animated symbols are separate layers. Original source pages:
+Motivational backgrounds approved 2026-12-18. Served locally as compressed WebP (1920×1080); text and the animated AI layer are separate. Original source pages:
 
 | Asset | Photographer | Source |
 | --- | --- | --- |
-| mountain-dawn.webp | Johannes Plenio | https://www.pexels.com/photo/aerial-view-of-mountain-during-dawn-1133504/ |
-| mountain-lake.webp | James Wheeler | https://www.pexels.com/photo/landscape-photography-of-mountain-1574184/ |
-| winding-road.webp | Wendy Wei | https://www.pexels.com/photo/road-on-mountain-2994427/ |
-| ocean-sunrise.webp | IAN | https://www.pexels.com/photo/amazing-seascape-with-sun-rising-over-ocean-19012197/ |
-| sunlit-forest.webp | Jacob Colvin | https://www.pexels.com/photo/scenic-photo-of-forest-with-sunlight-1757363/ |
-| road-forward.webp | Sergey Lexin | https://www.pexels.com/photo/landscape-photography-of-road-between-mountain-and-trees-3173202/ |
+| summit-victory.webp | Nilina | https://www.pexels.com/photo/silhouette-photography-of-person-standing-on-rock-584179/ |
+| summit-sunrise.webp | Tolga Aslantürk | https://www.pexels.com/photo/woman-on-mountain-top-at-sunrise-14560330/ |
+| peak-triumph.webp | Jordi Costa Tomé | https://www.pexels.com/photo/hiker-celebrates-on-mountain-with-majestic-peak-32377230/ |
+| finish-line.webp | RUN 4 FFWPU | https://www.pexels.com/photo/a-man-winning-the-marathon-2600456/ |
+| team-triumph.webp | Andrea Piacquadio | https://www.pexels.com/photo/excited-multiracial-colleagues-enjoying-triumph-together-in-front-of-laptop-in-office-3931634/ |
+| sales-high-five.webp | Yan Krukau | https://www.pexels.com/photo/people-giving-high-five-8866739/ |
+| office-celebrate.webp | Yan Krukau | https://www.pexels.com/photo/people-celebrating-at-the-office-7793999/ |
+| sunset-victory.webp | Scott Webb | https://www.pexels.com/photo/silhouette-of-person-raising-hands-136415/ |

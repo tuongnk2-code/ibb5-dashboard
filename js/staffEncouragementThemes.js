@@ -7,13 +7,16 @@ export const ENCOURAGEMENT_THEMES = {
   mountain:{accent:'#ded8ff',colors:['#142546','#364c7a','#59638b'],glow:'#b6a0ff22'},
 };
 
+// Ảnh nền tạo động lực (anh Tường duyệt 18/12/2026): chinh phục đỉnh núi, về đích, đội nhóm ăn mừng, chiến thắng.
 export const ENCOURAGEMENT_BACKGROUNDS={
-  'mountain-dawn':{author:'Johannes Plenio',url:'https://www.pexels.com/photo/aerial-view-of-mountain-during-dawn-1133504/'},
-  'mountain-lake':{author:'James Wheeler',url:'https://www.pexels.com/photo/landscape-photography-of-mountain-1574184/'},
-  'winding-road':{author:'Wendy Wei',url:'https://www.pexels.com/photo/road-on-mountain-2994427/'},
-  'ocean-sunrise':{author:'IAN',url:'https://www.pexels.com/photo/amazing-seascape-with-sun-rising-over-ocean-19012197/'},
-  'sunlit-forest':{author:'Jacob Colvin',url:'https://www.pexels.com/photo/scenic-photo-of-forest-with-sunlight-1757363/'},
-  'road-forward':{author:'Sergey Lexin',url:'https://www.pexels.com/photo/landscape-photography-of-road-between-mountain-and-trees-3173202/'},
+  'summit-victory':{author:'Nilina',url:'https://www.pexels.com/photo/silhouette-photography-of-person-standing-on-rock-584179/'},
+  'summit-sunrise':{author:'Tolga Aslantürk',url:'https://www.pexels.com/photo/woman-on-mountain-top-at-sunrise-14560330/'},
+  'peak-triumph':{author:'Jordi Costa Tomé',url:'https://www.pexels.com/photo/hiker-celebrates-on-mountain-with-majestic-peak-32377230/'},
+  'finish-line':{author:'RUN 4 FFWPU',url:'https://www.pexels.com/photo/a-man-winning-the-marathon-2600456/'},
+  'team-triumph':{author:'Andrea Piacquadio',url:'https://www.pexels.com/photo/excited-multiracial-colleagues-enjoying-triumph-together-in-front-of-laptop-in-office-3931634/'},
+  'sales-high-five':{author:'Yan Krukau',url:'https://www.pexels.com/photo/people-giving-high-five-8866739/'},
+  'office-celebrate':{author:'Yan Krukau',url:'https://www.pexels.com/photo/people-celebrating-at-the-office-7793999/'},
+  'sunset-victory':{author:'Scott Webb',url:'https://www.pexels.com/photo/silhouette-of-person-raising-hands-136415/'},
 };
 export function nextEncouragementBackground(history={},random=Math.random){
   const pool=Object.keys(ENCOURAGEMENT_BACKGROUNDS);
