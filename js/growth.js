@@ -1,7 +1,7 @@
 // KÊNH KHAI THÁC – Radar nhà mới · Doanh nghiệp mới · Hàng xóm vừa lắp · Chiến dịch tự học · Đối tác & link
 import { getSession } from './auth.js';
 import './growth.css';
-import { GROWTH_TABS, PARTNER_KIND, ITEM_STATUS, SLOTS, clusterCells } from './growthModel.js';
+import { GROWTH_TABS, PARTNER_KIND, ITEM_STATUS, SLOTS, clusterCells, MATCH_LABEL } from './growthModel.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Number(v || 0).toLocaleString('vi-VN');
@@ -119,8 +119,9 @@ export function renderGrowth(section, profile) {
     const k = s => String(s || '').toLowerCase();
     const inKind = i => f.kind === 'all' || (f.kind === 'cn' ? !!i.info?.branch : !i.info?.branch);
     const inDay = i => { const x = dayOf(i); return x >= f.from && x <= f.to; };
-    const rows = d.items.filter(i => inKind(i) && inDay(i) && (!f.q || k(i.title + ' ' + i.place + ' ' + i.info?.industry?.name).includes(k(f.q))) && (!f.mine || i.owner_id === d.me) && (!f.st || i.status === f.st))
+    const rows = d.items.filter(i => inKind(i) && inDay(i) && (!f.q || k(i.title + ' ' + i.place + ' ' + i.info?.industry?.name).includes(k(f.q))) && (!f.mine || i.owner_id === d.me) && (!f.st || i.status === f.st) && (!f.ph || (f.ph === 'phone' ? !!i.info?.maps?.phone : f.ph === 'found' ? !!i.info?.maps?.found : !i.info?.maps)))
       .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || (b.score - a.score));
+    section._bizCurrent = rows;
     // Số đăng ký mỗi ngày trong khoảng chọn
     const days = [];
     for (let t0 = Date.parse(f.to + 'T00:00:00Z'); t0 >= Date.parse(f.from + 'T00:00:00Z') && days.length < 62; t0 -= 864e5) days.push(new Date(t0).toISOString().slice(0, 10));
@@ -132,6 +133,10 @@ export function renderGrowth(section, profile) {
     const preset = (l, a, b) => `<button type="button" data-gr-range="${a}|${b}"${f.from === a && f.to === b ? ' class="on"' : ''}>${l}</button>`;
     const bar = x => `<button type="button" data-gr-day="${x}" title="${dm(x)}: ${per.get(x)} đăng ký"${f.from === x && f.to === x ? ' class="on"' : ''}><b>${per.get(x) || ''}</b><i style="height:${Math.round(per.get(x) / max * 100)}%"></i><small>${dm(x)}</small></button>`;
     const addr = i => String(i.place || '').replace(/,\s*TP Đà Nẵng\s*$/i, '').replace(new RegExp(',\\s*' + (i.ward || '@@') + '$'), '');
+    const mapsCell = i => { const m = i.info?.maps, link = `<a href="${esc(m?.url || 'https://www.google.com/maps/search/' + encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng')))}" target="_blank" rel="noopener noreferrer">Maps ↗</a>`;
+      if (m?.found) return `<span class="gr-mt gr-mt-${m.level}">${MATCH_LABEL[m.level]}</span> ${m.phone ? `<b class="gr-ph">📞 ${esc(m.phone)}</b>` : '<small>Không có SĐT trên Maps</small>'}<small>${esc(m.name)}${m.category ? ' · ' + esc(m.category) : ''}</small><small>${esc(m.address || '')} · ${link}</small>`;
+      if (m) return `<small>Không thấy trên Maps (${dmy(m.at)})${m.seen ? ' – gần nhất: ' + esc(m.seen) : ''} · ${link}</small>`;
+      return `<small>Chưa tra · ${link}</small>`; };
     const owner = i => d.canAssign || !i.owner_id || i.owner_id === d.me ? peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`, d.canAssign ? '— Chưa giao —' : '— Nhận việc —') : esc(short(d.people.find(p => p.id === i.owner_id)?.acc));
     body.innerHTML = `<div class="gr-filter gr-dates"><b>Ngày thành lập</b><input type="date" data-gr-from value="${f.from}" max="${today}">–<input type="date" data-gr-to value="${f.to}" max="${today}">
         ${preset('Hôm nay', today, today)}${preset('Hôm qua', ago(1), ago(1))}${preset('7 ngày', ago(6), today)}${preset('Tháng này', m1, today)}${preset('30 ngày', ago(29), today)}
@@ -140,14 +145,17 @@ export function renderGrowth(section, profile) {
         <button type="button" data-gr-refresh>↻ Làm mới</button></div>
       <div class="gr-days">${days.map(bar).join('')}</div>
       <div class="gr-filter"><input data-gr-q placeholder="Tìm tên, phường, ngành…" value="${esc(f.q)}"><select data-gr-st><option value="">Mọi trạng thái</option>${Object.entries(ITEM_STATUS).map(([s, l]) => `<option value="${s}"${s === f.st ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label><span>${n(rows.length)} dòng · ★★ ${n(rows.filter(i => i.score >= 2).length)} · đã giao ${n(rows.filter(i => i.owner_id).length)} · ra HĐ ${n(rows.filter(i => i.status === 'won').length)}</span></div>
-      <div class="gr-table"><table class="gr-fixed"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:20%"><col style="width:23%"><col style="width:7%"><col style="width:9%"><col style="width:8%"></colgroup>
-      <thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính (đăng ký)</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
+        <select data-gr-ph><option value="">Mọi DN</option><option value="phone"${f.ph === 'phone' ? ' selected' : ''}>Có SĐT (Maps)</option><option value="found"${f.ph === 'found' ? ' selected' : ''}>Đã thấy trên Maps</option><option value="todo"${f.ph === 'todo' ? ' selected' : ''}>Chưa tra Maps</option></select>
+        <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label>
+        <button type="button" class="pri" data-gr-lookup title="GM Scanner trên máy bạn tự tìm trên Google Maps: tên, địa chỉ, SĐT, ngành">🔎 Tra Maps (${n(Math.min(40, rows.filter(i => !i.info?.maps).length))})</button>
+        <button type="button" data-gr-csv>⬇ Xuất Excel</button><span>${n(rows.length)} dòng · 📞 ${n(rows.filter(i => i.info?.maps?.phone).length)} · ★★ ${n(rows.filter(i => i.score >= 2).length)} · đã giao ${n(rows.filter(i => i.owner_id).length)} · ra HĐ ${n(rows.filter(i => i.status === 'won').length)}</span></div>
+      <div class="gr-table"><table class="gr-fixed"><colgroup><col style="width:5%"><col style="width:21%"><col style="width:15%"><col style="width:18%"><col style="width:24%"><col style="width:9%"><col style="width:8%"></colgroup>
+      <thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính (đăng ký)</th><th>Phường / địa chỉ</th><th>Google Maps: SĐT · tên · ngành · địa chỉ</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
       ${rows.map(i => `<tr><td>${dm(dayOf(i))}${i.info?.founded ? '' : '<small>ngày ghi nhận</small>'}</td><td><b>${'★'.repeat(i.score || 0)} ${esc(i.title)}</b><small>MST ${esc(i.ext_id)}${i.info?.branch ? ' · chi nhánh' : ''}</small></td>
         <td>${esc(i.info?.industry?.name || '—')}</td><td><b>${esc(i.ward || '')}</b><small>${esc(addr(i))}</small></td>
-        <td><a href="https://www.google.com/maps/search/${encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng'))}" target="_blank" rel="noopener noreferrer">Maps ↗</a></td>
+        <td class="gr-maps">${mapsCell(i)}</td>
         <td>${owner(i)}</td><td>${statusSelect(i.status, `data-gr-status="${i.id}"`)}</td></tr>`).join('') || '<tr><td colspan="7" class="gr-empty">Không có doanh nghiệp trong khoảng ngày này.</td></tr>'}</tbody></table></div>
-      <p class="gr-hint">Nguồn: infodoanhnghiep.com – trang đăng lại dữ liệu mã số thuế từ cơ quan thuế. "Ngày thành lập" = ngày được cấp đăng ký doanh nghiệp / mã số thuế (không phải giấy phép xây dựng). Trang nguồn không đăng đủ 100% doanh nghiệp mỗi ngày nên số đếm thấp hơn số chính thức. Tự làm mới 6 giờ/lần.</p>`;
+      <p class="gr-hint">Nguồn: infodoanhnghiep.com – trang đăng lại dữ liệu mã số thuế từ cơ quan thuế. "Ngày thành lập" = ngày được cấp đăng ký doanh nghiệp / mã số thuế (không phải giấy phép xây dựng). Trang nguồn không đăng đủ 100% doanh nghiệp mỗi ngày nên số đếm thấp hơn số chính thức. Tự làm mới 6 giờ/lần. Cột Google Maps: bấm "Tra Maps" → GM Scanner trên máy bạn tìm từng tên trên Google Maps; chỉ nhận địa điểm có tên khớp tên đăng ký ("Khớp chắc" = khớp tên và cùng phường/đường). DN vừa thành lập thường chưa có trên Maps.</p>`;
   }
 
   // ---------- HÀNG XÓM VỪA LẮP ----------
@@ -200,6 +208,24 @@ export function renderGrowth(section, profile) {
       if (b.dataset.grTab) return show(b.dataset.grTab);
       if (b.dataset.grFocus && map && !ev.target.closest('select')) { const [la, lo] = b.dataset.grFocus.split(','); map.setView([+la, +lo], 16); return; }
       if (b.dataset.grRange || b.dataset.grDay) { const [a, c] = (b.dataset.grRange || b.dataset.grDay + '|' + b.dataset.grDay).split('|'); Object.assign(section._bizFilter, { from: a, to: c }); return drawBusiness(cache.business); }
+      if (b.hasAttribute('data-gr-lookup')) {
+        const ids = (section._bizCurrent || []).filter(i => !i.info?.maps).slice(0, 40).map(i => i.id);
+        if (!ids.length) return msg('Các DN trong bộ lọc đã tra hết. Đổi ngày hoặc bộ lọc để tra tiếp.');
+        const r = await api('', { op: 'lookup', ids });
+        msg(`Đã gửi ${r.queued} DN sang GM Scanner trên máy bạn. Máy mở 1 cửa sổ Google Maps tra lần lượt (~10 giây/DN); kết quả tự hiện, Telegram báo khi xong.`);
+        clearInterval(section._lkTimer); let k = 0;
+        section._lkTimer = setInterval(async () => { if (++k > 40 || tab !== 'business') return clearInterval(section._lkTimer); try { cache.business = await api('business'); drawBusiness(cache.business); } catch { /* thử lại lượt sau */ } }, 20000);
+        return;
+      }
+      if (b.hasAttribute('data-gr-csv')) {
+        const rows = section._bizCurrent || [], q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+        const head = ['Ngày thành lập', 'Tên đăng ký', 'MST', 'Ngành chính (đăng ký)', 'Địa chỉ đăng ký', 'Phường', 'Tên trên Google Maps', 'SĐT (Google Maps)', 'Ngành (Google Maps)', 'Địa chỉ (Google Maps)', 'Độ khớp', 'Link Maps', 'Giao cho', 'Trạng thái'];
+        const ppl = cache.business?.people || [];
+        const lines = rows.map(i => { const m = i.info?.maps || {}; return [i.info?.founded || '', i.title, i.ext_id, i.info?.industry?.name || '', i.place, i.ward, m.found ? m.name : '', m.found ? m.phone : '', m.found ? m.category : '', m.found ? m.address : '', m.found ? MATCH_LABEL[m.level] : (i.info?.maps ? 'Không thấy' : 'Chưa tra'), m.url || '', short(ppl.find(p => p.id === i.owner_id)?.acc), ITEM_STATUS[i.status] || ''].map(q).join(','); });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [head.map(q).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        a.download = `doanh-nghiep-moi_${section._bizFilter.from}_${section._bizFilter.to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        return msg(`Đã xuất ${rows.length} dòng (mở bằng Excel).`);
+      }
       if (b.hasAttribute('data-gr-refresh')) { msg('Đang lấy dữ liệu mới…'); cache[tab] = await api(tab + '&refresh=1'); msg(''); return draw(); }
       if (b.dataset.grCopy) { await navigator.clipboard.writeText(b.dataset.grCopy); return msg('Đã sao chép link.'); }
       if (b.dataset.grPrint) { const p = findPartner(b.dataset.grPrint); if (p) return printFlyer({ ...p, staffName: profile.full_name }, p.kind); return; }
@@ -219,7 +245,7 @@ export function renderGrowth(section, profile) {
       if (el.dataset.grOwner) { await api('', { op: 'item', id: el.dataset.grOwner, owner: el.value || null }); msg(el.value ? 'Đã giao, nhân sự nhận Telegram.' : 'Đã bỏ giao.'); return show(tab); }
       if (el.dataset.grCell) { await api('', { op: 'item', cell: JSON.parse(el.dataset.grCell), owner: el.value || null }); msg(el.value ? 'Đã giao khu, nhân sự nhận Telegram kèm lệnh quét đối tác.' : 'Đã bỏ giao.'); return show(tab); }
       if (el.dataset.grStatus) { await api('', { op: 'item', id: el.dataset.grStatus, status: el.value }); return msg('Đã cập nhật trạng thái.'); }
-      if (el.matches('[data-gr-st],[data-gr-mine],[data-gr-from],[data-gr-to],[data-gr-kind]')) { const f = section._bizFilter; Object.assign(f, { st: $('[data-gr-st]').value, mine: $('[data-gr-mine]').checked, kind: $('[data-gr-kind]').value, from: $('[data-gr-from]').value || f.from, to: $('[data-gr-to]').value || f.to }); if (f.from > f.to) [f.from, f.to] = [f.to, f.from]; return drawBusiness(cache.business); }
+      if (el.matches('[data-gr-st],[data-gr-mine],[data-gr-from],[data-gr-to],[data-gr-kind],[data-gr-ph]')) { const f = section._bizFilter; Object.assign(f, { ph: $('[data-gr-ph]').value, st: $('[data-gr-st]').value, mine: $('[data-gr-mine]').checked, kind: $('[data-gr-kind]').value, from: $('[data-gr-from]').value || f.from, to: $('[data-gr-to]').value || f.to }); if (f.from > f.to) [f.from, f.to] = [f.to, f.from]; return drawBusiness(cache.business); }
     } catch (e) { msg(e.message, true); }
   });
   section.addEventListener('input', ev => { if (ev.target.matches('[data-gr-q]')) { section._bizFilter = { ...(section._bizFilter || {}), q: ev.target.value }; clearTimeout(section._qt); section._qt = setTimeout(() => { drawBusiness(cache.business); const q = $('[data-gr-q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); } });

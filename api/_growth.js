@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { teamOf } from '../js/dailyReportModel.js';
 import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
-  PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS } from '../js/growthModel.js';
+  PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, MATCH_LABEL } from '../js/growthModel.js';
 import { REPLY_RULES } from '../js/zaloMapsRules.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
@@ -141,6 +141,20 @@ export async function growthUser(req, res, admin, caller) {
     }
     return res.status(200).json({ item: row });
   }
+  if (b.op === 'lookup') {                   // gửi danh sách DN sang GM Scanner trên máy của chính người bấm để tra Google Maps
+    const devs = checked(await admin.from('zm_devices').select('id,name,last_seen,version').eq('profile_id', caller.id).is('revoked_at', null).not('name', 'like', 'Theo dõi Top Zalo%'));
+    const live = devs.filter(d => Date.now() - Date.parse(d.last_seen || 0) < 3 * 60e3);
+    if (!live.length) return fail(409, devs.length ? 'GM Scanner trên máy bạn đang tắt hoặc mất kết nối. Mở Chrome có GM Scanner (bật 📱 kết nối dashboard) rồi bấm lại.' : 'Bạn chưa kết nối GM Scanner. Vào Nhân sự số → AI Zalo Maps để lấy mã kết nối cho máy.');
+    const ver = v => String(v || '0').split('.').map(Number).reduce((s, x, i) => s + (x || 0) * [1e6, 1e3, 1][i], 0);
+    if (!live.some(d => ver(d.version) >= ver('3.5.0'))) return fail(409, 'GM Scanner trên máy cần cập nhật lên bản 3.5.0 (bấm Cập nhật trong GM Scanner) rồi bấm lại.');
+    const busy = checked(await admin.from('zm_commands').select('id').eq('profile_id', caller.id).eq('type', 'lookup').in('status', ['queued', 'claimed']).gte('created_at', new Date(Date.now() - 20 * 60e3).toISOString()));
+    if (busy.length) return fail(409, 'Máy đang tra một lượt trước, đợi xong rồi bấm tiếp.');
+    const ids = [...new Set((b.ids || []).map(Number).filter(Boolean))].slice(0, 40);
+    if (!ids.length) return fail(400, 'Không có doanh nghiệp nào cần tra.');
+    const items = checked(await admin.from('growth_items').select('id,title,place,ward').eq('kind', 'business').in('id', ids));
+    checked(await admin.from('zm_commands').insert({ profile_id: caller.id, type: 'lookup', args: { items: items.map(i => ({ id: i.id, q: [coreName(i.title), i.ward || '', 'Đà Nẵng'].filter(Boolean).join(', '), core: coreName(i.title) })) } }));
+    return res.status(200).json({ queued: items.length });
+  }
   if (b.op === 'partner') {                  // tạo link/QR giới thiệu
     const kind = Object.hasOwn(PARTNER_KIND, b.kind) ? b.kind : 'partner';
     const owner = canAssign(caller) && b.owner ? String(b.owner) : caller.id;
@@ -209,3 +223,22 @@ export async function growthPublic(req, res, adminOverride) {
     return fail(500, 'Chưa gửi được, vui lòng thử lại.');
   }
 }
+
+// Kết quả tra Maps do GM Scanner gửi về (op 'lookup' của máy). Chỉ nhận khi tên khớp đủ; lưu cả lượt "không thấy" để không tra lại vô ích.
+export async function growthLookupResult(admin, pid, body) {
+  const list = Array.isArray(body.results) ? body.results.slice(0, 50) : [];
+  if (!list.length) return { ok: true, saved: 0 };
+  const items = checked(await admin.from('growth_items').select('id,title,place,ward,info').eq('kind', 'business').in('id', list.map(r => Number(r.id)).filter(Boolean)));
+  let found = 0;
+  for (const it of items) {
+    const r = list.find(x => Number(x.id) === it.id) || {};
+    const p = r.place ? { name: str(r.place.name, 200), address: str(r.place.address, 300), phone: str(r.place.phone, 30), category: str(r.place.category, 120), status: str(r.place.status, 60), url: str(r.place.url, 600) } : null;
+    const m = mapsMatch(it, p);
+    const maps = m.level === 'none' ? { found: false, at: new Date().toISOString(), seen: p?.name || null, by: pid }
+      : { found: true, level: m.level, score: m.score, ...p, at: new Date().toISOString(), by: pid };
+    if (maps.found) found++;
+    checked(await admin.from('growth_items').update({ info: { ...(it.info || {}), maps }, updated_at: new Date().toISOString() }).eq('id', it.id));
+  }
+  return { ok: true, saved: items.length, found };
+}
+export { MATCH_LABEL };

@@ -167,6 +167,7 @@ async function run(type, args) {
       return { ok: true, text: 'Đã hủy lệnh quét đang chờ.' };
     case 'history': return { ok: true, text: await historyText() };
     case 'export': return exportToTelegram(args.n);
+    case 'lookup': return lookup(args.items || []);
     case 'focus':
       await H.focus();
       return { ok: true, text: 'Đã đưa các cửa sổ quét lên trước trên máy tính.' };
@@ -213,6 +214,18 @@ function statusText() {
   if (j.status === 'captcha') lines.push('→ Xác minh captcha trên máy rồi gõ /tieptuc');
   if (j.status === 'done') lines.push('→ Gõ /xuat để nhận file Excel');
   return lines.join('\n');
+}
+
+// Tra Google Maps theo tên doanh nghiệp mới, gửi kết quả về dashboard từng đợt 5 DN
+async function lookup(items) {
+  items = items.filter(x => x && x.id && x.q).slice(0, 40);
+  if (!items.length) return { ok: false, text: 'Không có doanh nghiệp nào cần tra.' };
+  let found = 0;
+  const r = await H.lookup(items, async (batch) => { const j = await deviceCall('lookup', { results: batch }, 30000); found += j.found || 0; });
+  const lines = [`🔎 Tra Google Maps xong ${fmtN(r.results.length)}/${fmtN(items.length)} doanh nghiệp mới`, `• Tìm thấy khớp tên: ${fmtN(found)}`, `• Có SĐT: ${fmtN(r.results.filter(x => x.place && x.place.phone).length)} (dashboard chỉ nhận số của địa điểm khớp tên)`];
+  if (r.blocked) lines.push('⚠️ Google yêu cầu xác minh (captcha), đã dừng giữa chừng. Xác minh trên máy rồi bấm tra lại.');
+  lines.push('Xem kết quả: Dashboard → Kênh khai thác → Doanh nghiệp mới.');
+  return { ok: !r.blocked, text: lines.join('\n') };
 }
 
 async function recentJobs(limit = 8) {

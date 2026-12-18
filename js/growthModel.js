@@ -116,3 +116,29 @@ export function clusterCells(cells, maxKm = 0.45) {
   return out.map(g => ({ ...g, id: 'cl-' + g.lat.toFixed(3) + '-' + g.lng.toFixed(3), ha: g.cells.length * 4 })).sort((a, b) => b.cells.length - a.cells.length);
 }
 
+
+// ---- Tra Google Maps cho doanh nghiệp mới (qua GM Scanner trên máy nhân viên) ----
+// Tên thương mại: bỏ loại hình DN và cụm chung chung để tìm trên Maps ("CÔNG TY TNHH PALLET BEER" → "PALLET BEER")
+const LEGAL = /^(chi nhanh|van phong dai dien|dia diem kinh doanh)\s+(.*?\s-\s)?|\b(cong ty|cty|tnhh|trach nhiem huu han|co phan|cp|mtv|mot thanh vien|hai thanh vien( tro len)?|doanh nghiep tu nhan|dntn|hop tac xa|htx|ho kinh doanh|tap doan)\b/g;
+const GENERIC = /\b(thuong mai|dich vu|tm|dv|tmdv|san xuat|xuat nhap khau|xnk|dau tu|phat trien|tu van|giai phap|cong nghe|ky thuat|xay dung|va|&|viet nam|vn|da nang|quoc te|group)\b/g;
+export function coreName(name) {
+  const k = toKey(String(name || '').split(/\s+-\s+/)[0]).replace(LEGAL, ' ').replace(/\s+/g, ' ').trim();
+  const core = k.replace(GENERIC, ' ').replace(/\s+/g, ' ').trim();
+  return core.length >= 3 ? core : k;
+}
+// Độ khớp 0..1 giữa tên đăng ký và tên trên Maps, cộng điểm khi cùng phường/đường
+export function mapsMatch(item, place) {
+  if (!place?.name) return { score: 0, level: 'none' };
+  const want = coreName(item.title || item.name).split(' ').filter(w => w.length >= 2);
+  const got = ' ' + toKey(place.name) + ' ';
+  if (!want.length) return { score: 0, level: 'none' };
+  const hit = want.filter(w => got.includes(' ' + w + ' ')).length / want.length;
+  const addr = toKey(place.address), ward = toKey(String(item.ward || '').replace(/^(Phường|Xã|Đặc khu)\s+/i, ''));
+  const street = toKey((String(item.place || '').match(/^(?:số\s*)?[\dA-Za-z/\-–]+\s+([^,]+)/i) || [])[1] || '');
+  const near = (ward && addr.includes(ward)) || (street.length > 4 && addr.includes(street));
+  if (addr && !/\b(da nang|quang nam)\b/.test(addr)) return { score: 0, level: 'none', far: true };   // trùng tên nhưng ở tỉnh khác
+  const score = Math.min(1, hit + (near ? 0.15 : 0));
+  const level = hit >= 0.99 && near ? 'high' : hit >= 0.75 ? 'medium' : 'none';   // khớp một nửa tên dễ nhầm quán khác → không nhận
+  return { score: Math.round(score * 100) / 100, level };
+}
+export const MATCH_LABEL = { high: 'Khớp chắc', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };

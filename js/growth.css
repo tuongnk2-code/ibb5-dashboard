@@ -50,3 +50,6 @@
 .gr .gr-days button:hover,.gr .gr-days button.on{background:#ffffff14}
 .gr-days i{display:block;width:70%;min-height:2px;background:linear-gradient(#ffb020,#f47a20);border-radius:3px 3px 0 0}
 .gr-days b{font-size:11px;color:#ffd166}.gr-days small{font-size:9.5px;color:#9fb3d6;white-space:nowrap}
+.gr-maps small{display:block}.gr-ph{color:#7CFFB2;font-size:13px}
+.gr-mt{display:inline-block;font-size:10px;font-weight:800;border-radius:6px;padding:0 5px;margin-right:4px;vertical-align:1px}
+.gr-mt-high{background:#1f9d55;color:#fff}.gr-mt-medium{background:#d69e2e;color:#111}.gr-mt-low{background:#718096;color:#fff}

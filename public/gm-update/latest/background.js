@@ -941,8 +941,69 @@ function focusWindows() {
   }
 }
 
+// ---------- Tra Google Maps theo tên doanh nghiệp mới (lệnh "lookup" từ IBB5 Dashboard) ----------
+// Mở 1 cửa sổ riêng, tìm lần lượt từng tên, chọn kết quả có tên giống nhất rồi đọc tên – địa chỉ – SĐT – ngành.
+// Dashboard tự chấm độ khớp lần nữa; kết quả không khớp không được nhận.
+const lkKey = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+function lkScore(core, name) {
+  const want = lkKey(core).split(' ').filter(w => w.length >= 2), got = ' ' + lkKey(name) + ' ';
+  return want.length ? want.filter(w => got.includes(' ' + w + ' ')).length / want.length : 0;
+}
+let LK = false;
+async function lookupOne(tabId, it, prevName) {
+  // khung bản đồ đặt ở Đà Nẵng để Google ưu tiên kết quả trong vùng (tránh quán trùng tên tỉnh khác)
+  await navigate(tabId, 'https://www.google.com/maps/search/' + encodeURIComponent(it.q) + '/@16.047,108.206,12z?hl=vi');
+  if (await tabBlocked(tabId)) return { blocked: true };
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) {
+    await sleep(400);
+    const st = await exec(tabId, pageState).catch(() => null);
+    if (!st) continue;
+    if (st.blocked) return { blocked: true };
+    if (st.single) {
+      const r = await waitPlace(tabId, { name: st.single, href: st.url }, 'read', prevName);
+      if (r && r.blocked) return { blocked: true };
+      return r && r.ready ? { place: { ...r.data, url: st.url } } : { place: null };
+    }
+    if (st.feed) {
+      await sleep(800);
+      const li = await exec(tabId, listItems).catch(() => null);
+      const best = (li && li.items || []).filter(x => !x.ad).slice(0, 8).map(x => ({ x, s: lkScore(it.core, x.name) })).sort((a, b) => b.s - a.s)[0];
+      if (!best || best.s < 0.5) return { place: null, seen: best && best.x.name };
+      await exec(tabId, clickPlace, [best.x.href]).catch(() => null);
+      const r = await waitPlace(tabId, best.x, 'click', prevName);
+      if (r && r.blocked) return { blocked: true };
+      return r && r.ready ? { place: { ...r.data, url: best.x.href } } : { place: null, seen: best.x.name };
+    }
+    if (st.noResult && Date.now() - t0 > 2500) return { place: null };
+  }
+  return { place: null };
+}
+async function lookupPlaces(items, onBatch) {
+  await loadJob();
+  if (JOB && JOB.status === 'running') throw new Error('Máy đang chạy phiên quét. Đợi quét xong (hoặc /dung) rồi bấm tra lại trên dashboard.');
+  if (V.running || LK) throw new Error('Máy đang bận kiểm tra/tra cứu khác.');
+  LK = true;
+  const out = [];
+  let batch = [], prev = '', blocked = false;
+  try {
+    const [tabId] = await vOpenTabs(1, JOB && JOB.config && JOB.config.screen);
+    for (const it of items) {
+      const r = await lookupOne(tabId, it, prev);
+      if (r.blocked) { blocked = true; break; }
+      if (r.place) prev = r.place.name;
+      const row = { id: it.id, place: r.place || null, seen: r.seen || null };
+      out.push(row); batch.push(row);
+      if (batch.length >= 5) { await onBatch(batch).catch(() => {}); batch = []; }
+      await sleep(rand(1200, 2500));
+    }
+    if (batch.length) await onBatch(batch).catch(() => {});
+  } finally { LK = false; await vCloseTabs(); }
+  return { results: out, blocked };
+}
+
 // ---------- Điều khiển từ xa qua Telegram (remote.js) ----------
-initRemote({ getJob: () => JOB, loadJob, snapshot, startJob, pause, resume, stop, focus: focusWindows });
+initRemote({ getJob: () => JOB, loadJob, snapshot, startJob, pause, resume, stop, focus: focusWindows, lookup: lookupPlaces });
 
 // ---------- Tự phục hồi ----------
 chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });

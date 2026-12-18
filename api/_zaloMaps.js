@@ -451,7 +451,7 @@ export async function deviceAuth(req, admin) {
 }
 
 // POST ?mode=device (header x-device-key) {op, ...}
-export async function deviceApi(req, res, { admin: adminOverride, ingest } = {}) {
+export async function deviceApi(req, res, { admin: adminOverride, ingest, growthLookup } = {}) {
   res.setHeader('Cache-Control', 'no-store');
   const fail = (s, error) => res.status(s).json({ ok: false, error });
   try {
@@ -504,6 +504,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest } = {})
       }
       case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS }));
       case 'ingest': return ingest(req, res, admin, pid);
+      case 'lookup': return res.status(200).json(await growthLookup(admin, pid, b));
       default: return fail(400, 'Thao tác không hợp lệ.');
     }
   } catch (e) {

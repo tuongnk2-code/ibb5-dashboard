@@ -40,3 +40,27 @@ test('Gom ô vệ tinh thành khu, mã chiến dịch khách giới thiệu đú
   assert.match(leadCampaignId('3f2a9c10-aaaa', Date.parse('2026-12-18T03:00:00Z')), /^gt-202612[0-9]{6}$/);
   assert.equal(cleanPhone('+84 905 123 456'), '0905123456'); assert.equal(cleanPhone('0236 123'), '');
 });
+
+test('Tra Maps: lấy tên thương mại và chỉ nhận địa điểm khớp tên', async () => {
+  const { coreName, mapsMatch } = await import('../js/growthModel.js');
+  assert.equal(coreName('CÔNG TY TNHH PALLET BEER'), 'pallet beer');
+  assert.equal(coreName('CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ ĐIỆN LẠNH ĐĂNG KHOA'), 'dien lanh dang khoa');
+  const it = { title: 'CÔNG TY TNHH PALLET BEER', ward: 'Phường Hòa Khánh', place: 'Số 12 Nguyễn Sinh Sắc, Phường Hòa Khánh, TP Đà Nẵng' };
+  assert.equal(mapsMatch(it, { name: 'Pallet Beer', address: '12 Nguyễn Sinh Sắc, Hoà Khánh Bắc, Liên Chiểu, Đà Nẵng' }).level, 'high');
+  assert.equal(mapsMatch(it, { name: 'Pallet Beer Club', address: 'Hải Châu, Đà Nẵng' }).level, 'medium');
+  assert.equal(mapsMatch(it, { name: 'Beer Club', address: 'Sơn Trà, Đà Nẵng' }).level, 'none');
+  assert.equal(mapsMatch({ title: 'CÔNG TY TNHH ANCIENT PALM VILLAS & SPA', ward: 'Phường Hội An Đông', place: '252 Cửa Đại, Phường Hội An Đông' }, { name: 'Hoi An Ancient House Resort & Spa', address: '377 Cửa Đại, Hội An, Quảng Nam' }).level, 'none');
+  assert.equal(mapsMatch(it, { name: 'Pallet Beer Station', address: '68A Bùi Thiện Ngộ, Nam Nha Trang, Khánh Hòa' }).level, 'none');
+});
+
+test('Tra Maps: lưu kết quả GM Scanner, địa điểm không khớp ghi "không thấy"', async () => {
+  const { growthLookupResult } = await import('../api/_growth.js');
+  const rows = [{ id: 1, title: 'CÔNG TY TNHH PALLET BEER', ward: 'Phường Hòa Khánh', place: 'Số 12 Nguyễn Sinh Sắc, Phường Hòa Khánh', info: { founded: '2026-12-16' } },
+    { id: 2, title: 'CÔNG TY CỔ PHẦN LCT GAMES', ward: 'Phường Cẩm Lệ', place: 'Tổ 31', info: {} }];
+  const saved = {};
+  const admin = { from: () => { const o = { _id: null, select: () => o, eq: (k, v) => { if (k === 'id') o._id = v; return o; }, in: () => Promise.resolve({ data: rows }), update: p => { o._p = p; return o; }, then: r => { if (o._p) saved[o._id] = o._p; r({ data: null }); } }; return o; } };
+  const r = await growthLookupResult(admin, 'pid', { results: [{ id: 1, place: { name: 'Pallet Beer', address: '12 Nguyễn Sinh Sắc, Hòa Khánh, Đà Nẵng', phone: '0905 123 456', category: 'Quán bia' } }, { id: 2, place: { name: 'Quán Nhậu Cẩm Lệ', address: 'Cẩm Lệ, Đà Nẵng' } }] });
+  assert.equal(r.found, 1);
+  assert.equal(saved[1].info.maps.phone, '0905 123 456'); assert.equal(saved[1].info.founded, '2026-12-16');
+  assert.equal(saved[2].info.maps.found, false);
+});
