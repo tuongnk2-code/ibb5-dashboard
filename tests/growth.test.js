@@ -99,7 +99,7 @@ test('Lịch quét: chưa tới 8h không làm gì; 8h quét các tỉnh Miền 
   const page = slug => `<div class="company-item"><h3 class="company-name"><a href="https://infodoanhnghiep.com/thong-tin/Cty-${slug}.html" title="x">CÔNG TY TNHH ABC ${slug}</a></h3><p class="description"><i></i> ${slug} <i class="icon-clock-o"></i> ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/')}</p><p>Mã số thuế: ${++mst}</p><p>Địa chỉ: 1 Lê Lợi, Phường X, ${slug}</p></div><!-- /.company-item -->`;
   const fetched = [];
   const fetcher = async url => { fetched.push(url); const slug = url.split('/')[3]; return { text: async () => url.includes('trang-') || url.includes('thong-tin') ? '' : page(slug) }; };
-  const db = memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_devices: [], zm_commands: [], growth_items: [], outreach_settings: [] });
+  const db = memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_devices: [], zm_commands: [], growth_items: [], growth_settings: [] });
   const at = h => Date.parse(new Date().toISOString().slice(0, 10) + `T${String(h).padStart(2, '0')}:05:00+07:00`);
   assert.deepEqual((await growthTick(db, { now: at(7), fetcher })).steps, []);
   const r = await growthTick(db, { now: at(8), fetcher, budget: 1e9 });

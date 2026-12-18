@@ -19,10 +19,10 @@ const UA = { 'User-Agent': 'Mozilla/5.0 (IBB5-Dashboard; noi bo FPT Telecom Da N
 const REFRESH_MS = 6 * 3600e3;
 
 async function staleSince(admin, key) {
-  const r = checked(await admin.from('outreach_settings').select('value').eq('key', key).maybeSingle());
+  const r = checked(await admin.from('growth_settings').select('value').eq('key', key).maybeSingle());
   return Date.now() - Date.parse(r?.value?.at || 0);
 }
-const markRefreshed = (admin, key, extra = {}) => admin.from('outreach_settings').upsert({ key, value: { at: new Date().toISOString(), ...extra }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+const markRefreshed = (admin, key, extra = {}) => admin.from('growth_settings').upsert({ key, value: { at: new Date().toISOString(), ...extra }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
 
 // ---- Làm mới nguồn (tự chạy khi có người mở tab, tối đa 6 giờ/lần) ----
 export async function refreshNews(admin, fetcher = fetch) {
@@ -62,8 +62,8 @@ export async function refreshBusinesses(admin, fetcher = fetch, maxPages = 6, ma
   return todo.length;
 }
 
-export async function getSetting(admin, key) { return checked(await admin.from('outreach_settings').select('value').eq('key', key).maybeSingle())?.value ?? null; }
-export const setSetting = async (admin, key, value) => checked(await admin.from('outreach_settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
+export async function getSetting(admin, key) { return checked(await admin.from('growth_settings').select('value').eq('key', key).maybeSingle())?.value ?? null; }
+export const setSetting = async (admin, key, value) => checked(await admin.from('growth_settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
 export async function channelsOff(admin) { return (await getSetting(admin, 'growth_channels'))?.off || []; }
 const lookupArg = i => { const p = PROVINCE_BY[i.province] || PROVINCE_BY['Da-Nang']; return { id: i.id, q: [coreName(i.title), i.ward || '', p.name].filter(Boolean).join(', '), core: coreName(i.title), center: p.center }; };
 const vnShift = t => new Date(t + 7 * 3600e3);

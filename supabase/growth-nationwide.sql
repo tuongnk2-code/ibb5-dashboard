@@ -24,3 +24,8 @@ select cron.schedule('growth-daily', '*/3 1-16 * * *', $$
   select net.http_post(url := 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=gtick',
     headers := jsonb_build_object('Content-Type','application/json','x-growth-secret', c.secret), body := '{}'::jsonb, timeout_milliseconds := 60000)
   from public.growth_cron c where c.singleton $$);
+
+-- Cài đặt riêng của Kênh khai thác (outreach_settings chỉ cho khóa 'commission')
+create table if not exists public.growth_settings (key text primary key, value jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+alter table public.growth_settings enable row level security;
+revoke all on public.growth_settings from anon, authenticated;
