@@ -35,3 +35,13 @@ test('persistent negative growth receives different daily messages, deterministi
  assert.equal(encouragementMessage('DNG.Me',{...sameDay,delta:0}).kind,'neutral');
  assert.equal(encouragementMessage('DNG.Me',{...sameDay,delta:4}).kind,'positive');
 });
+
+test('commitment progress never rounds an unfinished month up to 100%', async () => {
+ const { commitmentProgress } = await import('../js/staffEncouragementModel.js');
+ assert.deepEqual(commitmentProgress(12,30,'2026-12-18'),{current:12,target:30,percent:40,remaining:18,daysLeft:13,perDay:1.4});
+ assert.equal(commitmentProgress(299,300,'2026-12-18').percent,99);
+ assert.equal(commitmentProgress(16,16,'2026-12-18').percent,100);
+ assert.equal(commitmentProgress(33,30,'2026-12-18').percent,110);
+ assert.equal(commitmentProgress(5,null,'2026-12-18'),null);
+ assert.equal(commitmentProgress(5,0,'2026-12-18'),null);
+});

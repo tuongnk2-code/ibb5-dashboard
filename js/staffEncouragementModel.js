@@ -63,3 +63,15 @@ export function encouragementMessage(account, growth, context=null) {
   const focus=encouragementFocus(context,a+b+h);
   return {kind,id:bank+':'+sequence,title,body:improvement+(focus?.body||bodies[bank][b]+' '+actions[a]),signature:signatures[sequence%4],priority:focus?.type||'general'};
 }
+
+// Hoàn thành cam kết tháng: Online tháng của chính nhân viên / cam kết tháng đã ký.
+// Chưa đạt thì không làm tròn lên 100% (29/30 hiện 97%, không hiện 100%); đạt đủ thì tính đúng tỷ lệ.
+export function commitmentProgress(current, target, day) {
+  if (!Number.isInteger(target) || target <= 0 || !validDay(day)) return null;
+  const done = Math.max(0, Number(current) || 0), raw = done / target * 100;
+  const percent = done >= target ? Math.round(raw) : Math.min(99, Math.round(raw));
+  const [y, m, d] = day.split('-').map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const daysLeft = last - d, remaining = Math.max(0, target - done);
+  return { current: done, target, percent, remaining, daysLeft, perDay: remaining && daysLeft > 0 ? Math.ceil(remaining / daysLeft * 10) / 10 : null };
+}
+

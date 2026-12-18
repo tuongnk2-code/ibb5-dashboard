@@ -49,7 +49,7 @@ const focusActions={
 
 export function encouragementFocus(context,index=0) {
   if(!context)return null;
-  const c=context,p=c.prospects,date=p?.day.split('-').reverse().slice(0,2).join('/'),pct=Number.isFinite(c.completion)?c.completion.toLocaleString('vi-VN',{maximumFractionDigits:1}):null;
+  const c=context,p=c.prospects,date=p?.day.split('-').reverse().slice(0,2).join('/'),pct=Number.isFinite(c.completion)?(c.missing>0?Math.min(99,Math.round(c.completion)):Math.round(c.completion)):null;   // khớp thẻ "Hoàn thành cam kết tháng"
   let type,summary;
   if(c.overdue){type='overdue';summary=c.overdue+' HĐ chưa Online đã qua ngày hẹn.';}
   else if(c.aged){type='aged';summary=c.aged+' HĐ chưa Online đang tồn quá 7 ngày.';}
