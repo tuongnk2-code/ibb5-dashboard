@@ -9,9 +9,12 @@ const CC_ORIGIN = 'https://care.chotnhanh.vn';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // Tìm tab Chốt Care đang mở; chưa có thì mở 1 tab nền (không giành màn hình).
-async function ccTab() {
+// open=false (việc tự chạy ngầm: canh phản hồi, nhận chiến dịch, cập nhật số liệu): KHÔNG tự mở tab mới,
+// chỉ dùng tab Chốt Care người dùng đang mở sẵn; không có thì bỏ qua lượt này.
+async function ccTab(open = true) {
   const tabs = await chrome.tabs.query({ url: CC_ORIGIN + '/*' });
   if (tabs.length) return tabs[0].id;
+  if (!open) throw new Error('Chưa mở tab Chốt Care – bỏ qua lượt kiểm tra tự động.');
   const t = await chrome.tabs.create({ url: CC_ORIGIN + '/accounts', active: false });
   for (let i = 0; i < 60; i++) {
     await sleep(500);
@@ -22,8 +25,8 @@ async function ccTab() {
 }
 
 // Chạy 1 hàm trong tab Chốt Care. Hàm phải tự chứa đủ mọi thứ (không dùng biến bên ngoài).
-async function inCc(func, args = []) {
-  const tabId = await ccTab();
+async function inCc(func, args = [], open = true) {
+  const tabId = await ccTab(open);
   const [r] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
   const v = r && r.result;
   if (v && v.__error) throw new Error(v.__error);
@@ -177,6 +180,13 @@ export const cc = {
   stats: (id) => inCc(_ccStats, [id]),
   replies: (sinceMs, phones) => inCc(_ccReplies, [sinceMs, phones]),
   phones: (id) => inCc(_ccPhones, [id]),
+};
+// Bản dùng cho việc tự chạy ngầm: chỉ dùng tab Chốt Care đang mở, không tự mở tab mới
+export const ccQuiet = {
+  listScripts: () => inCc(_ccListScripts, [], false),
+  stats: (id) => inCc(_ccStats, [id], false),
+  replies: (sinceMs, phones) => inCc(_ccReplies, [sinceMs, phones], false),
+  phones: (id) => inCc(_ccPhones, [id], false),
 };
 // Mã trạng thái kịch bản theo đúng giao diện Chốt Care (null = chưa chạy lần nào)
 export const CC_STATUS = { null: 'Chưa chạy', undefined: 'Chưa chạy', 0: 'Tạm dừng', 1: 'Đang chạy', 2: 'Hoàn thành', 3: 'Dừng do bị hạn chế', 5: 'Tạm dừng (do khóa TK)' };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quét Google Maps theo Phường/Xã",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Quét địa điểm kinh doanh trên Google Maps theo từ khóa ngành nghề và xã/phường (sau sáp nhập), xuất Excel.",
   "permissions": [
     "storage",

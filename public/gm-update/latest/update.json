@@ -1,8 +1,8 @@
 {
- "version": "3.4.0",
+ "version": "3.4.1",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Đếm data trùng giữa các nhân sự trên Địa bàn khai thác",
- "publishedAt": "2026-12-17T10:17:15.040Z",
+ "notes": "Không tự mở tab Chốt Care khi chạy ngầm",
+ "publishedAt": "2026-12-18T01:07:35.203Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -46,8 +46,8 @@
   },
   {
    "path": "chotcare.js",
-   "size": 11797,
-   "sha256": "b4fe73938ce5fb288a302c2acf354a46589204678cc2fa65fe5ac46859fbf35d"
+   "size": 12538,
+   "sha256": "ca83accb79ccafa49dcb27a0bbd1a17ad03166b45ac2653e59057fef61e78dab"
   },
   {
    "path": "classify.js",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "cffae6d563658275be36adfc5072bb6e43681bb47459b97a1d7141e4b20b0b1e"
+   "sha256": "29ce924f9c682774896a6828e0fe5bfc8971238eb531a8adcebedcdf16874d1c"
   },
   {
    "path": "outreach.js",
-   "size": 28551,
-   "sha256": "5c5d66507c1b8e2c14d7fa6d9b1d181935f5ecdffe15d8caefe69d2a473df0f7"
+   "size": 28580,
+   "sha256": "c4f5e7b5f6aace8acd4bee0c269382cbefbf54a465d25fe9d6227e0d777d1f03"
   },
   {
    "path": "remote-ui.js",
