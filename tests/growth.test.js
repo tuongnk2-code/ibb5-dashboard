@@ -67,3 +67,54 @@ test('Tra Maps: lưu kết quả GM Scanner, địa điểm không khớp ghi "k
   assert.equal(saved[1].info.maps.phone, '0905 123 456'); assert.equal(saved[1].info.founded, '2026-12-16');
   assert.equal(saved[2].info.maps.found, false);
 });
+
+// Cơ sở dữ liệu giả trong bộ nhớ (đủ cho các truy vấn của lịch quét)
+function memDb(tables) {
+  const get = (o, k) => k.includes('->') ? k.split('->').reduce((v, p) => v?.[p], o) : o[k];
+  return { tables, rpc: async () => ({ data: [] }), from(name) {
+    const T = (tables[name] ||= []); let rows = null, f = [], op = 'select', payload, lim = Infinity, single = false;
+    const q = {
+      select() { return q; }, order() { return q; }, limit(n) { lim = n; return q; },
+      eq(k, v) { f.push(r => get(r, k) === v); return q; }, in(k, vs) { f.push(r => vs.includes(get(r, k))); return q; },
+      is(k, v) { f.push(r => (get(r, k) ?? null) === v); return q; }, not(k, o, v) { f.push(r => !String(get(r, k) ?? '').startsWith(v.replace('%', ''))); return q; },
+      gte(k, v) { f.push(r => String(get(r, k) ?? '') >= v); return q; },
+      maybeSingle() { single = true; return q; }, single() { single = true; return q; },
+      insert(p) { op = 'insert'; payload = [].concat(p); return q; }, update(p) { op = 'update'; payload = p; return q; },
+      upsert(p, o = {}) { op = 'upsert'; payload = [].concat(p); q._on = (o.onConflict || 'id').split(','); q._ign = o.ignoreDuplicates; return q; },
+      then(res) {
+        if (op === 'insert') { payload.forEach(p => T.push({ id: T.length + 1, ...p })); return res({ data: payload }); }
+        if (op === 'upsert') { for (const p of payload) { const ex = T.find(r => q._on.every(k => r[k] === p[k])); if (ex) { if (!q._ign) Object.assign(ex, p); } else T.push({ id: T.length + 1, ...p }); } return res({ data: payload }); }
+        rows = T.filter(r => f.every(fn => fn(r)));
+        if (op === 'update') { rows.forEach(r => Object.assign(r, payload)); return res({ data: single ? rows[0] : rows }); }
+        rows = rows.slice(0, lim); return res({ data: single ? rows[0] ?? null : rows });
+      } };
+    return q;
+  } };
+}
+
+test('Lịch quét: chưa tới 8h không làm gì; 8h quét các tỉnh Miền Trung, đợi máy TP rồi gửi tra Maps', async () => {
+  const { growthTick } = await import('../api/_growth.js');
+  const { provincesOfSlot } = await import('../js/growthProvinces.js');
+  let mst = 4101700000;
+  const page = slug => `<div class="company-item"><h3 class="company-name"><a href="https://infodoanhnghiep.com/thong-tin/Cty-${slug}.html" title="x">CÔNG TY TNHH ABC ${slug}</a></h3><p class="description"><i></i> ${slug} <i class="icon-clock-o"></i> ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/')}</p><p>Mã số thuế: ${++mst}</p><p>Địa chỉ: 1 Lê Lợi, Phường X, ${slug}</p></div><!-- /.company-item -->`;
+  const fetched = [];
+  const fetcher = async url => { fetched.push(url); const slug = url.split('/')[3]; return { text: async () => url.includes('trang-') || url.includes('thong-tin') ? '' : page(slug) }; };
+  const db = memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_devices: [], zm_commands: [], growth_items: [], outreach_settings: [] });
+  const at = h => Date.parse(new Date().toISOString().slice(0, 10) + `T${String(h).padStart(2, '0')}:05:00+07:00`);
+  assert.deepEqual((await growthTick(db, { now: at(7), fetcher })).steps, []);
+  const r = await growthTick(db, { now: at(8), fetcher, budget: 1e9 });
+  const mt = provincesOfSlot('08');
+  assert.equal(mt.length, 11);
+  assert.ok(mt.every(p => fetched.some(u => u === `https://infodoanhnghiep.com/${p.slug}/`)));
+  assert.ok(!fetched.some(u => u.includes('/Ha-Noi/')));                       // tỉnh ca 14h chưa quét
+  assert.match(r.steps[0], /đợi máy TP/);
+  // máy TP mở lên → lượt sau gửi lệnh tra Maps đúng tỉnh
+  db.tables.zm_devices.push({ id: 'd1', profile_id: 'tp', last_seen: new Date().toISOString(), version: '3.6.0', name: 'GM Scanner', revoked_at: null });
+  db.tables.growth_items.forEach(i => { i.published_at = new Date().toISOString(); });
+  const r2 = await growthTick(db, { now: at(9), fetcher });
+  assert.match(r2.steps[0], /đã gửi \d+ DN/);
+  const cmd = db.tables.zm_commands[0];
+  assert.equal(cmd.type, 'lookup');
+  const gl = cmd.args.items.find(i => i.q.endsWith('Gia Lai'));
+  assert.ok(gl && Array.isArray(gl.center));
+});

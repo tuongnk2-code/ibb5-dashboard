@@ -952,7 +952,7 @@ function lkScore(core, name) {
 let LK = false;
 async function lookupOne(tabId, it, prevName) {
   // khung bản đồ đặt ở Đà Nẵng để Google ưu tiên kết quả trong vùng (tránh quán trùng tên tỉnh khác)
-  await navigate(tabId, 'https://www.google.com/maps/search/' + encodeURIComponent(it.q) + '/@16.047,108.206,12z?hl=vi');
+  await navigate(tabId, 'https://www.google.com/maps/search/' + encodeURIComponent(it.q) + '/@' + (Array.isArray(it.center) ? it.center.map(Number).join(',') : '16.047,108.206') + ',11z?hl=vi');
   if (await tabBlocked(tabId)) return { blocked: true };
   const t0 = Date.now();
   while (Date.now() - t0 < 15000) {

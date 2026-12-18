@@ -1,3 +1,4 @@
+import { PROVINCE_BY } from './growthProvinces.js';
 // KÊNH TĂNG TRƯỞNG – các hàm thuần (dùng chung máy chủ + giao diện, có kiểm thử).
 export const GROWTH_TABS = [
   ['radar', '📡 Radar nhà mới'],
@@ -153,9 +154,21 @@ export function mapsMatch(item, place) {
   const addr = toKey(place.address), ward = toKey(String(item.ward || '').replace(/^(Phường|Xã|Đặc khu)\s+/i, ''));
   const street = toKey((String(item.place || '').match(/^(?:số\s*)?[\dA-Za-z/\-–]+\s+([^,]+)/i) || [])[1] || '');
   const near = (ward && addr.includes(ward)) || (street.length > 4 && addr.includes(street));
-  if (addr && !/\b(da nang|quang nam)\b/.test(addr)) return { score: 0, level: 'none', far: true };   // trùng tên nhưng ở tỉnh khác
+  const keys = (PROVINCE_BY[item.province || 'Da-Nang'] || PROVINCE_BY['Da-Nang']).keys;
+  if (addr && !keys.some(k => new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(addr))) return { score: 0, level: 'none', far: true };   // trùng tên nhưng ở tỉnh khác
   const score = Math.min(1, hit + (near ? 0.15 : 0));
   const level = hit >= 0.99 && near ? 'high' : hit >= 0.75 ? 'medium' : 'none';   // khớp một nửa tên dễ nhầm quán khác → không nhận
   return { score: Math.round(score * 100) / 100, level };
 }
 export const MATCH_LABEL = { high: 'Khớp chắc', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };
+
+// Các kênh tự động hiển thị trên VP 3D, Trưởng phòng bật/tắt được. "effect" nói rõ tắt thì điều gì dừng thật.
+export const CHANNELS = [
+  { key: 'business', icon: '🏢', name: 'Doanh nghiệp mới', color: '#a78bfa', effect: 'Tắt: dừng lịch quét toàn quốc 8h/14h và tự tra Maps' },
+  { key: 'radar', icon: '📡', name: 'Radar nhà mới', color: '#38bdf8', effect: 'Tắt: dừng tự lấy tin dự án/khu dân cư mới' },
+  { key: 'partners', icon: '🤝', name: 'Đối tác & link', color: '#facc15', effect: 'Tắt: link/QR giới thiệu tạm ngưng nhận khách' },
+  { key: 'maps', icon: '🗺', name: 'Google Maps', color: '#34d399', effect: 'Tắt: chỉ ẩn khỏi VP 3D (máy nhân sự vẫn chạy)', view: true },
+  { key: 'import', icon: '📥', name: 'Nạp data', color: '#60a5fa', effect: 'Tắt: chỉ ẩn khỏi VP 3D', view: true },
+  { key: 'chotcare', icon: '💬', name: 'Chốt Care', color: '#fb923c', effect: 'Tắt: chỉ ẩn khỏi VP 3D (chiến dịch vẫn gửi)', view: true },
+  { key: 'topzalo', icon: '📨', name: 'Top Zalo', color: '#22d3ee', effect: 'Tắt: chỉ ẩn khỏi VP 3D (chiến dịch vẫn gửi)', view: true },
+];

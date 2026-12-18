@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { HUBS, linksOf, ASSIGN_COLOR } from './zaloMapsOffice3d.js';
+import { CHANNELS } from './growthModel.js';
+import { SLOTS_DAILY } from './growthProvinces.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_COL = { scan: 0x34d399, idle: 0x5fb4ff, warn: 0xff6b6b, off: 0x56637a, none: 0x3a4558 };
@@ -23,7 +25,7 @@ export const shortAcc = a => {
 
 // Bố cục vòng cung: robot nhân sự đứng thành các hàng cung, quay mặt về trung tâm Dashboard ở phía trước.
 // Trái = nguồn dữ liệu (Google Maps, Nạp data) · phải = công cụ gửi (Chốt Care, Top Zalo) · giữa trước = Dashboard + Trưởng phòng
-function layout(desks) {
+function layout(desks, pipe) {
   const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
   const SPAN = 1.0, R0 = 8, DR = 3.8, GAP = 2.9, SIDE = 7;
   const rows = [];
@@ -42,7 +44,7 @@ function layout(desks) {
       items.push({ d: staff[k++], x: R * Math.sin(a), z: -R * Math.cos(a), big: false });
     }
   });
-  const xs = Rmax * Math.sin(SPAN), hx = xs + 5.2, zmin = -Rmax - 3.6, zmax = 4.4;
+  const xs = Rmax * Math.sin(SPAN), hx = xs + 5.2, zmin = -Rmax - 3.6, zmax = pipe ? 11.5 : 4.4;
   const dash = [1.8, 0.9];
   boss.forEach((d, i) => items.push({ d, x: -3.2 - i * 2.8, z: 1.2, big: true }));
   const HP = { maps: [-hx, -Rmax * 0.72], import: [-hx, -Rmax * 0.2], chotcare: [hx, -Rmax * 0.72], topzalo: [hx, -Rmax * 0.2], reply: dash };
@@ -53,7 +55,10 @@ function layout(desks) {
     it.rot = it.big ? 0.35 : Math.atan2(dash[0] - it.x, dash[1] - cz - it.z);
   }
   for (const key in HP) HP[key] = [HP[key][0], HP[key][1] - cz];
-  return { W, D, SIDE, items, HP };
+  // dây chuyền kênh tự động: dải phía trước phòng
+  const PZ = 8.2 - cz, step = Math.min(6.2, (W - 8) / 6);
+  const PS = { src: [-2.5 * step, PZ], scan: [-1.5 * step, PZ], load: [-0.5 * step, PZ], assign: [0.5 * step, PZ], radar: [1.7 * step, PZ], partners: [2.7 * step, PZ] };
+  return { W, D, SIDE, items, HP, PS, PZ, cz };
 }
 
 
@@ -119,6 +124,11 @@ export function createOfficeGL(host, { onDesk } = {}) {
     }
     room.add(label('NGUỒN DỮ LIỆU', 'zm-gl-zone g', new THREE.Vector3(-W / 2 + SIDE / 2, 0.1, -D / 2 + 1.4)));
     room.add(label('CÔNG CỤ GỬI TIN', 'zm-gl-zone o', new THREE.Vector3(W / 2 - SIDE / 2, 0.1, -D / 2 + 1.4)));
+    if (L.PS) {
+      const z = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, 5.4), glow(0xa78bfa, { opacity: 0.06 })); z.rotation.x = -Math.PI / 2; z.position.set(0, 0.02, L.PZ); room.add(z);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(W - 2, 5.4)), new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.45 })); e.rotation.x = -Math.PI / 2; e.position.set(0, 0.03, L.PZ); room.add(e);
+      room.add(label('DÂY CHUYỀN KÊNH TỰ ĐỘNG', 'zm-gl-zone p', new THREE.Vector3(-W / 2 + 6, 0.1, L.PZ - 2.2)));
+    }
     // tường kính thấp + viền neon 4 phía (nhìn từ hướng nào cũng không bị che)
     const wallH = 1.1, glass = new THREE.MeshPhysicalMaterial({ color: 0x8ec5ff, transparent: true, opacity: 0.08, roughness: 0.1, metalness: 0, side: THREE.DoubleSide });
     for (const [w, x, z, ry] of [[W, 0, -D / 2, 0], [W, 0, D / 2, 0], [D, -W / 2, 0, Math.PI / 2], [D, W / 2, 0, Math.PI / 2]]) {
@@ -228,6 +238,42 @@ export function createOfficeGL(host, { onDesk } = {}) {
     return g;
   }
 
+  // trạm của dây chuyền kênh: bệ nhỏ + biểu tượng nổi; tắt → xám, không quay
+  function stationMesh(icon, name, extra, color, on, busy, x, z) {
+    const g = new THREE.Group(), c = on ? color : '#56637a'; g.position.set(x, 0, z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.32, 40), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 })); base.position.y = 0.16; base.castShadow = true; g.add(base);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.04, 40), mat(0x223149, { emissive: hex(c), emissiveIntensity: on ? 0.45 : 0.05 })); top.position.y = 0.34; g.add(top);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.035, 8, 48), glow(c, { opacity: on ? 1 : 0.35 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; ring.userData.spin = on ? (busy ? 3 : 1.2) : 0; g.add(ring); if (on) anim.push(ring);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mat(c, { emissive: hex(c), emissiveIntensity: on ? 1.1 : 0.2, flatShading: true })); core.position.y = 2.2; core.userData.float = on; g.add(core); if (on) anim.push(core);
+    if (on && busy) { const pl = new THREE.PointLight(hex(c), 2.2, 6); pl.position.y = 1.4; g.add(pl); }
+    g.add(label(`<b>${icon}</b>`, 'zm-gl-icon' + (on ? '' : ' dim'), new THREE.Vector3(0, 2.75, 0)));
+    g.add(label(`<b>${esc(name)}</b><small style="color:${c}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : ' dim'), new THREE.Vector3(0, -0.05, 1.5)));
+    return g;
+  }
+  function pipeline(L, ch) {
+    const off = new Set(ch.off || []), on = k => !off.has(k), b = ch.biz || {}, today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const st = ch.daily?.date === today ? ch.daily.slots || {} : {};
+    const running = Object.values(st).find(x => !x.looked);
+    const slotTxt = SLOTS_DAILY.map(s => s.key + 'h ' + (st[s.key]?.looked ? '✓' : st[s.key] ? '…' : '–')).join(' · ');
+    const C = Object.fromEntries(CHANNELS.map(c => [c.key, c]));
+    const P = L.PS, bizOn = on('business'), col = C.business.color;
+    const S = [
+      ['src', '🌐', 'Cổng nguồn 34 tỉnh', `+${b.crawled || 0} DN hôm nay · ${slotTxt}`, !!running?.queue?.length],
+      ['scan', '🗺', 'Quét Google Maps', ch.tpOnline ? `GM Scanner TP · ${b.looked || 0} đã tra` : 'máy TP đang tắt – chạy bù khi mở', !!running && !running.queue?.length],
+      ['load', '🖥', 'Nạp dashboard', `📞 ${b.phones || 0} DN có SĐT`, false],
+      ['assign', '👥', 'Phân nhân sự', `${b.assigned || 0} việc đã giao hôm nay`, false],
+    ];
+    for (const [k, icon, name, extra, busy] of S) dyn.add(stationMesh(icon, name, bizOn ? extra : 'đang tắt', col, bizOn, busy, P[k][0], P[k][1]));
+    dyn.add(stationMesh(C.radar.icon, C.radar.name, on('radar') ? `${ch.radar?.today || 0} tin mới hôm nay` : 'đang tắt', C.radar.color, on('radar'), false, P.radar[0], P.radar[1]));
+    dyn.add(stationMesh(C.partners.icon, C.partners.name, on('partners') ? `${ch.partners?.active || 0} link · ${ch.partners?.leads || 0} khách hôm nay` : 'đang tắt', C.partners.color, on('partners'), false, P.partners[0], P.partners[1]));
+    const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]);
+    if (bizOn) { dyn.add(linkMesh(top('src'), top('scan'), col)); dyn.add(linkMesh(top('scan'), top('load'), col)); dyn.add(linkMesh(top('load'), top('assign'), col)); }
+    if (on('radar')) dyn.add(linkMesh(top('radar'), top('assign'), C.radar.color));
+    if (on('partners')) dyn.add(linkMesh(top('partners'), new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]), C.partners.color));   // khách đối tác → Dashboard phản hồi
+    // Phân nhân sự → robot nhân sự được giao hôm nay
+    if (bizOn || on('radar')) for (const a of ch.assignedTo || []) { const it = L.items.find(x => x.d.id === a.id); if (it) dyn.add(linkMesh(top('assign'), new THREE.Vector3(it.x, it.big ? 1.6 : 1.25, it.z), col)); }
+  }
+
   // đường cong phát sáng + các hạt chạy theo hướng dữ liệu đi
   function linkMesh(a, b, color, late) {
     const g = new THREE.Group(), c = late ? 0xff6b6b : hex(color).getHex();
@@ -244,17 +290,19 @@ export function createOfficeGL(host, { onDesk } = {}) {
     return g;
   }
 
-  function update(desks, stateOf, kpi = []) {
-    const L = layout(desks);
+  function update(desks, stateOf, kpi = [], ch = null) {
+    const L = layout(desks, !!ch);
     const shape = `${L.W}x${L.D}`;
+    const hide = new Set((ch?.off || []).filter(k => HUBS[k]));
     if (shape !== key) { buildRoom(L); key = shape; }
     lay = L;
     disposeGroup(dyn); dyn = new THREE.Group(); scene.add(dyn); anim = []; movers = [];
     // bảng KPI nổi phía sau
     dyn.add(label(kpi.slice(0, 5).map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join(''), 'zm-gl-kpi', new THREE.Vector3(0, 6.6, -L.D / 2 - 0.2)));
     const count = {}, links = [];
-    for (const it of L.items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }
+    for (const it of L.items) for (const l of linksOf(it.d)) { if (hide.has(l.hub) || (l.hub === 'reply' && hide.has(l.from))) continue; count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }
     for (const k of Object.keys(HUBS)) {
+      if (hide.has(k)) continue;
       const n = count[k] || 0;
       const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
       dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], n, extra));
@@ -269,6 +317,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
+    if (ch) pipeline(L, ch);
     if (firstFit) { home(); firstFit = false; }
   }
 
@@ -339,7 +388,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
     if (!still) {
       for (const o of anim) {
         if (o.userData.spin) o.rotation.z += o.userData.spin * dt;
-        else if (o.userData.float) { o.position.y = 2.2 + Math.sin(t * 2) * 0.12; o.rotation.y += dt; }
+        else if (o.userData.float) { o.position.y = (o.userData.y0 ??= o.position.y) + Math.sin(t * 2) * 0.12; o.rotation.y += dt; }
         else if (o.userData.pulse) o.material.opacity = 0.35 + Math.abs(Math.sin(t * 4)) * 0.6;
         else if (o.userData.state) {
           const s = o.userData.state, u = o.userData, ph = u.ph;
@@ -365,7 +414,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
   loop();
 
   return {
-    update(desks, stateOf, kpi) { update(desks, stateOf, kpi); if (!raf) loop(); },
+    update(desks, stateOf, kpi, ch) { update(desks, stateOf, kpi, ch); if (!raf) loop(); },
     wake() { resize(); if (!raf) loop(); },
     dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); disposeGroup(dyn); disposeGroup(room); renderer.dispose(); controls.dispose(); host.innerHTML = ''; },
   };

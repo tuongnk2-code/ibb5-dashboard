@@ -1,8 +1,8 @@
 {
- "version": "3.5.0",
+ "version": "3.6.0",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Tra Google Maps theo tên doanh nghiệp mới từ dashboard (tên, địa chỉ, SĐT, ngành)",
- "publishedAt": "2026-12-18T12:02:38.099Z",
+ "notes": "3.6.0: tra Google Maps theo đúng tỉnh/thành (toàn quốc), chạy theo lịch 8h/14h của dashboard",
+ "publishedAt": "2026-12-18T12:35:17.984Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -41,8 +41,8 @@
   },
   {
    "path": "background.js",
-   "size": 48223,
-   "sha256": "91899f9553e61730f2dd7cfe49385402b4e5387810388ba3e008a75c6da01675"
+   "size": 48296,
+   "sha256": "a1da9c50d079785b2f2f5cc0e73a9f07c4de30fc9fd7197eee2acd7e599aba93"
   },
   {
    "path": "chotcare.js",
@@ -287,7 +287,7 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "e450ce9abf1dc555f02943a3ec2f34b51a4bbc2ce84f9565d57a2cfda48401d2"
+   "sha256": "f9117572d7b6fa2cb956a4988a73a9cd6ce23836b3247ae2ce32dbc2abbfc667"
   },
   {
    "path": "outreach.js",

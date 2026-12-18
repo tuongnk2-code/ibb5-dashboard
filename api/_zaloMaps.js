@@ -467,9 +467,9 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
       }
       case 'result': {
         const id = Number(b.id);
-        const c = checked(await admin.from('zm_commands').update({ status: 'done', done_at: new Date().toISOString(), result: { ok: !!b.result?.ok } }).eq('id', id).eq('profile_id', pid).select('chat_id,type').maybeSingle());
+        const c = checked(await admin.from('zm_commands').update({ status: 'done', done_at: new Date().toISOString(), result: { ok: !!b.result?.ok } }).eq('id', id).eq('profile_id', pid).select('chat_id,type,args').maybeSingle());
         const text = str(b.result?.text, 12000);
-        if (c && text) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
+        if (c && text && !(c.type === 'lookup' && c.args?.auto && b.result?.ok)) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
         if (c && ['plan', 'confirm', 'outreach'].includes(c.type) && b.result?.ok) await logEvent(admin, pid, c.type, str(text.split('\n')[0], 200));
         return res.status(200).json({ ok: !!c });
       }
