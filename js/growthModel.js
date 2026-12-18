@@ -45,7 +45,8 @@ export function newsSignal(item) {
 // ---- Săn doanh nghiệp mới thành lập (trang danh sách công khai theo tỉnh) ----
 export function parseBusinessList(html) {
   const out = [];
-  for (const blk of String(html || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').split('class="company-name"').slice(1)) {
+  for (const raw of String(html || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').split('class="company-name"').slice(1)) {
+    const blk = raw.split(/<!--\s*\/\.company-item|class="pagination|<\/ul>/)[0];   // không đọc lan sang thanh bên (ngày cập nhật trang)
     const url = (blk.match(/href="(https:\/\/infodoanhnghiep\.com\/thong-tin\/[^"]+)"/) || [])[1];
     const text = decode(blk.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
     const name = decode((blk.match(/title="([^"]+)"/) || [])[1] || '');
@@ -53,7 +54,7 @@ export function parseBusinessList(html) {
     const date = (text.match(/(\d{2})\/(\d{2})\/(\d{4})/) || []);
     const address = decode((blk.match(/Địa chỉ:\s*([^<]+)/) || [])[1] || '').replace(/\s+/g, ' ').trim();
     if (!name || !mst || !url) continue;
-    out.push({ name, mst, url, address, ward: wardOf(address), founded: date[0] ? `${date[3]}-${date[2]}-${date[1]}` : null });
+    out.push({ name, mst, url, address, ward: wardOf(address), founded: date[0] ? `${date[3]}-${date[2]}-${date[1]}` : null, branch: mst.includes('-') });
   }
   return out;
 }

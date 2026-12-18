@@ -111,22 +111,43 @@ export function renderGrowth(section, profile) {
 
   // ---------- DOANH NGHIỆP MỚI ----------
   function drawBusiness(d) {
-    const f = section._bizFilter || { q: '', mine: false, st: '' };
+    const vnDay = iso => iso ? new Date(Date.parse(iso) + 7 * 3600e3).toISOString().slice(0, 10) : '';
+    const dayOf = i => i.info?.founded || vnDay(i.created_at);                    // chi nhánh không có ngày: lấy ngày hệ thống ghi nhận
+    const today = vnDay(new Date().toISOString());
+    const ago = x => vnDay(new Date(Date.now() - x * 864e5).toISOString()), m1 = today.slice(0, 8) + '01';
+    const f = section._bizFilter || (section._bizFilter = { q: '', mine: false, st: '', from: ago(6), to: today, kind: 'dn' });
     const k = s => String(s || '').toLowerCase();
-    const rows = d.items.filter(i => (!f.q || k(i.title + ' ' + i.place + ' ' + i.info?.industry?.name).includes(k(f.q))) && (!f.mine || i.owner_id === d.me) && (!f.st || i.status === f.st));
-    const week = d.items.filter(i => Date.now() - Date.parse(i.published_at || i.created_at) < 7 * 864e5).length;
-    body.innerHTML = `<div class="gr-kpi"><div><b>${n(d.items.length)}</b>doanh nghiệp mới đã ghi nhận</div><div><b>${n(week)}</b>thành lập 7 ngày qua</div>
-      <div><b>${n(d.items.filter(i => i.score >= 2).length)}</b>ngành cần mạng ngay ★★</div><div><b>${n(d.items.filter(i => i.owner_id).length)}</b>đã giao</div><div><b>${n(d.items.filter(i => i.status === 'won').length)}</b>ra HĐ</div>
-      <button type="button" data-gr-refresh>↻ Làm mới</button></div>
+    const inKind = i => f.kind === 'all' || (f.kind === 'cn' ? !!i.info?.branch : !i.info?.branch);
+    const inDay = i => { const x = dayOf(i); return x >= f.from && x <= f.to; };
+    const rows = d.items.filter(i => inKind(i) && inDay(i) && (!f.q || k(i.title + ' ' + i.place + ' ' + i.info?.industry?.name).includes(k(f.q))) && (!f.mine || i.owner_id === d.me) && (!f.st || i.status === f.st))
+      .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || (b.score - a.score));
+    // Số đăng ký mỗi ngày trong khoảng chọn
+    const days = [];
+    for (let t0 = Date.parse(f.to + 'T00:00:00Z'); t0 >= Date.parse(f.from + 'T00:00:00Z') && days.length < 62; t0 -= 864e5) days.push(new Date(t0).toISOString().slice(0, 10));
+    days.reverse();
+    const per = new Map(days.map(x => [x, 0]));
+    for (const i of d.items) if (inKind(i) && per.has(dayOf(i))) per.set(dayOf(i), per.get(dayOf(i)) + 1);
+    const max = Math.max(1, ...per.values()), total = [...per.values()].reduce((a, b) => a + b, 0);
+    const dm = x => x.slice(8) + '/' + x.slice(5, 7);
+    const preset = (l, a, b) => `<button type="button" data-gr-range="${a}|${b}"${f.from === a && f.to === b ? ' class="on"' : ''}>${l}</button>`;
+    const bar = x => `<button type="button" data-gr-day="${x}" title="${dm(x)}: ${per.get(x)} đăng ký"${f.from === x && f.to === x ? ' class="on"' : ''}><b>${per.get(x) || ''}</b><i style="height:${Math.round(per.get(x) / max * 100)}%"></i><small>${dm(x)}</small></button>`;
+    const addr = i => String(i.place || '').replace(/,\s*TP Đà Nẵng\s*$/i, '').replace(new RegExp(',\\s*' + (i.ward || '@@') + '$'), '');
+    const owner = i => d.canAssign || !i.owner_id || i.owner_id === d.me ? peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`, d.canAssign ? '— Chưa giao —' : '— Nhận việc —') : esc(short(d.people.find(p => p.id === i.owner_id)?.acc));
+    body.innerHTML = `<div class="gr-filter gr-dates"><b>Ngày thành lập</b><input type="date" data-gr-from value="${f.from}" max="${today}">–<input type="date" data-gr-to value="${f.to}" max="${today}">
+        ${preset('Hôm nay', today, today)}${preset('Hôm qua', ago(1), ago(1))}${preset('7 ngày', ago(6), today)}${preset('Tháng này', m1, today)}${preset('30 ngày', ago(29), today)}
+        <select data-gr-kind><option value="dn"${f.kind === 'dn' ? ' selected' : ''}>Doanh nghiệp mới</option><option value="cn"${f.kind === 'cn' ? ' selected' : ''}>Chi nhánh / địa điểm KD</option><option value="all"${f.kind === 'all' ? ' selected' : ''}>Tất cả</option></select>
+        <span class="gr-total"><b>${n(total)}</b> đăng ký / ${n(days.length)} ngày · TB ${(total / Math.max(1, days.length)).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}/ngày</span>
+        <button type="button" data-gr-refresh>↻ Làm mới</button></div>
+      <div class="gr-days">${days.map(bar).join('')}</div>
       <div class="gr-filter"><input data-gr-q placeholder="Tìm tên, phường, ngành…" value="${esc(f.q)}"><select data-gr-st><option value="">Mọi trạng thái</option>${Object.entries(ITEM_STATUS).map(([s, l]) => `<option value="${s}"${s === f.st ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label><span>${n(rows.length)} doanh nghiệp</span></div>
-      <div class="gr-table"><table class="gr-fixed"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:20%"><col style="width:23%"><col style="width:7%"><col style="width:9%"><col style="width:8%"></colgroup><thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
-      ${rows.map(i => `<tr><td>${dmy(i.published_at)}</td><td><b>${'★'.repeat(i.score || 0)} ${esc(i.title)}</b><small>MST ${esc(i.ext_id)}</small></td><td>${esc(i.info?.industry?.name || '—')}</td>
-        <td><b>${esc(i.ward || '')}</b><small>${esc(String(i.place || '').replace(/,\s*TP Đà Nẵng\s*$/i, '').replace(new RegExp(',\\s*' + (i.ward || '@@') + '$'), ''))}</small></td>
+        <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label><span>${n(rows.length)} dòng · ★★ ${n(rows.filter(i => i.score >= 2).length)} · đã giao ${n(rows.filter(i => i.owner_id).length)} · ra HĐ ${n(rows.filter(i => i.status === 'won').length)}</span></div>
+      <div class="gr-table"><table class="gr-fixed"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:20%"><col style="width:23%"><col style="width:7%"><col style="width:9%"><col style="width:8%"></colgroup>
+      <thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính (đăng ký)</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
+      ${rows.map(i => `<tr><td>${dm(dayOf(i))}${i.info?.founded ? '' : '<small>ngày ghi nhận</small>'}</td><td><b>${'★'.repeat(i.score || 0)} ${esc(i.title)}</b><small>MST ${esc(i.ext_id)}${i.info?.branch ? ' · chi nhánh' : ''}</small></td>
+        <td>${esc(i.info?.industry?.name || '—')}</td><td><b>${esc(i.ward || '')}</b><small>${esc(addr(i))}</small></td>
         <td><a href="https://www.google.com/maps/search/${encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng'))}" target="_blank" rel="noopener noreferrer">Maps ↗</a></td>
-        <td>${d.canAssign || !i.owner_id || i.owner_id === d.me ? peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`, d.canAssign ? '— Chưa giao —' : '— Nhận việc —') : esc(short(d.people.find(p => p.id === i.owner_id)?.acc))}</td>
-        <td>${statusSelect(i.status, `data-gr-status="${i.id}"`)}</td></tr>`).join('') || '<tr><td colspan="7" class="gr-empty">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
-      <p class="gr-hint">Nguồn: danh sách doanh nghiệp mới đăng ký tại Đà Nẵng (thông tin đăng ký kinh doanh công khai), tự làm mới 6 giờ/lần. ★★ = ngành cần Internet/camera ngay khi mở (quán, spa, văn phòng, bán lẻ…). Giao việc → nhân sự nhận Telegram kèm link tìm số trên Google Maps.</p>`;
+        <td>${owner(i)}</td><td>${statusSelect(i.status, `data-gr-status="${i.id}"`)}</td></tr>`).join('') || '<tr><td colspan="7" class="gr-empty">Không có doanh nghiệp trong khoảng ngày này.</td></tr>'}</tbody></table></div>
+      <p class="gr-hint">Nguồn: infodoanhnghiep.com – trang đăng lại dữ liệu mã số thuế từ cơ quan thuế. "Ngày thành lập" = ngày được cấp đăng ký doanh nghiệp / mã số thuế (không phải giấy phép xây dựng). Trang nguồn không đăng đủ 100% doanh nghiệp mỗi ngày nên số đếm thấp hơn số chính thức. Tự làm mới 6 giờ/lần.</p>`;
   }
 
   // ---------- HÀNG XÓM VỪA LẮP ----------
@@ -178,6 +199,7 @@ export function renderGrowth(section, profile) {
     try {
       if (b.dataset.grTab) return show(b.dataset.grTab);
       if (b.dataset.grFocus && map && !ev.target.closest('select')) { const [la, lo] = b.dataset.grFocus.split(','); map.setView([+la, +lo], 16); return; }
+      if (b.dataset.grRange || b.dataset.grDay) { const [a, c] = (b.dataset.grRange || b.dataset.grDay + '|' + b.dataset.grDay).split('|'); Object.assign(section._bizFilter, { from: a, to: c }); return drawBusiness(cache.business); }
       if (b.hasAttribute('data-gr-refresh')) { msg('Đang lấy dữ liệu mới…'); cache[tab] = await api(tab + '&refresh=1'); msg(''); return draw(); }
       if (b.dataset.grCopy) { await navigator.clipboard.writeText(b.dataset.grCopy); return msg('Đã sao chép link.'); }
       if (b.dataset.grPrint) { const p = findPartner(b.dataset.grPrint); if (p) return printFlyer({ ...p, staffName: profile.full_name }, p.kind); return; }
@@ -197,7 +219,7 @@ export function renderGrowth(section, profile) {
       if (el.dataset.grOwner) { await api('', { op: 'item', id: el.dataset.grOwner, owner: el.value || null }); msg(el.value ? 'Đã giao, nhân sự nhận Telegram.' : 'Đã bỏ giao.'); return show(tab); }
       if (el.dataset.grCell) { await api('', { op: 'item', cell: JSON.parse(el.dataset.grCell), owner: el.value || null }); msg(el.value ? 'Đã giao khu, nhân sự nhận Telegram kèm lệnh quét đối tác.' : 'Đã bỏ giao.'); return show(tab); }
       if (el.dataset.grStatus) { await api('', { op: 'item', id: el.dataset.grStatus, status: el.value }); return msg('Đã cập nhật trạng thái.'); }
-      if (el.matches('[data-gr-st],[data-gr-mine]')) { section._bizFilter = { ...(section._bizFilter || {}), st: $('[data-gr-st]').value, mine: $('[data-gr-mine]').checked }; return drawBusiness(cache.business); }
+      if (el.matches('[data-gr-st],[data-gr-mine],[data-gr-from],[data-gr-to],[data-gr-kind]')) { const f = section._bizFilter; Object.assign(f, { st: $('[data-gr-st]').value, mine: $('[data-gr-mine]').checked, kind: $('[data-gr-kind]').value, from: $('[data-gr-from]').value || f.from, to: $('[data-gr-to]').value || f.to }); if (f.from > f.to) [f.from, f.to] = [f.to, f.from]; return drawBusiness(cache.business); }
     } catch (e) { msg(e.message, true); }
   });
   section.addEventListener('input', ev => { if (ev.target.matches('[data-gr-q]')) { section._bizFilter = { ...(section._bizFilter || {}), q: ev.target.value }; clearTimeout(section._qt); section._qt = setTimeout(() => { drawBusiness(cache.business); const q = $('[data-gr-q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); } });

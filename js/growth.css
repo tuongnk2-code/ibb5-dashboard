@@ -43,3 +43,10 @@
 .gr-fixed td,.gr-fixed td b,.gr-fixed td small{white-space:normal!important}
 .gr-fixed td:nth-child(2) b{font-size:12px;line-height:1.3}.gr-fixed td select{width:100%}
 .gr-fixed td:nth-child(3),.gr-fixed td:nth-child(4) small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gr-dates{gap:6px}.gr-dates>b{color:#ffd166}.gr-dates button.on{background:#f47a20;border-color:#f47a20}
+.gr-total{margin-left:auto;color:#cfe0ff}.gr-total b{color:#ffd166;font-size:16px}
+.gr-days{display:flex;gap:3px;align-items:flex-end;height:78px;padding:4px 2px 0;overflow-x:auto}
+.gr .gr-days button{flex:1 0 26px;max-width:46px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 2px;border:0;background:transparent;border-radius:4px}
+.gr .gr-days button:hover,.gr .gr-days button.on{background:#ffffff14}
+.gr-days i{display:block;width:70%;min-height:2px;background:linear-gradient(#ffb020,#f47a20);border-radius:3px 3px 0 0}
+.gr-days b{font-size:11px;color:#ffd166}.gr-days small{font-size:9.5px;color:#9fb3d6;white-space:nowrap}

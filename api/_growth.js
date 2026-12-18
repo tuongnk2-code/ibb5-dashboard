@@ -38,20 +38,26 @@ export async function refreshNews(admin, fetcher = fetch) {
   await markRefreshed(admin, 'growth_refresh_news', { n: rows.length });
   return rows.length;
 }
-export async function refreshBusinesses(admin, fetcher = fetch) {
-  const list = [];
-  for (const p of ['', '?page=2']) {
-    try { list.push(...parseBusinessList(await (await fetcher('https://infodoanhnghiep.com/Da-Nang/' + p, { headers: UA, signal: AbortSignal.timeout(15000) })).text())); } catch { break; }
+export async function refreshBusinesses(admin, fetcher = fetch, maxPages = 6, maxDetail = 60) {
+  const cutoff = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);   // nguồn trộn cả DN cũ: chỉ lấy DN thành lập trong 60 ngày
+  const get = async url => (await fetcher(url, { headers: UA, signal: AbortSignal.timeout(15000) })).text();
+  const fresh = [];
+  for (let p = 1; p <= maxPages; p++) {                    // đọc lần lượt các trang mới nhất, dừng khi cả trang đã có
+    let list; try { list = parseBusinessList(await get('https://infodoanhnghiep.com/Da-Nang/' + (p > 1 ? 'trang-' + p + '/' : ''))); } catch { break; }
+    if (!list.length) break;
+    const have = new Set(checked(await admin.from('growth_items').select('ext_id').eq('kind', 'business').in('ext_id', list.map(b => b.mst))).map(r => r.ext_id));
+    const add = list.filter(b => !have.has(b.mst) && !fresh.some(f => f.mst === b.mst));
+    fresh.push(...add.filter(b => b.founded ? b.founded >= cutoff : maxPages <= 6));
+    if (!add.length && maxPages <= 6) break;
+    if (maxPages > 6) await new Promise(r => setTimeout(r, 500));
   }
-  const have = list.length ? new Set(checked(await admin.from('growth_items').select('ext_id').eq('kind', 'business').in('ext_id', list.map(b => b.mst))).map(r => r.ext_id)) : new Set();
-  const fresh = list.filter(b => !have.has(b.mst)).slice(0, 30);
-  for (const b of fresh) {                                   // ngành chính: lần lượt, lịch sự với trang nguồn
-    try { b.industry = parseIndustry(await (await fetcher(b.url, { headers: UA, signal: AbortSignal.timeout(10000) })).text()); } catch { b.industry = null; }
-  }
-  if (fresh.length) checked(await admin.from('growth_items').upsert(fresh.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
-    score: businessPriority(b), info: { industry: b.industry, founded: b.founded }, published_at: b.founded ? new Date(b.founded + 'T00:00:00+07:00').toISOString() : null })), { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
-  await markRefreshed(admin, 'growth_refresh_business', { n: fresh.length });
-  return fresh.length;
+  const todo = fresh.slice(0, maxDetail);
+  for (let i = 0; i < todo.length; i += 4)                 // ngành chính: 4 trang/lượt, lịch sự với trang nguồn
+    await Promise.all(todo.slice(i, i + 4).map(async b => { try { b.industry = parseIndustry(await get(b.url)); } catch { b.industry = null; } }));
+  if (todo.length) checked(await admin.from('growth_items').upsert(todo.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
+    score: businessPriority(b), info: { industry: b.industry, founded: b.founded, branch: b.branch }, published_at: b.founded ? new Date(b.founded + 'T00:00:00+07:00').toISOString() : null })), { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
+  await markRefreshed(admin, 'growth_refresh_business', { n: todo.length });
+  return todo.length;
 }
 
 async function people(admin, caller) {
@@ -81,9 +87,9 @@ export async function growthUser(req, res, admin, caller) {
     const view = String(req.query?.view || 'radar'), ppl = await people(admin, caller);
     if (view === 'radar' || view === 'business') {
       const kind = view === 'radar' ? 'news' : 'business', key = 'growth_refresh_' + (view === 'radar' ? 'news' : 'business');
-      if (await staleSince(admin, key) > REFRESH_MS || req.query?.refresh === '1') await (view === 'radar' ? refreshNews(admin) : refreshBusinesses(admin)).catch(e => console.error('growth refresh:', e.message));
+      if (await staleSince(admin, key) > REFRESH_MS || req.query?.refresh) await (view === 'radar' ? refreshNews(admin) : req.query?.refresh === 'backfill' && caller.role === 'manager' ? refreshBusinesses(admin, fetch, 40, 260) : refreshBusinesses(admin)).catch(e => console.error('growth refresh:', e.message));
       const kinds = view === 'radar' ? ['news', 'satellite'] : ['business'];
-      const items = checked(await admin.from('growth_items').select('*').in('kind', kinds).order('published_at', { ascending: false, nullsFirst: false }).limit(view === 'radar' ? 200 : 400));
+      const items = checked(await admin.from('growth_items').select('*').in('kind', kinds).order('published_at', { ascending: false, nullsFirst: false }).limit(view === 'radar' ? 200 : 3000));
       const partners = view === 'radar' ? await partnersOf(admin, caller, 'partner') : [];
       return res.status(200).json({ items, people: ppl, partners, canAssign: canAssign(caller), keywords: RADAR_PARTNER_KEYWORDS, me: caller.id });
     }
