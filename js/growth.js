@@ -120,10 +120,10 @@ export function renderGrowth(section, profile) {
       <button type="button" data-gr-refresh>↻ Làm mới</button></div>
       <div class="gr-filter"><input data-gr-q placeholder="Tìm tên, phường, ngành…" value="${esc(f.q)}"><select data-gr-st><option value="">Mọi trạng thái</option>${Object.entries(ITEM_STATUS).map(([s, l]) => `<option value="${s}"${s === f.st ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <label><input type="checkbox" data-gr-mine${f.mine ? ' checked' : ''}> Việc của tôi</label><span>${n(rows.length)} doanh nghiệp</span></div>
-      <div class="gr-table"><table><thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
+      <div class="gr-table"><table class="gr-fixed"><colgroup><col style="width:6%"><col style="width:27%"><col style="width:20%"><col style="width:23%"><col style="width:7%"><col style="width:9%"><col style="width:8%"></colgroup><thead><tr><th>Thành lập</th><th>Doanh nghiệp</th><th>Ngành chính</th><th>Phường / địa chỉ</th><th>Tìm SĐT</th><th>Giao cho</th><th>Trạng thái</th></tr></thead><tbody>
       ${rows.map(i => `<tr><td>${dmy(i.published_at)}</td><td><b>${'★'.repeat(i.score || 0)} ${esc(i.title)}</b><small>MST ${esc(i.ext_id)}</small></td><td>${esc(i.info?.industry?.name || '—')}</td>
-        <td><b>${esc(i.ward || '')}</b><small>${esc(i.place || '')}</small></td>
-        <td><a href="https://www.google.com/maps/search/${encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng'))}" target="_blank" rel="noopener noreferrer">Google Maps</a></td>
+        <td><b>${esc(i.ward || '')}</b><small>${esc(String(i.place || '').replace(/,\s*TP Đà Nẵng\s*$/i, '').replace(new RegExp(',\\s*' + (i.ward || '@@') + '$'), ''))}</small></td>
+        <td><a href="https://www.google.com/maps/search/${encodeURIComponent(i.title + ' ' + (i.place || 'Đà Nẵng'))}" target="_blank" rel="noopener noreferrer">Maps ↗</a></td>
         <td>${d.canAssign || !i.owner_id || i.owner_id === d.me ? peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`, d.canAssign ? '— Chưa giao —' : '— Nhận việc —') : esc(short(d.people.find(p => p.id === i.owner_id)?.acc))}</td>
         <td>${statusSelect(i.status, `data-gr-status="${i.id}"`)}</td></tr>`).join('') || '<tr><td colspan="7" class="gr-empty">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
       <p class="gr-hint">Nguồn: danh sách doanh nghiệp mới đăng ký tại Đà Nẵng (thông tin đăng ký kinh doanh công khai), tự làm mới 6 giờ/lần. ★★ = ngành cần Internet/camera ngay khi mở (quán, spa, văn phòng, bán lẻ…). Giao việc → nhân sự nhận Telegram kèm link tìm số trên Google Maps.</p>`;
