@@ -1,8 +1,8 @@
 {
- "version": "3.4.1",
+ "version": "3.4.2",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Không tự mở tab Chốt Care khi chạy ngầm",
- "publishedAt": "2026-12-18T01:07:35.203Z",
+ "notes": "Chỉ máy Trưởng phòng không tự mở tab Chốt Care; máy nhân viên tự mở như cũ",
+ "publishedAt": "2026-12-18T01:24:43.984Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "29ce924f9c682774896a6828e0fe5bfc8971238eb531a8adcebedcdf16874d1c"
+   "sha256": "8427f1e5ea3f885fd409191a94026c19fea114f0625676aa5cb572b156c4af64"
   },
   {
    "path": "outreach.js",
-   "size": 28580,
-   "sha256": "c4f5e7b5f6aace8acd4bee0c269382cbefbf54a465d25fe9d6227e0d777d1f03"
+   "size": 29147,
+   "sha256": "c4f8bcd4de3cc9223c28c22276d528a48d14d087e5da4ebb88bde9af1bf8e30b"
   },
   {
    "path": "remote-ui.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 28214,
-   "sha256": "d1219cb229ba72f8b79d8a6c55d86f5fca7a86d8835353ac54762e0f5531af5a"
+   "size": 28281,
+   "sha256": "e83e79eac3678467f85631b56c92a74947fa1b7db8e26c0253de664f55af977a"
   },
   {
    "path": "scraper.js",

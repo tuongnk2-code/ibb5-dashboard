@@ -37,6 +37,13 @@ export function setOutreachDevice(d) {
   if (device.connected && device.api) ensureWatcher();   // máy đã kết nối AI Zalo Maps: luôn canh phản hồi + chiến dịch tự tạo
 }
 const TOOL_TEXT = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
+// Việc chạy ngầm (canh phản hồi, nhận chiến dịch, cập nhật số liệu): máy nhân viên được tự mở tab Chốt Care nền như cũ;
+// máy Trưởng phòng (chỉ nhận báo qua Telegram, không chạy Chốt Care) thì KHÔNG tự mở tab, chỉ dùng tab đang mở sẵn.
+async function bgCc() {
+  let role = device.role;
+  if (role == null) { const { remoteOwner } = await chrome.storage.local.get('remoteOwner'); role = remoteOwner && remoteOwner.role; }
+  return role === 'manager' ? ccQuiet : cc;
+}
 // Sổ liên hệ chung toàn phòng: số đã có người khác nhắn trong 60 ngày thì bỏ qua (commit=true: giữ chỗ cho mình)
 async function registry(phones, commit, campaignId, tool) {
   if (!device.api || !phones.length) return { allowed: phones, blocked: 0, byOwner: {} };
@@ -253,7 +260,7 @@ async function adoptChotCare(st) {
   if (!device.api || !device.connected || device.tool !== 'chot_care' || Date.now() - (st.lastAdopt || 0) < ADOPT_MINUTES * 60e3) return false;
   st.lastAdopt = Date.now();
   let list;
-  try { list = await ccQuiet.listScripts(); } catch { return true; }          // chưa đăng nhập Chốt Care: thử lại lần sau
+  try { list = await (await bgCc()).listScripts(); } catch { return true; }          // chưa đăng nhập Chốt Care: thử lại lần sau
   const maxId = Math.max(0, ...list.map(s => Number(s.id) || 0));
   if (st.ccSeenMax == null) st.ccSeenMax = maxId;                        // lần đầu: chỉ nhận kịch bản đang chạy
   const known = new Set(st.campaigns.filter(c => c.tool !== 'top_zalo').map(c => c.ccId));
@@ -263,7 +270,7 @@ async function adoptChotCare(st) {
     if (known.has(s.id) || templates.has(s.id) || s.status == null) continue;
     if (!(s.status === 1 || s.id > st.ccSeenMax)) continue;
     let d;
-    try { d = await ccQuiet.phones(s.id); } catch { continue; }
+    try { d = await (await bgCc()).phones(s.id); } catch { continue; }
     if (!d.phones.length) continue;
     const r = await registry(d.phones, true, 'cc-' + s.id, 'chot_care').catch(() => ({ blocked: 0, byOwner: {} }));
     const now = Date.now();
@@ -293,7 +300,7 @@ export async function checkReplies() {
     const since = Math.min(...active.map(c => c.lastCheck)) - 120000;   // lùi 2 phút cho chắc
     const phoneToCamp = new Map();
     for (const c of active) for (const ph of Object.keys(c.phones)) phoneToCamp.set(ph, c);
-    const replies = await ccQuiet.replies(since, [...phoneToCamp.keys()]);
+    const replies = await (await bgCc()).replies(since, [...phoneToCamp.keys()]);
     const now = Date.now();
     for (const r of replies) {
       const camp = phoneToCamp.get(r.phone);
@@ -347,7 +354,7 @@ export async function syncDashboard(force = false) {
     let sent = 0;
     for (const c of due) {
       let s = null;
-      if (c.tool !== 'top_zalo') { try { s = await ccQuiet.stats(c.ccId); } catch (e) { /* Chốt Care chưa sẵn sàng: vẫn đẩy phần còn lại */ } }
+      if (c.tool !== 'top_zalo') { try { s = await (await bgCc()).stats(c.ccId); } catch (e) { /* Chốt Care chưa sẵn sàng: vẫn đẩy phần còn lại */ } }
       if (s && s.__error) s = null;
       const contacts = [];
       for (const [phone, key] of Object.entries(c.phones)) {

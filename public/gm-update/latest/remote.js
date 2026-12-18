@@ -105,7 +105,7 @@ async function loop() {
       if (greeted !== s.deviceKey) {
         greeted = s.deviceKey;
         const h = await deviceCall('hello', {}, 15000).catch(() => null);
-        if (h) await chrome.storage.local.set({ remoteOwner: { name: h.name, acc: h.acc, telegram: h.telegram } });
+        if (h) { await chrome.storage.local.set({ remoteOwner: { name: h.name, acc: h.acc, role: h.role || '', telegram: h.telegram } }); setOutreachDevice({ role: h.role || '' }); }
         uploadScans().catch(() => {});      // gửi bù khu vực các phiên quét cũ lên bản đồ nhiệt
       }
       const { remoteOwner } = await chrome.storage.local.get('remoteOwner');

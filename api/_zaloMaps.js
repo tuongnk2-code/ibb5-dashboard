@@ -462,8 +462,8 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest } = {})
     const b = req.body || {}, pid = dev.profile_id;
     switch (b.op) {
       case 'hello': {
-        const p = checked(await admin.from('profiles').select('full_name,acc').eq('id', pid).maybeSingle());
-        return res.status(200).json({ ok: true, name: p?.full_name || '', acc: p?.acc || '', tool: dev.tool, telegram: !!(await chatOf(admin, pid)) });
+        const p = checked(await admin.from('profiles').select('full_name,acc,role').eq('id', pid).maybeSingle());
+        return res.status(200).json({ ok: true, name: p?.full_name || '', acc: p?.acc || '', role: p?.role || '', tool: dev.tool, telegram: !!(await chatOf(admin, pid)) });
       }
       case 'result': {
         const id = Number(b.id);
