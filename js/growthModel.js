@@ -119,20 +119,37 @@ export function clusterCells(cells, maxKm = 0.45) {
 
 // ---- Tra Google Maps cho doanh nghiệp mới (qua GM Scanner trên máy nhân viên) ----
 // Tên thương mại: bỏ loại hình DN và cụm chung chung để tìm trên Maps ("CÔNG TY TNHH PALLET BEER" → "PALLET BEER")
-const LEGAL = /^(chi nhanh|van phong dai dien|dia diem kinh doanh)\s+(.*?\s-\s)?|\b(cong ty|cty|tnhh|trach nhiem huu han|co phan|cp|mtv|mot thanh vien|hai thanh vien( tro len)?|doanh nghiep tu nhan|dntn|hop tac xa|htx|ho kinh doanh|tap doan)\b/g;
-const GENERIC = /\b(thuong mai|dich vu|tm|dv|tmdv|san xuat|xuat nhap khau|xnk|dau tu|phat trien|tu van|giai phap|cong nghe|ky thuat|xay dung|va|&|viet nam|vn|da nang|quoc te|group)\b/g;
-export function coreName(name) {
-  const k = toKey(String(name || '').split(/\s+-\s+/)[0]).replace(LEGAL, ' ').replace(/\s+/g, ' ').trim();
-  const core = k.replace(GENERIC, ' ').replace(/\s+/g, ' ').trim();
-  return core.length >= 3 ? core : k;
+const LEGALP = ['chi nhanh', 'van phong dai dien', 'dia diem kinh doanh', 'cong ty', 'cty', 'tnhh', 'trach nhiem huu han', 'co phan', 'cp', 'mtv', 'mot thanh vien', '1 thanh vien',
+  'hai thanh vien tro len', 'hai thanh vien', '2 thanh vien', 'doanh nghiep tu nhan', 'dntn', 'hop tac xa', 'htx', 'ho kinh doanh', 'tap doan'];
+const GENP = ['thuong mai', 'dich vu', 'tm', 'dv', 'tmdv', 'san xuat', 'xuat nhap khau', 'xnk', 'dau tu', 'phat trien', 'tu van', 'giai phap', 'cong nghe', 'ky thuat', 'xay dung',
+  'va', 'viet nam', 'vn', 'da nang', 'quoc te', 'group'].sort((a, b) => b.length - a.length);
+const words = s => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+function dropPhrases(w, list) {
+  const k = w.map(toKey), keep = w.map(() => true);
+  for (let i = 0; i < w.length; i++) for (const p of list) { const n = p.split(' ').length; if (k.slice(i, i + n).join(' ') === p) { for (let j = i; j < i + n; j++) keep[j] = false; break; } }
+  return w.filter((_, i) => keep[i]);
 }
-// Độ khớp 0..1 giữa tên đăng ký và tên trên Maps, cộng điểm khi cùng phường/đường
+// Từ khóa tên thương mại, GIỮ DẤU ("CÔNG TY TNHH THƯƠNG MẠI NGUYÊN YÊN" → ["nguyên","yên"])
+export function coreWords(name) {
+  const base = dropPhrases(words(String(name || '').split(/\s+-\s+/)[0]), [...LEGALP].sort((a, b) => b.length - a.length));
+  const core = dropPhrases(base, GENP);
+  return core.join('').length >= 3 ? core : base;
+}
+export const coreName = name => coreWords(name).join(' ');
+// So từng tiếng có dấu: gom dấu thanh ra cuối để "hoà" = "hòa"; "nguyên" ≠ "nguyễn"
+const TONES = /[\u0300\u0301\u0303\u0309\u0323]/g;
+const syll = w => { const d = w.normalize('NFD'); return d.replace(TONES, '').normalize('NFC') + ((d.match(TONES) || [''])[0]); };
+const hasMarks = s => /[\u0300-\u036f]/.test(String(s).normalize('NFD')) || /đ/i.test(s);
+// Độ khớp 0..1: tiếng của tên đăng ký phải có trên tên Maps ĐÚNG DẤU và ĐÚNG THỨ TỰ
 export function mapsMatch(item, place) {
   if (!place?.name) return { score: 0, level: 'none' };
-  const want = coreName(item.title || item.name).split(' ').filter(w => w.length >= 2);
-  const got = ' ' + toKey(place.name) + ' ';
+  const want = coreWords(item.title || item.name), got = words(place.name);
   if (!want.length) return { score: 0, level: 'none' };
-  const hit = want.filter(w => got.includes(' ' + w + ' ')).length / want.length;
+  const strict = hasMarks(place.name);                 // tên Maps có dấu → so cả dấu; tên Maps không dấu (tiếng Anh) → so không dấu
+  const eq = (a, b) => strict ? syll(a) === syll(b) : toKey(a) === toKey(b);
+  let j = 0, n = 0;
+  for (const w of want) { const k = got.findIndex((g, i) => i >= j && eq(w, g)); if (k >= 0) { n++; j = k + 1; } }
+  const hit = n / want.length;
   const addr = toKey(place.address), ward = toKey(String(item.ward || '').replace(/^(Phường|Xã|Đặc khu)\s+/i, ''));
   const street = toKey((String(item.place || '').match(/^(?:số\s*)?[\dA-Za-z/\-–]+\s+([^,]+)/i) || [])[1] || '');
   const near = (ward && addr.includes(ward)) || (street.length > 4 && addr.includes(street));

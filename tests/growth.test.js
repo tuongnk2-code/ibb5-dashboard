@@ -44,7 +44,10 @@ test('Gom ô vệ tinh thành khu, mã chiến dịch khách giới thiệu đú
 test('Tra Maps: lấy tên thương mại và chỉ nhận địa điểm khớp tên', async () => {
   const { coreName, mapsMatch } = await import('../js/growthModel.js');
   assert.equal(coreName('CÔNG TY TNHH PALLET BEER'), 'pallet beer');
-  assert.equal(coreName('CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ ĐIỆN LẠNH ĐĂNG KHOA'), 'dien lanh dang khoa');
+  assert.equal(coreName('CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ ĐIỆN LẠNH ĐĂNG KHOA'), 'điện lạnh đăng khoa');
+  assert.equal(coreName('CÔNG TY TNHH 1 THÀNH VIÊN TEX.TURE'), 'tex ture');
+  assert.equal(mapsMatch({ title: 'CÔNG TY TNHH THƯƠNG MẠI NGUYÊN YÊN', ward: 'Phường Hòa Cường', place: 'x' }, { name: 'Yến Nguyễn', address: '356 Lê Duẩn, Thanh Khê, Đà Nẵng' }).level, 'none');
+  assert.equal(mapsMatch({ title: 'CÔNG TY TNHH HOÀ PHÁT', ward: 'Phường Hải Châu', place: 'x' }, { name: 'Hòa Phát Store', address: 'Hải Châu, Đà Nẵng' }).level, 'high');
   const it = { title: 'CÔNG TY TNHH PALLET BEER', ward: 'Phường Hòa Khánh', place: 'Số 12 Nguyễn Sinh Sắc, Phường Hòa Khánh, TP Đà Nẵng' };
   assert.equal(mapsMatch(it, { name: 'Pallet Beer', address: '12 Nguyễn Sinh Sắc, Hoà Khánh Bắc, Liên Chiểu, Đà Nẵng' }).level, 'high');
   assert.equal(mapsMatch(it, { name: 'Pallet Beer Club', address: 'Hải Châu, Đà Nẵng' }).level, 'medium');
