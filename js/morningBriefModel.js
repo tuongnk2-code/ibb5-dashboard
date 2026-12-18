@@ -37,11 +37,12 @@ const countBy = (items, max = 3) => items.filter(x => x.n).sort((a, b) => b.n - 
 
 // Dòng thống kê kênh và kết luận kênh cho một nhóm nhân sự.
 function channelSection(people, asOf, title) {
-  const channels = channelStats(people.flatMap(p => p.deals || []), asOf), shown = channels.filter(c => c.mature >= 8).slice(0, 6);
+  // Đánh giá kênh theo số HĐ Online đã trừ hủy: xếp kênh theo số Online, xu hướng theo ngày Online.
+  const channels = channelStats(people.flatMap(p => p.deals || []), asOf), shown = channels.filter(c => c.mature >= 8).sort((a, b) => b.onlineN - a.onlineN || b.created - a.created).slice(0, 6);
   if (!shown.length) return { channels, section: null };
   const lines = shown.map(c => {
     const tag = c.quality === 'tot' ? ' → chất lượng tốt' : c.quality === 'rui_ro' ? ' → rủi ro hủy' : '';
-    return `${c.channel}: ${c.created} HĐ · hủy ${c.cancelRate}% · đã Online ${c.onlineRate}% · bán 7 ngày ${c.prev7} → ${c.last7}${tag}`;
+    return `${c.channel}: ${c.onlineN} HĐ Online (tạo ${c.created}, hủy ${c.cancelRate}%) · Online 7 ngày ${c.onlPrev7} → ${c.onl7}${tag}`;
   });
   const good = shown.filter(c => c.quality === 'tot' && isActiveChannel(c.channel)).map(c => c.channel);
   if (good.length) lines.push(`Nên dồn lực: ${good.join(', ')} (hủy thấp hơn mức chung ${shown[0].avgCancel}%, lên Online tốt hơn). Giao chỉ tiêu tiếp cận cụ thể mỗi ngày cho các kênh này.`);
@@ -49,8 +50,8 @@ function channelSection(people, asOf, title) {
     const who = countBy(people.map(p => ({ acc: p.acc, n: (p.deals || []).filter(d => same(d.channel, c.channel)).length })));
     lines.push(`${c.channel} hủy ${c.cancelRate}%: bắt buộc gọi xác nhận người quyết định và ngày lắp trước khi lên HĐ${who ? ' (nhiều HĐ nhất: ' + who + ')' : ''}.`);
   });
-  shown.filter(c => isActiveChannel(c.channel) && c.prev7 >= 5 && c.last7 < c.prev7 * 0.8).forEach(c => lines.push(`${c.channel} đang giảm (${c.prev7} → ${c.last7} HĐ/7 ngày): kiểm tra nguồn khách và tài khoản/công cụ đang chạy kênh này.`));
-  return { channels, section: { title: `${title} (HĐ tạo ${CHANNEL_DAYS} ngày; tỷ lệ tính trên HĐ đủ 7 ngày)`, lines } };
+  shown.filter(c => isActiveChannel(c.channel) && c.onlPrev7 >= 5 && c.onl7 < c.onlPrev7 * 0.8).forEach(c => lines.push(`${c.channel} Online đang giảm (${c.onlPrev7} → ${c.onl7} HĐ/7 ngày): kiểm tra HĐ tồn và nguồn khách của kênh này.`));
+  return { channels, section: { title: `${title} (HĐ tạo ${CHANNEL_DAYS} ngày, xếp theo số Online đã trừ hủy; tỷ lệ hủy tính trên HĐ đủ 7 ngày)`, lines } };
 }
 const CHANNEL_DAYS = 45;
 

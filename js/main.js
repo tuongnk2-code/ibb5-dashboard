@@ -313,7 +313,7 @@ window.IBB5_MORNING_BRIEF_INPUT=asOf=>{
    pendingList:pend.filter(mine).map(x=>({id:x.id,created:x.created,expected:/^\d{4}-\d{2}-\d{2}$/.test(notes[x.id]?.expected||'')?notes[x.id].expected:'',timeSlot:notes[x.id]?.timeSlot||'',result:notes[x.id]?.result||''})),
    created:cancelRows.filter(mine).length,cancel:cancelRows.filter(r=>mine(r)&&isTerminatedNetContract(r)).length,
    days:dailyOf(soldRows.filter(mine),a),
-   deals:dealRows.filter(mine).map(r=>{const cancelled=isTerminatedNetContract(r)||!!notes[r.id]?.cancellationApproved;return {created:r.created,channel:salesChannel(r,notes),cancelled,online:!cancelled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')};})};
+   deals:dealRows.filter(mine).map(r=>{const cancelled=isTerminatedNetContract(r)||!!notes[r.id]?.cancellationApproved;return {created:r.created,channel:salesChannel(r,notes),cancelled,online:!cancelled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||''),onlineDate:!cancelled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?r.date:''};})};
  });
  return {asOf,month,historyFrom:dailyStart,target:getCommit(month,'__ALL__').manager,online:IBB_CALC.unique(onlineRows),online7:IBB_CALC.unique(all.filter(x=>x.date&&x.date>=windowStart&&x.date<=asOf)),
   elapsed:IBB_CALC.calendarDays(start,asOf),remaining:IBB_CALC.calendarDays(IBB_CALC.next(asOf),last),

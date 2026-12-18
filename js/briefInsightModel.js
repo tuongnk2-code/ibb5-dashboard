@@ -53,15 +53,22 @@ const CHANNEL_PLAYBOOK = [
 const playbookOf = channel => CHANNEL_PLAYBOOK.find(([key]) => norm(channel) === key);
 const UNKNOWN = new Set(['', 'chua cap nhat', 'ibb', 'khac']);
 
-// Thống kê kênh từ danh sách HĐ (deals: {created, channel, cancelled, online}).
+// Thống kê kênh từ danh sách HĐ (deals: {created, channel, cancelled, online, onlineDate}).
+// onlineN: HĐ đã Online và không hủy; onl7/onlPrev7: HĐ (không hủy) có ngày Online trong 7 ngày gần nhất / 7 ngày trước đó.
 export function channelStats(deals, asOf) {
   const matureEnd = shiftDay(asOf, -CHANNEL_MATURE), from7 = shiftDay(asOf, -6), from14 = shiftDay(asOf, -13);
   const map = new Map();
   for (const d of deals || []) {
     const name = String(d.channel || '').trim() || 'Chưa cập nhật';
-    const c = map.get(name) || { channel: name, created: 0, mature: 0, cancelled: 0, online: 0, last7: 0, prev7: 0, cancelledAll: 0 };
+    const c = map.get(name) || { channel: name, created: 0, mature: 0, cancelled: 0, online: 0, last7: 0, prev7: 0, cancelledAll: 0, onlineN: 0, onl7: 0, onlPrev7: 0 };
     c.created++;
     if (d.cancelled) c.cancelledAll++;
+    if (d.online && !d.cancelled) {
+      c.onlineN++;
+      const od = d.onlineDate || '';
+      if (od >= from7 && od <= asOf) c.onl7++;
+      else if (od >= from14 && od < from7) c.onlPrev7++;
+    }
     if (d.created <= matureEnd) { c.mature++; if (d.cancelled) c.cancelled++; if (d.online) c.online++; }
     if (!d.cancelled && d.created >= from7) c.last7++;
     else if (!d.cancelled && d.created >= from14 && d.created < from7) c.prev7++;

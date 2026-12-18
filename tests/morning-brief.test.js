@@ -53,7 +53,7 @@ test('manager brief names the bottleneck, channels, weak people and ranked actio
   assert.match(text, /Cần 19 HĐ\/ngày trong 15 ngày còn lại/);
   assert.match(text, /7 ngày qua so với 7 ngày trước: bán 1 → 35 \(\+3400%\) · Online 41 → 24 \(-41%\)/);
   assert.match(text, /CHẨN ĐOÁN\n• Chỗ nghẽn là khâu đưa HĐ lên Online/);
-  assert.match(text, /Đại Lý: 10 HĐ · hủy 10% · đã Online 80% · bán 7 ngày 0 → 0 → chất lượng tốt/);
+  assert.match(text, /Đại Lý: 8 HĐ Online \(tạo 10, hủy 10%\) · Online 7 ngày 0 → 0 → chất lượng tốt/);
   assert.match(text, /Nên dồn lực: Đại Lý/);
   assert.match(text, /FaceBook ADS hủy 50%: bắt buộc gọi xác nhận .* \(nhiều HĐ nhất: DNG\.Nhannt137 10\)/);
   assert.match(text, /KÈM TỪNG NGƯỜI · 4 NGÀY LÀM VIỆC \(12, 14, 15, 16\/12\)/);
@@ -180,4 +180,19 @@ test('daily sales target: tenure floor (13+ → 2, under 13 → 1) raised by own
   const dc = diagnosePerson(chronic, h);
   assert.equal(dc.chronicLow, true);
   assert.match(morningBriefText(buildMorningBrief({ ...h, people: [...people, chronic] }, null)), /DNG\.ManLM3 \(B3\) .*bán thấp kéo dài \(TB 0\.\d\/ngày, chuẩn 1\) → TP: kèm sát: đi cùng 1 buổi hoặc nghe 3 cuộc gọi/);
+});
+
+test('channel section ranks by Online minus cancellations and trends by Online date', () => {
+  const d = (channel, created, cancelled, onlineDate) => ({ channel, created, cancelled, online: !cancelled && !!onlineDate, onlineDate: cancelled ? '' : onlineDate });
+  const list = [
+    ...Array.from({ length: 10 }, (_, i) => d('Top Zalo', '2026-11-20', i < 6, i >= 6 ? '2026-12-14' : '')),          // 4 Online, 6 hủy
+    ...Array.from({ length: 9 }, (_, i) => d('Đại Lý', '2026-11-20', i < 1, i >= 1 && i < 7 ? (i < 4 ? '2026-12-05' : '2026-12-15') : '')), // 6 Online
+  ];
+  const ch = channelStats(list, '2026-12-16');
+  const dl = ch.find(c => c.channel === 'Đại Lý'), tz = ch.find(c => c.channel === 'Top Zalo');
+  assert.deepEqual([dl.onlineN, dl.onlPrev7, dl.onl7], [6, 3, 3]);
+  assert.deepEqual([tz.onlineN, tz.onlPrev7, tz.onl7], [4, 0, 4]);
+  const text = morningBriefText(buildMorningBrief({ ...input, people: [{ ...input.people[0], deals: list }] }, late));
+  assert.ok(text.indexOf('Đại Lý: 6 HĐ Online (tạo 9, hủy 11%) · Online 7 ngày 3 → 3') < text.indexOf('Top Zalo: 4 HĐ Online (tạo 10, hủy 60%) · Online 7 ngày 0 → 4'));
+  assert.match(text, /XẾP THEO SỐ ONLINE ĐÃ TRỪ HỦY/);
 });
