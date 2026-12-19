@@ -50,7 +50,7 @@ test('Tra Maps: lấy tên thương mại và chỉ nhận địa điểm khớp
   assert.equal(mapsMatch({ title: 'CÔNG TY TNHH HOÀ PHÁT', ward: 'Phường Hải Châu', place: 'x' }, { name: 'Hòa Phát Store', address: 'Hải Châu, Đà Nẵng' }).level, 'high');
   const it = { title: 'CÔNG TY TNHH PALLET BEER', ward: 'Phường Hòa Khánh', place: 'Số 12 Nguyễn Sinh Sắc, Phường Hòa Khánh, TP Đà Nẵng' };
   assert.equal(mapsMatch(it, { name: 'Pallet Beer', address: '12 Nguyễn Sinh Sắc, Hoà Khánh Bắc, Liên Chiểu, Đà Nẵng' }).level, 'high');
-  assert.equal(mapsMatch(it, { name: 'Pallet Beer Club', address: 'Hải Châu, Đà Nẵng' }).level, 'medium');
+  assert.equal(mapsMatch(it, { name: 'Pallet Beer Club', address: 'Hải Châu, Đà Nẵng' }).level, 'none');   // đúng tên, khác khu vực → không nhận
   assert.equal(mapsMatch(it, { name: 'Beer Club', address: 'Sơn Trà, Đà Nẵng' }).level, 'none');
   assert.equal(mapsMatch({ title: 'CÔNG TY TNHH ANCIENT PALM VILLAS & SPA', ward: 'Phường Hội An Đông', place: '252 Cửa Đại, Phường Hội An Đông' }, { name: 'Hoi An Ancient House Resort & Spa', address: '377 Cửa Đại, Hội An, Quảng Nam' }).level, 'none');
   assert.equal(mapsMatch(it, { name: 'Pallet Beer Station', address: '68A Bùi Thiện Ngộ, Nam Nha Trang, Khánh Hòa' }).level, 'none');
@@ -115,6 +115,28 @@ test('Lịch quét: chưa tới 8h không làm gì; 8h quét các tỉnh Miền 
   assert.match(r2.steps[0], /đã gửi \d+ DN/);
   const cmd = db.tables.zm_commands[0];
   assert.equal(cmd.type, 'lookup');
-  const gl = cmd.args.items.find(i => i.q.endsWith('Gia Lai'));
+  const gl = cmd.args.items.find(i => i.q.endsWith('1 Lê Lợi, Phường X, Gia-Lai'));
   assert.ok(gl && Array.isArray(gl.center));
+  assert.deepEqual(gl.addr, { no: '1', street: 'le loi' });
+});
+
+test('Tra Maps: nhận theo địa chỉ khi biển hiệu khác tên; loại đơn vị chỉ giống một phần tên', async () => {
+  const { mapsMatch, houseAddr } = await import('../js/growthModel.js');
+  const m = (title, place, ward, name, address, province = 'Da-Nang', status) => mapsMatch({ title, place, ward, province }, { name, address, status }).level;
+  assert.deepEqual(houseAddr('Số nhà 158, đường 3/2, Thôn Xuân Giang 1'), { no: '158', street: '3/2' });
+  assert.deepEqual(houseAddr('Tầng 2, 381 Trần Hưng Đạo, Phường An Hải'), { no: '381', street: 'tran hung dao' });
+  assert.deepEqual(houseAddr('62 Đ. Chi Lăng, Phú Xuân'), { no: '62', street: 'chi lang' });
+  assert.deepEqual(houseAddr('Số 196, Đường Trần Phú, Phường Trường Vinh'), houseAddr('196, Trần Phú/206 Đường Lê Mao, Trường Vinh'));
+  assert.equal(houseAddr('Thửa đất số 24, tờ bản đồ số 4, thôn Túy Loan'), null);
+  const yk = ['CÔNG TY TNHH Y KHOA AN BÌNH', '233 Duy Tân, Phường Quảng Phú, TP Đà Nẵng', 'Phường Quảng Phú', 'Phòng khám đa khoa - Nhà thuốc Thái Bình'];
+  assert.equal(m(...yk, '233 Duy Tân, Quảng Phú, Đà Nẵng, Việt Nam'), 'addr');
+  assert.equal(m(...yk, '23 Duy Tân, Quảng Phú, Đà Nẵng, Việt Nam'), 'none');
+  assert.equal(m(...yk, '233 Duy Tân, Hòa Cường, Đà Nẵng, Việt Nam'), 'none');
+  assert.equal(m(...yk, '233 Duy Tân, Quảng Phú, Đà Nẵng, Việt Nam', 'Da-Nang', 'Đóng cửa vĩnh viễn'), 'none');
+  // các ca ghép nhầm thật ngày 19/12
+  assert.equal(m('DOANH NGHIỆP TƯ NHÂN NHÀ MÁY TÔN TRƯỜNG THỊNH', 'Thửa đất số 24, tờ bản đồ số 4', 'Xã Hòa Vang', 'Nhà Máy Cán Tôn Thép - Xà Gồ Trường Thịnh 1', 'V7J3+G7C, Trần Nhân Tông, Điện Bàn, Đà Nẵng, Việt Nam'), 'none');
+  assert.equal(m('CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ ĐIỆN LẠNH ĐĂNG KHOA', '19 Nguyễn Hoàng, Phường Tam Kỳ', 'Phường Tam Kỳ', 'Cơ điện lạnh Tuấn Khoa', 'X4WP+HPG, Quảng Xương, Hòa Vang, Đà Nẵng, Việt Nam'), 'none');
+  assert.equal(m('CÔNG TY TNHH DỊCH VỤ TƯ VẤN KẾ TOÁN THUẾ BVM', 'Tầng trệt B1', 'Phường Bắc Nha Trang', 'KẾ TOÁN THUẾ VIỆT AN', '57 Điện Biên Phủ, Ba Làng, Bắc Nha Trang, Khánh Hòa 57134, Việt Nam', 'Khanh-Hoa'), 'none');
+  assert.equal(m('CÔNG TY TNHH ĐẦU TƯ THƯƠNG MẠI VÀ SẢN XUẤT HẢI ĐĂNG', 'Thôn Gia Đại', 'Xã Quảng Ngọc', 'Hải Đăng Hotel', '1176 Đ. Quang Trung, Quảng Phú, Thanh Hóa, Việt Nam', 'Thanh-Hoa'), 'none');
+  assert.equal(m('CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc', 'Xã Nghĩa Lộc', 'CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc, Nghĩa Lộc, Nghệ An, Việt Nam', 'Nghe-An'), 'high');
 });

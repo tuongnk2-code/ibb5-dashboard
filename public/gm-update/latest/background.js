@@ -949,6 +949,10 @@ function lkScore(core, name) {
   const want = lkKey(core).split(' ').filter(w => w.length >= 2), got = ' ' + lkKey(name) + ' ';
   return want.length ? want.filter(w => got.includes(' ' + w + ' ')).length / want.length : 0;
 }
+// thẻ kết quả có đúng số nhà + tên đường của DN → ưu tiên hơn giống tên
+function lkSameHouse(a, card) {
+  return !!(a && a.no && a.street) && (' ' + lkKey(card) + ' ').includes(' ' + lkKey(a.no + ' ' + a.street) + ' ');
+}
 let LK = false;
 async function lookupOne(tabId, it, prevName) {
   // khung bản đồ đặt ở Đà Nẵng để Google ưu tiên kết quả trong vùng (tránh quán trùng tên tỉnh khác)
@@ -968,7 +972,7 @@ async function lookupOne(tabId, it, prevName) {
     if (st.feed) {
       await sleep(800);
       const li = await exec(tabId, listItems).catch(() => null);
-      const best = (li && li.items || []).filter(x => !x.ad).slice(0, 8).map(x => ({ x, s: lkScore(it.core, x.name) })).sort((a, b) => b.s - a.s)[0];
+      const best = (li && li.items || []).filter(x => !x.ad).slice(0, 8).map(x => ({ x, s: lkScore(it.core, x.name) + (lkSameHouse(it.addr, x.card) ? 2 : 0) })).sort((a, b) => b.s - a.s)[0];
       if (!best || best.s < 0.5) return { place: null, seen: best && best.x.name };
       await exec(tabId, clickPlace, [best.x.href]).catch(() => null);
       const r = await waitPlace(tabId, best.x, 'click', prevName);

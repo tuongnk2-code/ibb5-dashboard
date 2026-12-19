@@ -141,26 +141,38 @@ export const coreName = name => coreWords(name).join(' ');
 const TONES = /[\u0300\u0301\u0303\u0309\u0323]/g;
 const syll = w => { const d = w.normalize('NFD'); return d.replace(TONES, '').normalize('NFC') + ((d.match(TONES) || [''])[0]); };
 const hasMarks = s => /[\u0300-\u036f]/.test(String(s).normalize('NFD')) || /đ/i.test(s);
-// Độ khớp 0..1: tiếng của tên đăng ký phải có trên tên Maps ĐÚNG DẤU và ĐÚNG THỨ TỰ
+// "Số 12 Nguyễn Sinh Sắc, Phường…" → { no: '12', street: 'nguyen sinh sac' }. Thửa/lô/tổ/thôn không có số nhà → null
+export function houseAddr(text) {
+  for (const seg of String(text || '').normalize('NFC').replace(/((?:số(?:\s*nhà)?|sn)\s*:?\s*[\dk][\w/-]*)\s*,\s*(?=đường|đ\.|phố|\p{Lu})/iu, '$1 ').replace(/^\s*(k?\d[\w/-]*)\s*,\s*/iu, '$1 ').split(',')) {
+    const m = seg.trim().match(/^(?:(?:số\s*nhà|số|sn)\s*:?\s*)?(k?\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*)\s+(.+)$/iu);
+    if (!m) continue;
+    const street = toKey(m[2]).replace(/^(duong|pho|d)[. ]+(?=\S)/, '').replace(/^\.\s*/, '').split(/\/(?=\d+ )/)[0].replace(/[^a-z0-9/]+/g, ' ').trim();
+    if (street.length < 3 || /^(to|thon|khu|lo|thua|tang|ap|xom|khoi|block|toa|kdc)\b/.test(street)) continue;
+    return { no: m[1].toLowerCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, ''), street };
+  }
+  return null;
+}
+const areaKey = s => toKey(s).replace(/^(phuong|xa|dac khu)\s+/, '').replace(/\s+\d{4,6}$/, '').trim();
+// Nhận địa điểm khi: (1) đúng trọn tên VÀ cùng đường/phường; hoặc (2) đúng số nhà + tên đường + phường (biển hiệu thường khác tên đăng ký);
+// Giống một phần tên, hoặc đúng tên nhưng khác khu vực thì KHÔNG nhận: dễ lấy nhầm SĐT đơn vị khác.
 export function mapsMatch(item, place) {
   if (!place?.name) return { score: 0, level: 'none' };
+  const addr = toKey(place.address), keys = (PROVINCE_BY[item.province || 'Da-Nang'] || PROVINCE_BY['Da-Nang']).keys;
+  if (!keys.some(k => new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(addr))) return { score: 0, level: 'none', far: true };   // khác tỉnh hoặc không có địa chỉ để đối chiếu
   const want = coreWords(item.title || item.name), got = words(place.name);
-  if (!want.length) return { score: 0, level: 'none' };
   const strict = hasMarks(place.name);                 // tên Maps có dấu → so cả dấu; tên Maps không dấu (tiếng Anh) → so không dấu
   const eq = (a, b) => strict ? syll(a) === syll(b) : toKey(a) === toKey(b);
   let j = 0, n = 0;
-  for (const w of want) { const k = got.findIndex((g, i) => i >= j && eq(w, g)); if (k >= 0) { n++; j = k + 1; } }
-  const hit = n / want.length;
-  const addr = toKey(place.address), ward = toKey(String(item.ward || '').replace(/^(Phường|Xã|Đặc khu)\s+/i, ''));
-  const street = toKey((String(item.place || '').match(/^(?:số\s*)?[\dA-Za-z/\-–]+\s+([^,]+)/i) || [])[1] || '');
-  const near = (ward && addr.includes(ward)) || (street.length > 4 && addr.includes(street));
-  const keys = (PROVINCE_BY[item.province || 'Da-Nang'] || PROVINCE_BY['Da-Nang']).keys;
-  if (addr && !keys.some(k => new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(addr))) return { score: 0, level: 'none', far: true };   // trùng tên nhưng ở tỉnh khác
-  const score = Math.min(1, hit + (near ? 0.15 : 0));
-  const level = hit >= 0.99 && near ? 'high' : hit >= 0.75 ? 'medium' : 'none';   // khớp một nửa tên dễ nhầm quán khác → không nhận
-  return { score: Math.round(score * 100) / 100, level };
+  for (const w of want) { const k = got.findIndex((x, i) => i >= j && eq(w, x)); if (k >= 0) { n++; j = k + 1; } }
+  const hit = want.length ? n / want.length : 0, score = Math.round(hit * 100) / 100;
+  const ward = areaKey(item.ward), sameWard = !!ward && String(place.address || '').split(',').some(x => areaKey(x) === ward);
+  const a = houseAddr(item.place), b = houseAddr(place.address);
+  const sameStreet = !!a && !!b && a.street === b.street, sameHouse = sameStreet && a.no === b.no && sameWard;
+  if (hit >= 0.99 && (sameWard || sameStreet)) return { score, level: 'high' };
+  if (sameHouse && !/vĩnh viễn/i.test(place.status || '')) return { score, level: 'addr' };
+  return { score, level: 'none' };
 }
-export const MATCH_LABEL = { high: 'Khớp chắc', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };
+export const MATCH_LABEL = { high: 'Khớp chắc', addr: 'Đúng địa chỉ', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };
 
 // Các kênh tự động hiển thị trên VP 3D, Trưởng phòng bật/tắt được. "effect" nói rõ tắt thì điều gì dừng thật.
 export const CHANNELS = [

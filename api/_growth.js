@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { teamOf } from '../js/dailyReportModel.js';
 import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
-  PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
+  PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
 import { REPLY_RULES } from '../js/zaloMapsRules.js';
 
@@ -65,7 +65,8 @@ export async function refreshBusinesses(admin, fetcher = fetch, maxPages = 6, ma
 export async function getSetting(admin, key) { return checked(await admin.from('growth_settings').select('value').eq('key', key).maybeSingle())?.value ?? null; }
 export const setSetting = async (admin, key, value) => checked(await admin.from('growth_settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
 export async function channelsOff(admin) { return (await getSetting(admin, 'growth_channels'))?.off || []; }
-const lookupArg = i => { const p = PROVINCE_BY[i.province] || PROVINCE_BY['Da-Nang']; return { id: i.id, q: [coreName(i.title), i.ward || '', p.name].filter(Boolean).join(', '), core: coreName(i.title), center: p.center }; };
+const lookupArg = i => { const p = PROVINCE_BY[i.province] || PROVINCE_BY['Da-Nang']; // tìm bằng tên + địa chỉ đầy đủ: biển hiệu khác tên đăng ký vẫn ra đúng địa điểm
+  return { id: i.id, q: [i.title, i.place || [i.ward, p.name].filter(Boolean).join(', ')].join(' '), core: coreName(i.title), addr: houseAddr(i.place), center: p.center }; };
 const vnShift = t => new Date(t + 7 * 3600e3);
 const verNum = v => String(v || '0').split('.').map(Number).reduce((s, x, i) => s + (x || 0) * [1e6, 1e3, 1][i], 0);
 
@@ -86,7 +87,7 @@ async function autoLookup(admin, slugs) {
   if (busy.length) return { wait: 'busy' };
   const last = checked(await admin.from('zm_commands').select('result,done_at').eq('profile_id', dev.profile_id).eq('type', 'lookup').eq('status', 'done').gte('done_at', new Date(Date.now() - 60 * 60e3).toISOString()).order('done_at', { ascending: false }).limit(1))[0];
   if (last && last.result?.ok === false) return { wait: 'captcha' };   // Google hỏi captcha: nghỉ 1 giờ, không tra dồn
-  const rows = checked(await admin.from('growth_items').select('id,title,ward,province,info').eq('kind', 'business').in('province', slugs)
+  const rows = checked(await admin.from('growth_items').select('id,title,place,ward,province,info').eq('kind', 'business').in('province', slugs)
     .gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString()).is('info->maps', null).order('published_at', { ascending: false }).limit(120));
   const todo = rows.filter(r => !r.info?.branch).slice(0, 40);
   if (!todo.length) return { done: true };
@@ -244,7 +245,7 @@ export async function growthUser(req, res, admin, caller) {
     if (b.note !== undefined) patch.note = str(b.note, 500);
     const row = checked(await admin.from('growth_items').update(patch).eq('id', item.id).select().single());
     if (b.owner && b.owner !== caller.id) {
-      const where = row.kind === 'business' ? `🏢 DOANH NGHIỆP MỚI THÀNH LẬP\n${row.title}\n📍 ${row.place || ''}${row.info?.industry ? '\nNgành: ' + row.info.industry.name : ''}\n${row.info?.maps?.phone ? '\n📞 ' + row.info.maps.phone : ''}\nTìm trên Maps: https://www.google.com/maps/search/${encodeURIComponent(row.title + ' ' + (row.place || provinceName(row.province)))}`
+      const where = row.kind === 'business' ? `🏢 DOANH NGHIỆP MỚI THÀNH LẬP\n${row.title}\n📍 ${row.place || ''}${row.info?.industry ? '\nNgành: ' + row.info.industry.name : ''}\n${row.info?.maps?.phone ? '\n📞 ' + row.info.maps.phone + ' (Maps ghi tên: ' + row.info.maps.name + ')' : ''}\nTìm trên Maps: https://www.google.com/maps/search/${encodeURIComponent(row.title + ' ' + (row.place || provinceName(row.province)))}`
         : `📡 RADAR NHÀ MỚI – khu bạn phụ trách\n${row.title}${row.place ? '\n📍 ' + row.place : ''}${row.lat ? `\nBản đồ: https://www.google.com/maps?q=${row.lat},${row.lng}` : ''}${row.url ? '\nNguồn: ' + row.url : ''}\n\nQuét đối tác quanh khu này (gõ từng lệnh):\n` + RADAR_PARTNER_KEYWORDS.map(k => `/quet ${k}, ${row.place || 'gần ' + row.lat + ',' + row.lng}`).join('\n')
           + '\nMời họ làm đối tác: tạo link giới thiệu ở dashboard → Kênh khai thác → Đối tác & link.';
       await notifyProfile(admin, b.owner, where).catch(() => false);
@@ -272,7 +273,7 @@ export async function growthUser(req, res, admin, caller) {
     const rows = checked(await admin.from('growth_items').select('id,title,place,province,status,info').eq('kind', 'business').in('id', ids));
     for (const r of rows) checked(await admin.from('growth_items').update({ owner_id: owner, status: r.status === 'new' ? 'assigned' : r.status, updated_at: new Date().toISOString() }).eq('id', r.id));
     if (owner !== caller.id) {
-      const lines = rows.slice(0, 15).map((r, i) => `${i + 1}. ${r.title}${r.info?.maps?.phone ? ' · 📞 ' + r.info.maps.phone : ''}\n   📍 ${r.place || provinceName(r.province)}`);
+      const lines = rows.slice(0, 15).map((r, i) => `${i + 1}. ${r.title}${r.info?.maps?.phone ? ' · 📞 ' + r.info.maps.phone + ' (Maps: ' + r.info.maps.name + ')' : ''}\n   📍 ${r.place || provinceName(r.province)}`);
       await notifyProfile(admin, owner, `🏢 DOANH NGHIỆP MỚI ĐƯỢC GIAO: ${rows.length}\n${lines.join('\n')}${rows.length > 15 ? '\n… xem đủ ở dashboard → Kênh khai thác → Doanh nghiệp mới (Việc của tôi)' : ''}`).catch(() => false);
     }
     return res.status(200).json({ assigned: rows.length });

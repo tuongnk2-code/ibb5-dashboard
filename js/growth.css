@@ -68,3 +68,4 @@
 .gr-prov-foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}.gr-prov-foot small{margin-right:auto;color:#94a3b8}
 .gr-bulk{background:#1e293b80;border-radius:8px;padding:4px 8px}
 .gr-fixed tr.gr-hasph td{background:#14532d26}
+.gr-mt-addr{background:#0ea5e9;color:#fff}.gr-warn{color:#fbbf24!important}
