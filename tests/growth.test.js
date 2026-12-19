@@ -140,3 +140,16 @@ test('Tra Maps: nhận theo địa chỉ khi biển hiệu khác tên; loại đ
   assert.equal(m('CÔNG TY TNHH ĐẦU TƯ THƯƠNG MẠI VÀ SẢN XUẤT HẢI ĐĂNG', 'Thôn Gia Đại', 'Xã Quảng Ngọc', 'Hải Đăng Hotel', '1176 Đ. Quang Trung, Quảng Phú, Thanh Hóa, Việt Nam', 'Thanh-Hoa'), 'none');
   assert.equal(m('CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc', 'Xã Nghĩa Lộc', 'CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc, Nghĩa Lộc, Nghệ An, Việt Nam', 'Nghe-An'), 'high');
 });
+
+test('channelStates: nhãn BẬT/TẮT theo hoạt động thật, không theo công tắc ẩn 3D', async () => {
+  const { channelStates } = await import('../js/growthModel.js');
+  // tình huống thật 19/12/2026: TP + Bách đang nối Chốt Care và có chiến dịch; Hòa chọn Top Zalo nhưng chưa có máy đồng bộ
+  const office = { desks: [{ device: { online: true, tool: 'chot_care' } }, { device: { online: true, tool: 'chot_care' } }, { device: { online: true, tool: 'top_zalo' }, watch: null }, { device: null }],
+    campaigns: [{ tool: 'chot_care', source: 'maps' }] };
+  const s = channelStates(['chotcare'], office, {});
+  assert.deepEqual(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.on])), { business: true, radar: true, partners: true, maps: true, import: false, chotcare: true, topzalo: false });
+  assert.equal(s.chotcare.hidden, true);
+  assert.equal(channelStates(['radar'], office).radar.on, false);
+  assert.equal(channelStates([], { desks: [{ watch: { online: true } }] }).topzalo.on, true);
+  assert.equal(channelStates([], {}).maps.on, false);
+});

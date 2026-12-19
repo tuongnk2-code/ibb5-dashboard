@@ -3,7 +3,7 @@
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
 import { office3d } from './zaloMapsOffice3d.js';
-import { CHANNELS } from './growthModel.js';
+import { CHANNELS, channelStates } from './growthModel.js';
 import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap , groupByTeam, teamLabel } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Number(v || 0).toLocaleString('vi-VN');
@@ -161,9 +161,9 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   function drawChannels() {
     const box = $('[data-zm-ch]'); if (!box) return;
     if (!chan) { box.innerHTML = ''; return; }
-    const off = new Set(chan.off || []);
-    box.innerHTML = '<b>Kênh đã liên kết:</b>' + CHANNELS.map(c => { const on = !off.has(c.key);
-      return `<button type="button" class="${on ? 'on' : ''}" data-zm-chan="${c.key}" style="--c:${c.color}"${chan.isManager ? '' : ' disabled'} title="${esc(c.effect)}${chan.isManager ? '' : ' · chỉ Trưởng phòng bật/tắt'}">${c.icon} ${esc(c.name)}<i>${on ? 'BẬT' : 'TẮT'}</i></button>`; }).join('');
+    const st = channelStates(chan.off, data, chan);
+    box.innerHTML = '<b>Kênh đã liên kết:</b>' + CHANNELS.map(c => { const { on, detail, hidden } = st[c.key];
+      return `<button type="button" class="${on ? 'on' : ''}" data-zm-chan="${c.key}" style="--c:${c.color}"${chan.isManager ? '' : ' disabled'} title="${esc(detail)}${chan.isManager ? ' · ' + esc(c.effect) : ''}">${c.icon} ${esc(c.name)}<i>${on ? 'BẬT' : 'TẮT'}</i>${hidden ? '<small>ẩn 3D</small>' : ''}</button>`; }).join('');
   }
   async function load() {
     if (loading) return; loading = true;
@@ -247,9 +247,9 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     try {
       if (b.dataset.zm === 'reload') { reloadTab(); return load(); }
       if (b.dataset.zmChan) {
-        const c = CHANNELS.find(x => x.key === b.dataset.zmChan), on = !b.classList.contains('on');
+        const c = CHANNELS.find(x => x.key === b.dataset.zmChan), on = (chan.off || []).includes(c.key);   // công tắc đã lưu, không phải trạng thái thật
         if (!on && !c.view && !confirm(`Tắt kênh "${c.name}"?\n${c.effect}`)) return;
-        const r = await chanApi({ op: 'channel', key: c.key, on }); chan.off = r.off; msg(`Đã ${on ? 'bật' : 'tắt'} kênh ${c.name}.`); return draw();
+        const r = await chanApi({ op: 'channel', key: c.key, on }); chan.off = r.off; msg(c.view ? `Đã ${on ? 'hiện' : 'ẩn'} ${c.name} trên VP 3D.` : `Đã ${on ? 'bật' : 'tắt'} kênh ${c.name}.`); return draw();
       }
       if (b.dataset.zm === 'xlsx') { if (statsData) await exportStatsXlsx(statsData); return; }
       if (b.dataset.zm === 'link') { const r = await api({ op: 'link-code' }); secret = { code: r.code }; if (r.bot) data.bot = r.bot; drawMe(); return; }
