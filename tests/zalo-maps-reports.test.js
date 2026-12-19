@@ -168,3 +168,16 @@ test('office3d (bản dự phòng) không lỗi khi Trưởng phòng đang giao 
   assert.match(svg, /zm3-link/);
   assert.doesNotMatch(svg, /NaN|undefined/);
 });
+
+test('Thanh lọc: chỉ một mốc thời gian sáng, đúng mốc đang áp dụng', async () => {
+  const { rangeBar, applyRange } = await import('../js/zaloMapsReports.js');
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), month = today.slice(0, 7);
+  const el = (data, attr, value) => ({ dataset: data, value, matches: s => s === attr });
+  const lit = s => [...rangeBar(s, []).matchAll(/data-zr(?:="(\w+)"|-(\w+)) class="on"/g)].map(m => m[1] || m[2]);
+  const s = { from: today, to: today, who: '' };
+  assert.deepEqual(lit(s), ['today']);
+  for (const k of ['7', 'month', 'today']) { applyRange(s, el({ zr: k })); assert.deepEqual(lit(s), [k]); }
+  applyRange(s, el({}, '[data-zr-month]', month)); assert.deepEqual(lit(s), ['month']);   // ô chọn tháng (data-zr-month)
+  assert.match(rangeBar(s, []), /data-zr="month" aria-pressed="false"/);
+  applyRange(s, el({}, '[data-zr-from]', '2026-12-01')); assert.deepEqual(lit(s), ['from', 'to']);
+});

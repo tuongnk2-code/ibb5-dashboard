@@ -84,10 +84,11 @@
 .zm-3d-pop .zm-desk{box-shadow:none}
 /* ---- Bộ lọc thời gian ---- */
 .zm-range{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 16px;font-size:12.5px}
-.zm-range button,.zm-range select,.zm-range input{border:1px solid #ffffff40;background:#ffffff14;color:#fff;border-radius:7px;padding:4px 9px;font:inherit;font-size:12.5px;cursor:pointer}
+.zm-range button,.zm-range select,.zm-range input{border:1px solid #6f5a43;background:#43372b;color:#c9b598;border-radius:7px;padding:4px 9px;font:inherit;font-size:12.5px;cursor:pointer}
 .zm-range input{color-scheme:dark;padding:3px 6px}.zm-range select option{color:#173c60}
 .zm-range label{display:flex;align-items:center;gap:4px;color:#bcd2f2}
-.zm-range-sp{flex:1}.zm-range .pri{background:#f47a20;border-color:#f47a20;font-weight:700}
+.zm-range button.on,.zm-range select.on,.zm-range input.on{background:#ffd166;border-color:#ffe3a0;color:#1d2433;font-weight:700;box-shadow:0 0 10px #ffd16673}.zm-range input.on{color-scheme:light}
+.zm-range-sp{flex:1}.zm-range .pri{background:#f47a20;border-color:#f47a20;color:#fff;font-weight:700}
 /* ---- Thống kê ---- */
 .zm-report{padding:0 16px 14px}
 .zm-table-wrap{overflow:auto;max-height:560px;border-radius:10px;border:1px solid #ffffff26}

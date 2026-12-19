@@ -12,28 +12,32 @@ const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4
 function whoSelect(state, people) {
   const teams = [...new Set(people.map(p => p.team).filter(Boolean))].sort();
   const opt = (v, l) => `<option value="${esc(v)}"${v === (state.who || '') ? ' selected' : ''}>${esc(l)}</option>`;
-  return `<select data-zr-who aria-label="Phạm vi xem">${opt('', '🏢 Cả phòng')}
+  return `<select data-zr-who class="on" aria-label="Phạm vi xem">${opt('', '🏢 Cả phòng')}
     ${teams.length ? `<optgroup label="Theo bầy">${teams.map(n => opt('team:' + n, '👥 Bầy ' + n + ' (' + people.filter(p => p.team === n).length + ' người)')).join('')}</optgroup>` : ''}
     <optgroup label="Theo nhân sự">${[...people].sort((a, b) => (a.team || 9) - (b.team || 9) || String(a.acc).localeCompare(String(b.acc))).map(p => opt(p.id, '👤 ' + p.acc)).join('')}</optgroup></select>`;
 }
 // Bộ lọc thời gian dùng chung cho 2 tab
+// Mục đang áp dụng sáng (class on), mục không dùng màu nâu tối. mode: today · 7 · month · pick (chọn tháng) · custom (từ–đến)
 export function rangeBar(state, people) {
+  const today = vnToday(), one = state.from === today && state.to === today;
+  const mode = state.mode && !(state.mode === 'today' && !one) ? state.mode : one ? 'today' : 'custom';
+  const btn = (k, l) => `<button type="button" data-zr="${k}"${mode === k ? ' class="on"' : ''} aria-pressed="${mode === k}">${l}</button>`, lit = k => mode === k ? ' class="on"' : '';
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.parse(vnToday().slice(0, 7) + '-01T00:00:00Z')); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
   return `<div class="zm-range">
-    <button type="button" data-zr="today">Hôm nay</button><button type="button" data-zr="7">7 ngày</button><button type="button" data-zr="month">Tháng này</button>
-    <select data-zr-month aria-label="Chọn tháng"><option value="">Tháng…</option>${months.map(m => `<option value="${m}"${state.from === m + '-01' && state.to.slice(0, 7) === m ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
-    <label>Từ <input type="date" data-zr-from value="${state.from}" max="${vnToday()}"></label><label>đến <input type="date" data-zr-to value="${state.to}" max="${vnToday()}"></label>
+    ${btn('today', 'Hôm nay')}${btn('7', '7 ngày')}${btn('month', 'Tháng này')}
+    <select data-zr-month${lit('pick')} aria-label="Chọn tháng"><option value="">Tháng…</option>${months.map(m => `<option value="${m}"${mode === 'pick' && state.from === m + '-01' ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
+    <label>Từ <input type="date" data-zr-from${lit('custom')} value="${state.from}" max="${vnToday()}"></label><label>đến <input type="date" data-zr-to${lit('custom')} value="${state.to}" max="${vnToday()}"></label>
     ${people?.length ? whoSelect(state, people) : ''}
     <span class="zm-range-sp"></span><span class="zm-range-x" data-zr-extra></span></div>`;
 }
 export function applyRange(state, el) {
   const t = vnToday();
-  if (el.dataset.zr === 'today') { state.from = state.to = t; return true; }
-  if (el.dataset.zr === '7') { state.from = addDays(t, -6); state.to = t; return true; }
-  if (el.dataset.zr === 'month') { state.from = t.slice(0, 8) + '01'; state.to = t; return true; }
-  if (el.matches('[data-zr-month]') && el.value) { const m = el.value; state.from = m + '-01'; const end = addDays(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 1)).toISOString().slice(0, 10), -1); state.to = end > t ? t : end; return true; }
-  if (el.matches('[data-zr-from]') && el.value) { state.from = el.value; if (state.to < state.from) state.to = state.from; return true; }
-  if (el.matches('[data-zr-to]') && el.value) { state.to = el.value; if (state.from > state.to) state.from = state.to; return true; }
+  if (el.dataset.zr === 'today') { state.mode = 'today'; state.from = state.to = t; return true; }
+  if (el.dataset.zr === '7') { state.mode = '7'; state.from = addDays(t, -6); state.to = t; return true; }
+  if (el.dataset.zr === 'month') { state.mode = 'month'; state.from = t.slice(0, 8) + '01'; state.to = t; return true; }
+  if (el.matches('[data-zr-month]') && el.value) { const m = el.value; state.mode = 'pick'; state.from = m + '-01'; const end = addDays(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 1)).toISOString().slice(0, 10), -1); state.to = end > t ? t : end; return true; }
+  if (el.matches('[data-zr-from]') && el.value) { state.mode = 'custom'; state.from = el.value; if (state.to < state.from) state.to = state.from; return true; }
+  if (el.matches('[data-zr-to]') && el.value) { state.mode = 'custom'; state.to = el.value; if (state.from > state.to) state.from = state.to; return true; }
   if (el.matches('[data-zr-who]')) { state.who = el.value; return true; }
   return false;
 }
