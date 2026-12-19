@@ -54,9 +54,8 @@ async function printFlyer(p, kind) {
 export function renderGrowth(section, profile) {
   if (!section || profile?.role === 'ctv') return;
   section.className = 'panel gr';
-  let tab = 'radar', map = null, layers = null, cache = {}, satellite = null;
-  section.innerHTML = `<div class="gr-head"><div><small>IBB5 · KÊNH KHAI THÁC TỰ ĐỘNG</small><h2>Kênh khai thác</h2></div>
-    <nav class="gr-tabs">${GROWTH_TABS.map(([k, l]) => `<button type="button" data-gr-tab="${k}">${l}</button>`).join('')}</nav></div><div class="gr-msg" data-gr-msg></div><div data-gr-body></div>`;
+  let tab = 'radar', opened = null, map = null, layers = null, cache = {}, satellite = null;
+  section.innerHTML = `<div class="gr-head"><div><small>IBB5 · KÊNH KHAI THÁC TỰ ĐỘNG</small><h2 data-gr-title>Kênh khai thác</h2></div></div><div class="gr-msg" data-gr-msg></div><div data-gr-body></div>`;
   const $ = s => section.querySelector(s), body = $('[data-gr-body]');
   const msg = (t, bad) => { const m = $('[data-gr-msg]'); m.textContent = t || ''; m.className = 'gr-msg' + (bad ? ' bad' : ''); };
   const peopleSelect = (ps, val, attr, label = '— Chưa giao —') => `<select ${attr}><option value="">${label}</option>${[1, 2, 3, null].map(t => {
@@ -65,9 +64,9 @@ export function renderGrowth(section, profile) {
   const statusSelect = (val, attr) => `<select ${attr}>${Object.entries(ITEM_STATUS).map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 
   async function show(t) {
-    tab = t; msg('Đang tải…');
-    section.querySelectorAll('[data-gr-tab]').forEach(b => b.classList.toggle('on', b.dataset.grTab === t));
-    try { if (t === 'business') await loadBusiness(); else cache[t] = await api(t); msg(''); draw(); } catch (e) { msg(e.message, true); }
+    if (t !== tab) body.innerHTML = '';   // không để nội dung kênh cũ dưới tên kênh mới
+    tab = t; msg('Đang tải…'); $('[data-gr-title]').textContent = GROWTH_TABS.find(([k]) => k === t)[1];
+    try { if (t === 'business') await loadBusiness(); else cache[t] = await api(t); if (tab === t) { msg(''); draw(); } } catch (e) { if (tab === t) { opened = null; msg(e.message, true); } }   // bấm lại kênh trên menu là tải lại
   }
   function draw() {
     const d = cache[tab]; if (!d) return;
@@ -95,7 +94,7 @@ export function renderGrowth(section, profile) {
       <h4>📰 Tin khu dân cư mới</h4><div class="gr-list">${news.map(i => `<div class="gr-row"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
         <small>${dmy(i.published_at)} · ${esc((i.info?.tags || []).join(', '))}${i.info?.qty ? ' · ' + esc(i.info.qty) : ''}${i.place ? ' · 📍 ' + esc(i.place) : ''}</small>
         <div class="gr-act">${peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`)}${statusSelect(i.status, `data-gr-status="${i.id}"`)}</div></div>`).join('') || '<p class="gr-empty">Chưa có tin phù hợp.</p>'}</div></div></div>
-      <p class="gr-hint">Giao một khu cho nhân sự → Telegram gửi ngay vị trí + 5 lệnh /quet đối tác quanh khu (cửa hàng vật liệu, nhà thầu, điện nước, nội thất, môi giới). Đối tác đồng ý → tạo link ở tab "Đối tác & link"; khách họ gửi vào thẳng dashboard, áp quy tắc 5/10/15 phút.</p>`;
+      <p class="gr-hint">Giao một khu cho nhân sự → Telegram gửi ngay vị trí + 5 lệnh /quet đối tác quanh khu (cửa hàng vật liệu, nhà thầu, điện nước, nội thất, môi giới). Đối tác đồng ý → tạo link ở mục "Đối tác & link" trên menu; khách họ gửi vào thẳng dashboard, áp quy tắc 5/10/15 phút.</p>`;
     const L = (await import('leaflet')).default; await import('leaflet/dist/leaflet.css');
     if (map) { map.remove(); map = null; }
     map = L.map($('[data-gr-map]'), { zoomControl: true }).setView([15.99, 108.2], 11);
@@ -247,7 +246,6 @@ export function renderGrowth(section, profile) {
   section.addEventListener('click', async ev => {
     const b = ev.target.closest('button,[data-gr-focus]'); if (!b) return;
     try {
-      if (b.dataset.grTab) return show(b.dataset.grTab);
       if (b.dataset.grFocus && map && !ev.target.closest('select')) { const [la, lo] = b.dataset.grFocus.split(','); map.setView([+la, +lo], 16); return; }
       if (b.dataset.grRange || b.dataset.grDay) { const [a, c] = (b.dataset.grRange || b.dataset.grDay + '|' + b.dataset.grDay).split('|'); Object.assign(bizFilter(), { from: a, to: c }); return bizRedraw(); }
       if (b.hasAttribute('data-gr-lookup')) {
@@ -311,7 +309,7 @@ export function renderGrowth(section, profile) {
     const f = Object.fromEntries(new FormData(ev.target));
     try { const { partner } = await api('', { op: 'partner', ...f }); await navigator.clipboard.writeText(partner.link).catch(() => {}); msg('Đã tạo link và sao chép: ' + partner.link); show('partners'); } catch (e) { msg(e.message, true); }
   });
-  let started = false;
-  const start = () => { if (!started && location.hash === '#channels') { started = true; show('radar'); } };
-  window.addEventListener('hashchange', start); start();
+  // Mỗi kênh là một mục con trên menu: #channels/<kênh>. main.js báo 'ibb5:page' mỗi lần đổi trang.
+  const open = () => { const [page, t] = location.hash.slice(1).split('/'); if (page !== 'channels' || t === opened || !GROWTH_TABS.some(([k]) => k === t)) return; opened = t; show(t); };
+  window.addEventListener('ibb5:page', open); open();
 }
