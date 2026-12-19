@@ -30,15 +30,15 @@ function layout(desks, pipe) {
   const SIDE = 7, hx = U.armX + 5.4, zmin = U.zBack - 2.8, zmax = pipe ? 11.5 : 5;
   const items = U.seats.map(s => ({ ...s, big: false })), zones = U.zones;
   const dash = [2.4, 0.9], zAt = a => U.front + (U.zBack - U.front) * a;
-  boss.forEach((d, i) => items.push({ d, x: -2.8 - i * 2.8, z: 1.2, rot: 0.35, big: true }));
+  boss.forEach((d, i) => items.push({ d, x: -4.4 - i * 2.8, z: 0.2, rot: 0.35, big: true }));
   const HP = { maps: [-hx, zAt(0.82)], import: [-hx, zAt(0.3)], chotcare: [hx, zAt(0.82)], topzalo: [hx, zAt(0.3)], reply: dash };
   const W = 2 * (hx + SIDE / 2), D = zmax - zmin, cz = (zmin + zmax) / 2;
   for (const it of items) it.z -= cz;
   for (const z of zones) z.z -= cz;
   for (const key in HP) HP[key] = [HP[key][0], HP[key][1] - cz];
   // dây chuyền kênh tự động: dải phía trước phòng
-  const PZ = 8.2 - cz, step = Math.min(6.2, (W - 8) / 6);
-  const PS = { src: [-2.5 * step, PZ], scan: [-1.5 * step, PZ], load: [-0.5 * step, PZ], assign: [0.5 * step, PZ], radar: [1.7 * step, PZ], partners: [2.7 * step, PZ] };
+  const PZ = 8.2 - cz, step = Math.min(7.4, (W - 8) / 5);
+  const PS = { src: [-2 * step, PZ], scan: [-step, PZ], assign: [0.1 * step, PZ], radar: [1.1 * step, PZ], partners: [2.1 * step, PZ] };
   return { W, D, SIDE, items, zones, HP, PS, PZ, cz };
 }
 
@@ -241,16 +241,15 @@ export function createOfficeGL(host, { onDesk } = {}) {
     const S = [
       ['src', '🌐', 'Cổng nguồn 34 tỉnh', `+${b.crawled || 0} DN hôm nay · ${slotTxt}`, !!running?.queue?.length],
       ['scan', '🗺', 'Quét Google Maps', ch.tpOnline ? `GM Scanner TP · ${b.looked || 0} đã tra` : 'máy TP đang tắt – chạy bù khi mở', !!running && !running.queue?.length],
-      ['load', '🖥', 'Nạp dashboard', `📞 ${b.phones || 0} DN có SĐT`, false],
       ['assign', '👥', 'Phân nhân sự', `${b.assigned || 0} việc đã giao hôm nay`, false],
     ];
     for (const [k, icon, name, extra, busy] of S) dyn.add(stationMesh(icon, name, bizOn ? extra : 'đang tắt', col, bizOn, busy, P[k][0], P[k][1]));
     dyn.add(stationMesh(C.radar.icon, C.radar.name, on('radar') ? `${ch.radar?.today || 0} tin mới hôm nay` : 'đang tắt', C.radar.color, on('radar'), false, P.radar[0], P.radar[1]));
     dyn.add(stationMesh(C.partners.icon, C.partners.name, on('partners') ? `${ch.partners?.active || 0} link · ${ch.partners?.leads || 0} khách hôm nay` : 'đang tắt', C.partners.color, on('partners'), false, P.partners[0], P.partners[1]));
-    const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]);
-    if (bizOn) { dyn.add(linkMesh(top('src'), top('scan'), col)); dyn.add(linkMesh(top('scan'), top('load'), col)); dyn.add(linkMesh(top('load'), top('assign'), col)); }
+    const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]), dash = new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]);
+    if (bizOn) { dyn.add(linkMesh(top('src'), top('scan'), col)); dyn.add(linkMesh(top('scan'), dash, col)); dyn.add(linkMesh(dash, top('assign'), col)); }   // dữ liệu nạp vào trạm Dashboard · phản hồi rồi mới phân việc
     if (on('radar')) dyn.add(linkMesh(top('radar'), top('assign'), C.radar.color));
-    if (on('partners')) dyn.add(linkMesh(top('partners'), new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]), C.partners.color));   // khách đối tác → Dashboard phản hồi
+    if (on('partners')) dyn.add(linkMesh(top('partners'), dash, C.partners.color));   // khách đối tác → Dashboard phản hồi
     // Phân nhân sự → robot nhân sự được giao hôm nay
     if (bizOn || on('radar')) for (const a of ch.assignedTo || []) { const it = L.items.find(x => x.d.id === a.id); if (it) dyn.add(linkMesh(top('assign'), new THREE.Vector3(it.x, it.big ? 1.6 : 1.25, it.z), col)); }
   }
@@ -291,7 +290,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
     for (const k of Object.keys(HUBS)) {
       if (hide.has(k)) continue;
       const n = count[k] || 0;
-      const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
+      const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') + (ch && !(ch.off || []).includes('business') ? ` · 📞 ${ch.biz?.phones || 0} DN có SĐT` : '') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
       dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], n, extra));
     }
     const given = new Map(links.filter(l => l.hub === 'assign').map(l => [l.to, l]));
