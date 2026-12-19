@@ -8,7 +8,6 @@ import { renderProspects } from './prospects.js';
 import { renderDigitalWorker } from './digitalWorker.js';
 import { renderGrowth } from './growth.js';
 import { commitmentTarget, canViewCommitment } from './dashboardStateModel.js';
-import { renderCustomerCare } from './customerCare.js';
 import { renderChannelShareChart } from './channelShareChart.js';
 import { installContactDirectory } from './contactDirectory.js';
 import { showStaffEncouragement } from './staffEncouragement.js';
@@ -343,7 +342,7 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');
-const names={prospects:'Khách hàng tiềm năng riêng',digitalWorker:'Nhân sự số',customerCare:'Chăm sóc khách hàng',overview:'Tổng quan kinh doanh',performance:'Hiệu suất nhân sự',lcb:'LCB',commitments:'Cam kết tháng',details:'Chi tiết hợp đồng',dispatch:'Điều phối Online',tasks:'Việc hôm nay',pendingContracts:'Hợp đồng tồn',cancelled:'Hợp đồng hủy',channels:'Kênh khai thác',materials:'Vật Phẩm',mail:'Mẫu email',contacts:'Danh bạ hỗ trợ',scripts:'Kịch bản gợi ý',channelDocuments:'Tài liệu kênh bán',regulations:'Quy trình quy định',pricing:'Tạo báo giá',lookup:'Tra cứu giá FPT',datahub:'Trung tâm dữ liệu',dailyReports:'Báo cáo ngày',weeklyReports:'Báo cáo tuần',marketReports:'Triển khai thị trường',account:'Tài khoản'};
+const names={prospects:'Khách hàng tiềm năng riêng',digitalWorker:'Nhân sự số',overview:'Tổng quan kinh doanh',performance:'Hiệu suất nhân sự',lcb:'LCB',commitments:'Cam kết tháng',details:'Chi tiết hợp đồng',dispatch:'Điều phối Online',tasks:'Việc hôm nay',pendingContracts:'Hợp đồng tồn',cancelled:'Hợp đồng hủy',channels:'Kênh khai thác',materials:'Vật Phẩm',mail:'Mẫu email',contacts:'Danh bạ hỗ trợ',scripts:'Kịch bản gợi ý',channelDocuments:'Tài liệu kênh bán',regulations:'Quy trình quy định',pricing:'Tạo báo giá',lookup:'Tra cứu giá FPT',datahub:'Trung tâm dữ liệu',dailyReports:'Báo cáo ngày',weeklyReports:'Báo cáo tuần',marketReports:'Triển khai thị trường',account:'Tài khoản'};
 function activate(id){if(id==='dailyCommitments'){id='dailyReports';history.replaceState(null,'','#dailyReports');}if(!sections.some(s=>s.id===id))id='overview';sections.forEach(s=>s.classList.toggle('page-active',s.id===id));links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));sidebarGroups.sync(id);if(title)title.textContent=names[id]||'Tổng quan kinh doanh';window.scrollTo(0,0);}
 links.forEach(a=>a.addEventListener('click',function(e){e.preventDefault();const id=this.getAttribute('href').slice(1);if(location.hash!=='#'+id)history.pushState(null,'','#'+id);activate(id)}));
 window.addEventListener('popstate',()=>activate(location.hash.slice(1)));
@@ -1270,8 +1269,6 @@ renderWeeklyReports(document.getElementById('weeklyReportsRoot'), {getData:()=>d
 installDashboardAssistant({getData:()=>dashboardData().map(row=>row.type==='Truyền hình'&&row.vvip==null?{...row,vvip:IBB_TV_META[row.id]?.vvip===true}:row),getNotes:()=>IBB_CALC.notes(),canView:row=>window.IBB5_ROLE?.canView(row)??false,getProfile:()=>window.IBB5_CURRENT_PROFILE,getCommitments:()=>window.IBB5_SHARED_STATE?.commitments||commitDB,getMorningBriefInput:asOf=>window.IBB5_MORNING_BRIEF_INPUT(asOf)});
 
 installRemainingSchedule({after:document.getElementById('pendRows').closest('.pending-box'),getData:dashboardData,getNotes:()=>IBB_CALC.notes(),canView:()=>!!window.IBB5_CURRENT_PROFILE});
-
-renderCustomerCare(document.getElementById('customerCare'),window.IBB5_CURRENT_PROFILE||{});
 
 renderDigitalWorker(document.getElementById('digitalWorker'),window.IBB5_CURRENT_PROFILE||{});
 
