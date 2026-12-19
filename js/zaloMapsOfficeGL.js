@@ -34,7 +34,7 @@ function layout(desks, pipe) {
   const HP = { maps: [-hx, zAt(0.82)], import: [-hx, zAt(0.3)], chotcare: [hx, zAt(0.82)], topzalo: [hx, zAt(0.3)], reply: dash };
   const W = 2 * (hx + SIDE / 2), D = zmax - zmin, cz = (zmin + zmax) / 2;
   for (const it of items) it.z -= cz;
-  for (const z of zones) { z.z -= cz; z.lz -= cz; }
+  for (const z of zones) z.z -= cz;
   for (const key in HP) HP[key] = [HP[key][0], HP[key][1] - cz];
   // dây chuyền kênh tự động: dải phía trước phòng
   const PZ = 8.2 - cz, step = Math.min(6.2, (W - 8) / 6);
@@ -280,12 +280,11 @@ export function createOfficeGL(host, { onDesk } = {}) {
     disposeGroup(dyn); dyn = new THREE.Group(); scene.add(dyn); anim = []; movers = [];
     // bảng KPI nổi phía sau
     dyn.add(label(kpi.slice(0, 5).map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join(''), 'zm-gl-kpi', new THREE.Vector3(0, 6.6, -L.D / 2 - 0.2)));
-    // thảm màu + tên từng bầy
+    // thảm màu từng bầy (không ghi chữ cho gọn)
     for (const z of L.zones) {
       const c = TEAM_COLOR[z.team], geo = new THREE.PlaneGeometry(z.w, z.depth);
       const p = new THREE.Mesh(geo, glow(c, { opacity: 0.1 })); p.rotation.x = -Math.PI / 2; p.position.set(z.x, 0.012, z.z); dyn.add(p);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.6 })); e.rotation.x = -Math.PI / 2; e.position.set(z.x, 0.014, z.z); dyn.add(e);
-      dyn.add(label(`<span style="color:${c}">BẦY ${z.team} · ${z.n} người</span>`, 'zm-gl-zone', new THREE.Vector3(z.lx, 0.1, z.lz)));
     }
     const count = {}, links = [];
     for (const it of L.items) for (const l of linksOf(it.d)) { if (hide.has(l.hub) || (l.hub === 'reply' && hide.has(l.from))) continue; count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }

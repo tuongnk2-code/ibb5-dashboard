@@ -133,15 +133,15 @@ export function uSeats(staff) {
   const armX = Math.max(10.6, (back.length - 1) / 2 * BACK + 4.8), z0 = FRONT - len, zBack = z0 - 1.8;   // armX: tim cánh
   const seats = [], zones = [];
   const row = (list, z) => list.forEach((d, i) => seats.push({ d, x: (i - (list.length - 1) / 2) * BACK, z, rot: 0 }));
-  const zone = (list, x, z, w, depth, lx, lz) => list.length && zones.push({ team: list[0].team, n: list.length, x, z, w, depth, lx, lz });
+  const zone = (list, x, z, w, depth) => list.length && zones.push({ team: list[0].team, n: list.length, x, z, w, depth });
   for (const [list, side] of [[armL, -1], [armR, 1]]) {
     const step = list.length > 1 ? Math.min(2.4, len / (list.length - 1)) : 0;   // 2 cánh dài bằng nhau dù lệch quân số
     list.forEach((d, i) => seats.push({ d, x: side * (armX + (list.length > 1 ? (i % 2 ? -COL : COL) / 2 : 0)), z: FRONT - i * step, rot: -side * Math.PI / 4 }));
     const depth = Math.max(0, list.length - 1) * step + 2.2;
-    zone(list, side * armX, FRONT + 1.1 - depth / 2, COL + 2.6, depth, side * armX, FRONT + 1.5);
+    zone(list, side * armX, FRONT + 1.1 - depth / 2, COL + 2.6, depth);
   }
   row(back, zBack);
-  zone(back, 0, zBack, Math.max(0, back.length - 1) * BACK + 2.8, 2.4, 0, zBack + 1.7);
+  zone(back, 0, zBack, Math.max(0, back.length - 1) * BACK + 2.8, 2.4);
   row(by[0], zBack + 4.6);                                 // người chưa thuộc bầy nào: hàng riêng trong lòng chữ U
   return { seats, zones, armX: armX + COL / 2, zBack, front: FRONT };
 }
@@ -204,7 +204,7 @@ export function office3d(desks, stateOf, kpi = []) {
   // vị trí bàn & trung tâm
   for (const z of U.zones) {
     const c = TEAM_COLOR[z.team], a = ux(z.x - z.w / 2), b = ux(z.x + z.w / 2), e = uy(z.z - z.depth / 2), f = uy(z.z + z.depth / 2);
-    out += poly([[a, e], [b, e], [b, f], [a, f]], c + '12', `stroke="${c}80" stroke-dasharray="6 6"`) + zoneTxt(a + 0.1, f + 0.5, `BẦY ${z.team} · ${z.n} người`, c);
+    out += poly([[a, e], [b, e], [b, f], [a, f]], c + '12', `stroke="${c}80" stroke-dasharray="6 6"`);
   }
   const items = U.seats.map(s => ({ d: s.d, x: ux(s.x) - 1.05, y: uy(s.z) - 0.55, big: false }));
   boss.forEach((d, i) => items.push({ d, x: midX - 5 + i * 3.4, y: D - 4.4, big: true }));
