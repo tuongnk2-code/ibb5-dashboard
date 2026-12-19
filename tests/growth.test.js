@@ -168,3 +168,19 @@ test('radarTick: tự lấy tin khi quá 6 giờ; bỏ qua khi còn mới hoặc
   assert.deepEqual(await run(2), { r: { skip: 'fresh' }, fetched: 0, marked: false });
   assert.deepEqual(await run(7, ['radar']), { r: { skip: 'off' }, fetched: 0, marked: false });
 });
+
+test('Radar: tên khu chỉ lấy tên riêng, không dính số tiền hay cả câu', async () => {
+  const { newsPlace } = await import('../js/growthModel.js');
+  for (const [title, want] of [
+    ['Khu đô thị 19.000 tỷ ở Đà Nẵng có lịch đấu thầu quốc tế', ''],
+    ['Dự án nhà ở xã hội hơn 1.000 tỷ đồng tại Đà Nẵng được yêu cầu rà soát giá', ''],
+    ['Đà Nẵng nêu giải pháp xử lý các khu đô thị không đầu tư hạ tầng xã hội', ''],
+    ['Mời gọi đầu tư khu đô thị Hòa Vang gần 18.923 tỷ đồng', 'khu đô thị Hòa Vang'],
+    ['Đà Nẵng tìm nhà đầu tư khu đô thị hơn 18.900 tỉ đồng tại Hòa Vang', 'Hòa Vang'],
+    ['Dự án Khu dân cư Xuân Thiều được Đà Nẵng tháo gỡ vướng mắc', 'Khu dân cư Xuân Thiều'],
+    ['Đà Nẵng mở rộng Khu dân cư số 2 tại Quế Sơn', 'Khu dân cư số 2 tại Quế Sơn'],
+    ['Đà Nẵng hé lộ giá bán 849 căn nhà ở xã hội tại Khu dân cư Nam cầu Cẩm Lệ', 'Khu dân cư Nam cầu Cẩm Lệ'],
+    ['Đà Nẵng bàn giao 320 lô đất tái định cư Hòa Liên', 'tái định cư Hòa Liên'],
+    ['Ngày 01/12/2026, đấu giá quyền sử dụng đất tại xã Chiên Đàn, TP Đà Nẵng', 'xã Chiên Đàn'],
+  ]) assert.equal(newsPlace(title), want, title);
+});

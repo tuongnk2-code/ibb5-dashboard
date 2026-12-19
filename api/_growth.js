@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { teamOf } from '../js/dailyReportModel.js';
 import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
-import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
+import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, newsPlace, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
   PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
 import { REPLY_RULES } from '../js/zaloMapsRules.js';
@@ -186,6 +186,7 @@ export async function growthUser(req, res, admin, caller) {
         if (list.length) q = q.in('province', list);
       }
       const items = checked(await q);
+      for (const i of items) if (i.kind === 'news') i.place = newsPlace(i.title) || null;   // tính lại từ tiêu đề: tin cũ lưu sai tên khu cũng hiện đúng
       if (view === 'business') {
         const counts = checked(await admin.rpc('growth_province_counts', { p_since: new Date(Date.now() - 30 * 864e5).toISOString() }).then(r => r, () => ({ data: [] }))) || [];
         const daily = (await getSetting(admin, 'growth_daily')) || null;
@@ -253,7 +254,7 @@ export async function growthUser(req, res, admin, caller) {
     const row = checked(await admin.from('growth_items').update(patch).eq('id', item.id).select().single());
     if (b.owner && b.owner !== caller.id) {
       const where = row.kind === 'business' ? `🏢 DOANH NGHIỆP MỚI THÀNH LẬP\n${row.title}\n📍 ${row.place || ''}${row.info?.industry ? '\nNgành: ' + row.info.industry.name : ''}\n${row.info?.maps?.phone ? '\n📞 ' + row.info.maps.phone + ' (Maps ghi tên: ' + row.info.maps.name + ')' : ''}\nTìm trên Maps: https://www.google.com/maps/search/${encodeURIComponent(row.title + ' ' + (row.place || provinceName(row.province)))}`
-        : `📡 RADAR NHÀ MỚI – khu bạn phụ trách\n${row.title}${row.place ? '\n📍 ' + row.place : ''}${row.lat ? `\nBản đồ: https://www.google.com/maps?q=${row.lat},${row.lng}` : ''}${row.url ? '\nNguồn: ' + row.url : ''}\n\nQuét đối tác quanh khu này (gõ từng lệnh):\n` + RADAR_PARTNER_KEYWORDS.map(k => `/quet ${k}, ${row.place || 'gần ' + row.lat + ',' + row.lng}`).join('\n')
+        : `📡 RADAR NHÀ MỚI – khu bạn phụ trách\n${row.title}${newsPlace(row.title) ? '\n📍 ' + newsPlace(row.title) : ''}${row.lat ? `\nBản đồ: https://www.google.com/maps?q=${row.lat},${row.lng}` : ''}${row.url ? '\nNguồn: ' + row.url : ''}\n\nQuét đối tác quanh khu này (gõ từng lệnh):\n` + RADAR_PARTNER_KEYWORDS.map(k => `/quet ${k}, ${row.place || 'gần ' + row.lat + ',' + row.lng}`).join('\n')
           + '\nMời họ làm đối tác: tạo link giới thiệu ở dashboard → Kênh khai thác → Đối tác & link.';
       await notifyProfile(admin, b.owner, where).catch(() => false);
     }

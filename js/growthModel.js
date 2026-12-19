@@ -32,13 +32,27 @@ const SIGNALS = [[/tái định cư|tđc/i, 3, 'Tái định cư'], [/giao đấ
   [/khu đô thị/i, 2, 'Khu đô thị'], [/nhà ở xã hội/i, 2, 'Nhà ở xã hội'], [/đấu giá (quyền sử dụng )?đất|lô đất/i, 2, 'Đấu giá đất'], [/cấp (giấy )?phép xây dựng/i, 2, 'Cấp phép xây dựng'],
   [/khởi công|động thổ/i, 1, 'Khởi công'], [/phân lô|nền đất/i, 1, 'Phân lô']];
 const NOISE = /(khởi tố|bắt giữ|lừa đảo|tai nạn|cháy|truy nã|xét xử|hà nội|tp\.? ?hcm|hồ chí minh|bắc ninh|hải phòng|cần thơ|nghệ an|khánh hòa)/i;
+// Tên khu trong tiêu đề tin: chỉ nhận TÊN RIÊNG (viết hoa, "số 3"…), không lấy số tiền, diện tích hay cả câu. Không có tên → '' (không cắm bản đồ bừa).
+const W = String.raw`\p{Lu}[\p{L}\d]*`, B = String.raw`(?<![\p{L}\d])`;
+const PROPER = String.raw`(?:Đại học )?${W}(?: (?:(?:cầu|sông|hồ|bến) )?${W})*`;
+const AT = String.raw`(?:tại|ở) (?:(?:xã|phường|thôn) )?(?!Đà Nẵng|TP|Thành phố)${PROPER}`;
+const KIND = '(?:[Tt]ái định cư|[Dd]ân cư|[Đđ]ô thị|[Cc]hung cư|TĐC|KDC)', DESC = '(?: (?:quốc tế|kiểu mẫu|hỗn hợp|sinh thái|mới))*';
+const PLACES = [
+  `${B}[Kk]hu ${KIND}${DESC}(?: số \\d+)? (?!Đà Nẵng)${PROPER}(?: ${AT})?`, `${B}[Kk]hu ${KIND}${DESC}(?: số \\d+)?(?: ${AT})`, `${B}[Kk]hu ${KIND}${DESC} số \\d+`,
+  `${B}[Tt]ái định cư (?!Đà Nẵng)${PROPER}`, `${B}[Nn]hà ở xã hội (?!Đà Nẵng|Chung cư)${PROPER}`, `${B}(?:[Pp]hường|[Xx]ã|thôn) ${PROPER}`, `(?<=${B}(?:tại|ở) )(?!Đà Nẵng|TP|Thành phố|Khu|Dự)${PROPER}`,
+].map(s => new RegExp(s, 'u'));
+export function newsPlace(title) {
+  const t = strip(title);
+  for (const re of PLACES) { const m = t.match(re); if (m) return m[0].trim(); }
+  return '';
+}
 export function newsSignal(item) {
   const t = strip(item.title);
   if (!DN_AREA.test(t) || NOISE.test(t)) return null;
   let score = 0; const tags = [];
   for (const [re, w, tag] of SIGNALS) if (re.test(t)) { score += w; tags.push(tag); }
   if (score < 2) return null;
-  const place = (t.match(/((?:khu|dự án) (?:tái định cư|dân cư|đô thị|nhà ở xã hội|TĐC|KDC)[^,.;:–\-"“”()]{0,45})/i) || t.match(/((?:phường|xã) [A-ZĐ][\p{L}]*(?: [A-ZĐ][\p{L}]*){0,3})/u) || [])[1] || '';
+  const place = newsPlace(t);
   const qty = (t.match(/(\d[\d.,]*)\s*(lô|căn|hộ|nền|ha)(?=[\s,.;:)]|$)/i) || []);
   return { score, tags, place: place.trim(), qty: qty[0] || '' };
 }
