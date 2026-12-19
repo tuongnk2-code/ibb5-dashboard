@@ -94,6 +94,8 @@ export function linksOf(d) {
   if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
   return out;
 }
+// Số người đang chạy ở từng trạm lúc này
+export function busyOf(desks) { const m = {}; for (const d of desks) for (const l of linksOf(d)) if (l.hub !== 'assign') m[l.hub] = (m[l.hub] || 0) + 1; return m; }
 // Đèn ở nhân vật: sáng khi nhân sự đang hoạt động hoặc đang được giao việc / nhận data hôm nay (dữ liệu thật). Không có gì → null (xám).
 // task = việc TP giao chưa xong · data = số khách/doanh nghiệp được phân hôm nay. Màu: theo máy đang nối → việc TP → data → hoạt động hôm nay.
 export function workLight(d, { task = 0, data = 0 } = {}) {
@@ -114,9 +116,9 @@ export function workOf(desks, chan) {
   return m;
 }
 const R3 = 1.15;                                         // bán kính bệ trung tâm
-function hub(key, x, y, n, extra) {
+function hub(key, x, y, n, extra, lit = n > 0) {
   const h = HUBS[key], [cx, cy] = P(x, y, 0), [tx, ty] = P(x, y, 0.38), rx = 1.2247 * R3 * S, ry = 0.7071 * R3 * S;
-  const on = n > 0, col = h.color;
+  const on = lit, col = key === 'reply' || on ? h.color : '#56637a';
   const [ix, iy] = P(x, y, 1.9);
   return `<g class="zm3-hub${on ? ' on' : ''}">
     <ellipse cx="${cx}" cy="${cy}" rx="${rx * 1.55}" ry="${ry * 1.55}" fill="${col}" opacity="${on ? 0.22 : 0.08}" filter="url(#zm3-blur)"/>
@@ -237,9 +239,9 @@ export function office3d(desks, stateOf, kpi = [], chan = null) {
   for (const it of items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + 1; links.push({ ...l, it }); }
   const posOf = id => items.find(x => x.d.id === id);
   for (const k of Object.keys(HUBS)) {
-    const n = count[k] || 0;
-    const extra = k === 'reply' ? (waitTotal ? `${waitTotal} ${HUBS[k].sub}` : 'không có khách chờ') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
-    out += hub(k, HP[k][0], HP[k][1], k === 'reply' ? waitTotal : n, extra);
+    const n = count[k] || 0, st = chan?.states?.[k];
+    const extra = k === 'reply' ? (waitTotal ? `${waitTotal} ${HUBS[k].sub}` : 'không có khách chờ') : st ? st.note : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
+    out += hub(k, HP[k][0], HP[k][1], k === 'reply' ? waitTotal : n, extra, st ? st.on : undefined);
   }
   items.sort((a, b) => (a.x + a.y) - (b.x + b.y));
   const drawn = items.map(it => desk(it.d, it.x, it.y, stateOf(it.d), it.big, workLight(it.d, work.get(it.d.id))));

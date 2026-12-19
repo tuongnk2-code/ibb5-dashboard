@@ -188,36 +188,38 @@ export function mapsMatch(item, place) {
 }
 export const MATCH_LABEL = { high: 'Khớp chắc', addr: 'Đúng địa chỉ', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };
 
-// Các kênh tự động hiển thị trên VP 3D, Trưởng phòng bật/tắt được. "effect" nói rõ tắt thì điều gì dừng thật.
+// Các kênh hiển thị trên VP 3D. Trưởng phòng bật/tắt được 3 kênh tự động; 4 kênh của nhân sự (view) chỉ báo trạng thái, trạm luôn hiện. "effect" nói rõ tắt thì điều gì dừng thật.
 export const CHANNELS = [
   { key: 'business', icon: '🏢', name: 'Doanh nghiệp mới', color: '#a78bfa', effect: 'Tắt: dừng lịch quét toàn quốc 8h/14h và tự tra Maps' },
   { key: 'radar', icon: '📡', name: 'Radar nhà mới', color: '#38bdf8', effect: 'Tắt: dừng tự lấy tin dự án/khu dân cư mới (6 giờ/lần, 8h–23h)' },
   { key: 'partners', icon: '🤝', name: 'Đối tác & link', color: '#facc15', effect: 'Tắt: link/QR giới thiệu tạm ngưng nhận khách' },
-  { key: 'maps', icon: '🗺', name: 'Google Maps', color: '#34d399', effect: 'Bấm để ẩn/hiện trên VP 3D (máy nhân sự vẫn chạy)', view: true },
-  { key: 'import', icon: '📥', name: 'Nạp data', color: '#60a5fa', effect: 'Bấm để ẩn/hiện trên VP 3D', view: true },
-  { key: 'chotcare', icon: '💬', name: 'Chốt Care', color: '#fb923c', effect: 'Bấm để ẩn/hiện trên VP 3D (chiến dịch vẫn gửi)', view: true },
-  { key: 'topzalo', icon: '📨', name: 'Top Zalo', color: '#22d3ee', effect: 'Bấm để ẩn/hiện trên VP 3D (chiến dịch vẫn gửi)', view: true },
+  { key: 'maps', icon: '🗺', name: 'Google Maps', color: '#34d399', effect: 'Tự báo theo máy GM Scanner đang kết nối', view: true },
+  { key: 'import', icon: '📥', name: 'Nạp data', color: '#60a5fa', effect: 'Tự báo theo chiến dịch nạp data hôm nay', view: true },
+  { key: 'chotcare', icon: '💬', name: 'Chốt Care', color: '#fb923c', effect: 'Tự báo theo máy kết nối và chiến dịch hôm nay', view: true },
+  { key: 'topzalo', icon: '📨', name: 'Top Zalo', color: '#22d3ee', effect: 'Tự báo theo máy đồng bộ và chiến dịch hôm nay', view: true },
 ];
-// Trạng thái THẬT của từng kênh (nhãn BẬT/TẮT), không phải công tắc ẩn/hiện:
+// Trạng thái THẬT của từng kênh (nhãn BẬT/TẮT):
 // · 3 kênh tự động (business, radar, partners): theo công tắc của Trưởng phòng, vì công tắc này dừng/chạy kênh thật.
-// · 4 kênh của nhân sự (view): theo máy đang kết nối và chiến dịch hôm nay. `hidden` = TP đã ẩn khỏi VP 3D.
-export function channelStates(off = [], office = {}, chan = {}) {
+// · 4 kênh của nhân sự (view): theo máy đang kết nối và chiến dịch hôm nay.
+// · note = dòng chữ ngắn dưới trạm 3D. busy = số người đang chạy từng trạm lúc này (linksOf). Thanh công cụ và trạm 3D dùng CHUNG kết quả này.
+export function channelStates(off = [], office = {}, chan = {}, busy = {}) {
   const offs = new Set(off), desks = office.desks || [], camps = office.campaigns || [];
   const machines = f => desks.filter(d => d.device?.online && f(d.device)).length;
   const count = f => camps.filter(f).length;
-  const real = (on, detail) => ({ on: !!on, detail });
+  const real = (key, sub, m, c, detail) => { const b = busy[key] || 0, on = !!(b || m || c);
+    return { on, detail, note: b ? `${b} người ${sub}` : m ? `${m} máy sẵn sàng` : c ? `${c} chiến dịch hôm nay` : 'đang tắt' }; };
   const scanners = machines(() => true), ccM = machines(d => d.tool === 'chot_care'), ccC = count(c => c.tool === 'chot_care');
   const tzM = desks.filter(d => d.watch?.online).length, tzC = count(c => c.tool === 'top_zalo'), imp = count(c => c.source === 'import');
   const live = {
-    maps: real(scanners, `${scanners} máy GM Scanner đang kết nối`),
-    import: real(imp, `${imp} chiến dịch nạp data hôm nay`),
-    chotcare: real(ccM || ccC, `${ccM} máy dùng Chốt Care đang kết nối · ${ccC} chiến dịch hôm nay`),
-    topzalo: real(tzM || tzC, `${tzM} máy đồng bộ Top Zalo đang kết nối · ${tzC} chiến dịch hôm nay`),
+    maps: real('maps', 'đang quét', scanners, 0, `${scanners} máy GM Scanner đang kết nối`),
+    import: real('import', 'đang chạy', 0, imp, `${imp} chiến dịch nạp data hôm nay`),
+    chotcare: real('chotcare', 'đang gửi', ccM, ccC, `${ccM} máy dùng Chốt Care đang kết nối · ${ccC} chiến dịch hôm nay`),
+    topzalo: real('topzalo', 'đang gửi', tzM, tzC, `${tzM} máy đồng bộ Top Zalo đang kết nối · ${tzC} chiến dịch hôm nay`),
   };
   const auto = {
     business: `${chan.biz?.crawled || 0} doanh nghiệp mới hôm nay`,
     radar: `${chan.radar?.today || 0} tin mới hôm nay` + (chan.radar?.at ? ` · lấy tin lần cuối ${new Date(chan.radar.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : ''),
     partners: `${chan.partners?.active || 0} link đang mở · ${chan.partners?.leads || 0} khách hôm nay`,
   };
-  return Object.fromEntries(CHANNELS.map(c => [c.key, c.view ? { ...live[c.key], hidden: offs.has(c.key) } : { on: !offs.has(c.key), detail: auto[c.key], hidden: false }]));
+  return Object.fromEntries(CHANNELS.map(c => [c.key, c.view ? live[c.key] : { on: !offs.has(c.key), detail: auto[c.key] }]));
 }

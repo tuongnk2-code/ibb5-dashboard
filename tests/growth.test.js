@@ -141,14 +141,16 @@ test('Tra Maps: nhận theo địa chỉ khi biển hiệu khác tên; loại đ
   assert.equal(m('CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc', 'Xã Nghĩa Lộc', 'CÔNG TY TNHH SẢN XUẤT DỆT MAY APEX', 'Xóm Thành Lộc, Nghĩa Lộc, Nghệ An, Việt Nam', 'Nghe-An'), 'high');
 });
 
-test('channelStates: nhãn BẬT/TẮT theo hoạt động thật, không theo công tắc ẩn 3D', async () => {
+test('channelStates: nhãn BẬT/TẮT theo hoạt động thật, không theo công tắc ẩn cũ', async () => {
   const { channelStates } = await import('../js/growthModel.js');
   // tình huống thật 19/12/2026: TP + Bách đang nối Chốt Care và có chiến dịch; Hòa chọn Top Zalo nhưng chưa có máy đồng bộ
   const office = { desks: [{ device: { online: true, tool: 'chot_care' } }, { device: { online: true, tool: 'chot_care' } }, { device: { online: true, tool: 'top_zalo' }, watch: null }, { device: null }],
     campaigns: [{ tool: 'chot_care', source: 'maps' }] };
   const s = channelStates(['chotcare'], office, {});
   assert.deepEqual(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.on])), { business: true, radar: true, partners: true, maps: true, import: false, chotcare: true, topzalo: false });
-  assert.equal(s.chotcare.hidden, true);
+  assert.deepEqual([s.maps.note, s.import.note, s.chotcare.note, s.topzalo.note], ['3 máy sẵn sàng', 'đang tắt', '2 máy sẵn sàng', 'đang tắt']);   // chữ dưới trạm 3D khớp nhãn
+  assert.deepEqual([channelStates([], {}, {}, { topzalo: 1 }).topzalo.on, channelStates([], {}, {}, { topzalo: 1 }).topzalo.note], [true, '1 người đang gửi']);
+  assert.equal('hidden' in s.chotcare, false);   // trạm luôn hiện, kể cả khi công tắc ẩn cũ còn lưu
   assert.equal(channelStates(['radar'], office).radar.on, false);
   assert.equal(channelStates([], { desks: [{ watch: { online: true } }] }).topzalo.on, true);
   assert.equal(channelStates([], {}).maps.on, false);

@@ -243,11 +243,9 @@
 .zm-rules summary{cursor:pointer;display:flex;gap:8px;align-items:center}
 /* Kênh đã liên kết: bật/tắt từng kênh (chỉ Trưởng phòng) */
 .zm-ch{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 6px;font-size:12px}
-.zm-ch button{display:inline-flex;align-items:center;gap:5px;border:1px solid #94a3b880;background:#f1f5f9;color:#475569;border-radius:999px;padding:2px 4px 2px 9px;font:inherit;font-size:12px;cursor:pointer}
-.zm-ch button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,#fff);color:#0f172a;font-weight:700}
-.zm-ch button i{font-style:normal;font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px;background:#94a3b8;color:#fff}
-.zm-ch button.on i{background:var(--c)}
-.zm-ch button small{font-size:10px;font-weight:600;color:#64748b;padding-right:5px}
-.zm-ch button:disabled{cursor:default;opacity:.85}
+.zm-ch :is(button,span){display:inline-flex;align-items:center;gap:5px;border:1px solid #94a3b880;background:#f1f5f9;color:#475569;border-radius:999px;padding:2px 4px 2px 9px;font:inherit;font-size:12px}.zm-ch button{cursor:pointer}
+.zm-ch :is(button,span).on{border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,#fff);color:#0f172a;font-weight:700}
+.zm-ch :is(button,span) i{font-style:normal;font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px;background:#94a3b8;color:#fff}
+.zm-ch :is(button,span).on i{background:var(--c)}
 .zm-gl-zone.p{color:#c4b5fd;border-color:#a78bfa80}
 .zm-gl-hub.dim,.zm-gl-icon.dim{opacity:.45}

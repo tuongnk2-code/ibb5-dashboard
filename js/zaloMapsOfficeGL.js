@@ -205,24 +205,25 @@ export function createOfficeGL(host, { onDesk } = {}) {
   }
 
 
-  function hubMesh(keyName, x, z, n, extra) {
-    const h = HUBS[keyName], c = hex(h.color), on = n > 0, g = new THREE.Group();
+  // on: trạng thái thật (cùng nguồn với nhãn BẬT/TẮT trên thanh công cụ); tắt → xám mờ, đứng yên
+  function hubMesh(keyName, x, z, on, extra) {
+    const dead = !on && keyName !== 'reply', h = dead ? { ...HUBS[keyName], color: '#56637a' } : HUBS[keyName], c = hex(h.color), g = new THREE.Group();
     g.position.set(x, 0, z);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 0.4, 48), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 }));
     base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.04, 48), mat(0x223149, { emissive: c, emissiveIntensity: on ? 0.35 : 0.1 }));
     top.position.y = 0.42; g.add(top);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.04, 8, 64), glow(h.color, { opacity: on ? 1 : 0.5 }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = 0.48; ring.userData.spin = on ? 1.6 : 0.4; g.add(ring); anim.push(ring);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.48; ring.userData.spin = on ? 1.6 : dead ? 0 : 0.4; g.add(ring); anim.push(ring);
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.025, 8, 48), glow(h.color, { opacity: on ? 0.9 : 0.4 }));
-    ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.5; ring2.userData.spin = on ? -2.4 : -0.6; g.add(ring2); anim.push(ring2);
+    ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.5; ring2.userData.spin = on ? -2.4 : dead ? 0 : -0.6; g.add(ring2); anim.push(ring2);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.4, 32, 1, true), glow(h.color, { opacity: on ? 0.18 : 0.06, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     beam.position.y = 1.65; g.add(beam);
     const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), mat(h.color, { emissive: c, emissiveIntensity: on ? 1.2 : 0.4, metalness: 0.4, roughness: 0.2, flatShading: true }));
     core.position.y = 2.2; core.userData.float = true; g.add(core); anim.push(core);
     if (on) { const pl = new THREE.PointLight(c, 3, 8); pl.position.y = 1.8; g.add(pl); }
-    g.add(label(`<b>${h.icon}</b>`, 'zm-gl-icon', new THREE.Vector3(0, 3.05, 0)));
-    g.add(label(`<b>${esc(h.name)}</b><small style="color:${h.color}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : ''), new THREE.Vector3(0, -0.05, 1.9)));
+    g.add(label(`<b>${h.icon}</b>`, 'zm-gl-icon' + (dead ? ' dim' : ''), new THREE.Vector3(0, 3.05, 0)));
+    g.add(label(`<b>${esc(h.name)}</b><small style="color:${h.color}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : dead ? ' dim' : ''), new THREE.Vector3(0, -0.05, 1.9)));
     return g;
   }
 
@@ -280,7 +281,6 @@ export function createOfficeGL(host, { onDesk } = {}) {
   function update(desks, stateOf, kpi = [], ch = null) {
     const L = layout(desks, !!ch);
     const shape = `${L.W}x${L.D}`;
-    const hide = new Set((ch?.off || []).filter(k => HUBS[k]));
     if (shape !== key) { buildRoom(L); key = shape; }
     lay = L;
     disposeGroup(dyn); dyn = new THREE.Group(); scene.add(dyn); anim = []; movers = [];
@@ -293,12 +293,11 @@ export function createOfficeGL(host, { onDesk } = {}) {
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.6 })); e.rotation.x = -Math.PI / 2; e.position.set(z.x, 0.014, z.z); dyn.add(e);
     }
     const count = {}, links = [];
-    for (const it of L.items) for (const l of linksOf(it.d)) { if (hide.has(l.hub) || (l.hub === 'reply' && hide.has(l.from))) continue; count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }
+    for (const it of L.items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }
     for (const k of Object.keys(HUBS)) {
-      if (hide.has(k)) continue;
-      const n = count[k] || 0;
-      const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') + (ch && !(ch.off || []).includes('business') ? ` · 📞 ${ch.biz?.phones || 0} DN có SĐT` : '') : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
-      dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], n, extra));
+      const n = count[k] || 0, st = ch?.states?.[k];
+      const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') + (ch && !(ch.off || []).includes('business') ? ` · 📞 ${ch.biz?.phones || 0} DN có SĐT` : '') : st ? st.note : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
+      dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], st ? st.on : n > 0, extra));
     }
     const given = new Map(links.filter(l => l.hub === 'assign').map(l => [l.to, l]));
     const work = workOf(desks, ch);

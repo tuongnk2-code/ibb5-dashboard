@@ -2,7 +2,7 @@
 // Nhân viên: thấy bàn của mình + nút liên kết Telegram / kết nối GM Scanner. Trưởng phòng: thấy cả phòng.
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
-import { office3d } from './zaloMapsOffice3d.js';
+import { office3d, busyOf } from './zaloMapsOffice3d.js';
 import { CHANNELS, channelStates } from './growthModel.js';
 import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,6 +128,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
         if (m.webglOk()) gl = m.createOfficeGL(box, { onDesk: id => showPop(id) });
       } catch (e) { console.warn('VP 3D WebGL:', e); gl = null; }
     }
+    if (chan) chan.states = channelStates(chan.off, data, chan, busyOf(desks));   // một nguồn cho cả thanh công cụ và trạm 3D
     drawChannels();
     if (gl) gl.update(desks, deskState, kpi, chan);
     else box.innerHTML = office3d(desks, deskState, kpi, chan);
@@ -159,9 +160,9 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   function drawChannels() {
     const box = $('[data-zm-ch]'); if (!box) return;
     if (!chan) { box.innerHTML = ''; return; }
-    const st = channelStates(chan.off, data, chan);
-    box.innerHTML = '<b>Kênh đã liên kết:</b>' + CHANNELS.map(c => { const { on, detail, hidden } = st[c.key];
-      return `<button type="button" class="${on ? 'on' : ''}" data-zm-chan="${c.key}" style="--c:${c.color}"${chan.isManager ? '' : ' disabled'} title="${esc(detail)}${chan.isManager ? ' · ' + esc(c.effect) : ''}">${c.icon} ${esc(c.name)}<i>${on ? 'BẬT' : 'TẮT'}</i>${hidden ? '<small>ẩn 3D</small>' : ''}</button>`; }).join('');
+    const st = chan.states;
+    box.innerHTML = '<b>Kênh đã liên kết:</b>' + CHANNELS.map(c => { const { on, detail } = st[c.key], can = chan.isManager && !c.view, tag = can ? 'button' : 'span';   // chỉ 3 kênh tự động bấm được
+      return `<${tag}${can ? ' type="button" data-zm-chan="' + c.key + '"' : ''} class="${on ? 'on' : ''}" style="--c:${c.color}" title="${esc(detail)}${chan.isManager || c.view ? ' · ' + esc(c.effect) : ''}">${c.icon} ${esc(c.name)}<i>${on ? 'BẬT' : 'TẮT'}</i></${tag}>`; }).join('');
   }
   async function load() {
     if (loading) return; loading = true;
@@ -246,8 +247,8 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
       if (b.dataset.zm === 'reload') { reloadTab(); return load(); }
       if (b.dataset.zmChan) {
         const c = CHANNELS.find(x => x.key === b.dataset.zmChan), on = (chan.off || []).includes(c.key);   // công tắc đã lưu, không phải trạng thái thật
-        if (!on && !c.view && !confirm(`Tắt kênh "${c.name}"?\n${c.effect}`)) return;
-        const r = await chanApi({ op: 'channel', key: c.key, on }); chan.off = r.off; msg(c.view ? `Đã ${on ? 'hiện' : 'ẩn'} ${c.name} trên VP 3D.` : `Đã ${on ? 'bật' : 'tắt'} kênh ${c.name}.`); return draw();
+        if (!on && !confirm(`Tắt kênh "${c.name}"?\n${c.effect}`)) return;
+        const r = await chanApi({ op: 'channel', key: c.key, on }); chan.off = r.off; msg(`Đã ${on ? 'bật' : 'tắt'} kênh ${c.name}.`); return draw();
       }
       if (b.dataset.zm === 'xlsx') { if (statsData) await exportStatsXlsx(statsData); return; }
       if (b.dataset.zm === 'link') { const r = await api({ op: 'link-code' }); secret = { code: r.code }; if (r.bot) data.bot = r.bot; drawMe(); return; }
