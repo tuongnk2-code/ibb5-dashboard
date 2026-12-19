@@ -1,7 +1,7 @@
 import './responsive.js';
 import './sidebarGroups.css';
 
-const pages = { scripts: 'Kịch bản gợi ý', regulations: 'Quy trình quy định', channelDocuments: 'Tài liệu kênh bán', digitalWorker: 'Nhân sự số' };
+const pages = { scripts: 'Kịch bản gợi ý', regulations: 'Quy trình quy định', channelDocuments: 'Tài liệu kênh bán', digitalWorker: 'VP Digital Worker' };
 
 // CTV never bootstraps the operational dashboard or fetches its datasets.
 export async function renderCtvView() {
