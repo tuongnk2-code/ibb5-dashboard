@@ -35,13 +35,15 @@ function robot(x, y, cls, big) {
   </g></g>`;
 }
 
-function desk(d, x, y, st, big) {
+function desk(d, x, y, st, big, lit) {
+  const dark = st.cls === 'off' || st.cls === 'none', look = lit && dark ? 'idle' : st.cls;
   const w = big ? 2.6 : 2.1, dp = big ? 1.3 : 1.1, h = 0.72;
   const sc = SCREEN[st.cls] || SCREEN.idle;
   let g = '';
   if (d.late) g += `<ellipse class="zm3-alarm" cx="${P(x + w / 2, y + dp / 2)[0]}" cy="${P(x + w / 2, y + dp / 2)[1]}" rx="${S * 2.1}" ry="${S * 1.05}" fill="none" stroke="#ff6b6b" stroke-width="3"/>`;
   if (big) g += `<ellipse cx="${P(x + w / 2, y + dp / 2)[0]}" cy="${P(x + w / 2, y + dp / 2)[1]}" rx="${S * 2.6}" ry="${S * 1.3}" fill="#34d39914" stroke="#34d399" stroke-width="2.5" class="zm3-ring"/>`;
-  g += robot(x + w / 2, y - 0.55, st.cls, big);                        // robot ngồi sau bàn
+  if (lit) g += `<ellipse class="zm3-light" cx="${P(x + w / 2, y - 0.55)[0]}" cy="${P(x + w / 2, y - 0.55)[1]}" rx="${S * 0.95}" ry="${S * 0.5}" fill="${lit.color}" opacity=".45"/>`;
+  g += robot(x + w / 2, y - 0.55, look, big);                        // robot ngồi sau bàn
   // chân bàn + mặt bàn
   for (const [lx, ly] of [[x + 0.08, y + dp - 0.12], [x + w - 0.16, y + dp - 0.12], [x + w - 0.16, y + 0.05]]) g += box(lx, ly, 0, 0.08, 0.08, h - 0.08, LEGS, LEGS, '#5e3e28');
   g += box(x, y, h - 0.08, w, dp, 0.1, DESK[0], DESK[1], '#a8683d');
@@ -91,6 +93,25 @@ export function linksOf(d) {
   // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý
   if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
   return out;
+}
+// Đèn ở nhân vật: sáng khi nhân sự đang hoạt động hoặc đang được giao việc / nhận data hôm nay (dữ liệu thật). Không có gì → null (xám).
+// task = việc TP giao chưa xong · data = số khách/doanh nghiệp được phân hôm nay. Màu: theo máy đang nối → việc TP → data → hoạt động hôm nay.
+export function workLight(d, { task = 0, data = 0 } = {}) {
+  const t = d.today || {}, why = [], online = !!d.device?.online || !!d.watch?.online;
+  if (online) why.push('máy đang kết nối');
+  if (task) why.push(task + ' việc TP giao');
+  if (data) why.push(data + ' data được phân hôm nay');
+  if (t.campaigns) why.push(t.campaigns + ' chiến dịch hôm nay');
+  if (d.waiting || d.late) why.push((d.waiting || 0) + (d.late || 0) + ' khách chờ phản hồi');
+  if (!why.length) return null;
+  return { color: online ? '#5fb4ff' : task ? ASSIGN_COLOR : data ? '#a78bfa' : '#34d399', why };
+}
+// Việc TP giao + data được phân, gom theo từng nhân sự
+export function workOf(desks, chan) {
+  const m = new Map(), at = id => m.get(id) || m.set(id, { task: 0, data: 0 }).get(id);
+  for (const b of desks) if (b.role === 'manager') for (const a of b.assigns || []) at(a.id).task += a.n;
+  for (const a of chan?.assignedTo || []) at(a.id).data += a.n;
+  return m;
 }
 const R3 = 1.15;                                         // bán kính bệ trung tâm
 function hub(key, x, y, n, extra) {
@@ -147,7 +168,8 @@ export function uSeats(staff) {
 }
 
 // desks: dữ liệu officeData.desks · stateOf: deskState · kpi: [[giá trị, nhãn]] lên bảng tường
-export function office3d(desks, stateOf, kpi = []) {
+export function office3d(desks, stateOf, kpi = [], chan = null) {
+  const work = workOf(desks, chan);
   const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
   const U = uSeats(staff), K = 1.3, SIDE = 7, x0 = SIDE + 0.6, y0 = 2.6;
   const inW = 2 * U.armX * K + 3.4, inD = (U.front - U.zBack) * K, midX = x0 + inW / 2;
@@ -220,7 +242,7 @@ export function office3d(desks, stateOf, kpi = []) {
     out += hub(k, HP[k][0], HP[k][1], k === 'reply' ? waitTotal : n, extra);
   }
   items.sort((a, b) => (a.x + a.y) - (b.x + b.y));
-  const drawn = items.map(it => desk(it.d, it.x, it.y, stateOf(it.d), it.big));
+  const drawn = items.map(it => desk(it.d, it.x, it.y, stateOf(it.d), it.big, workLight(it.d, work.get(it.d.id))));
   out += drawn.map(x => x.body).join('');
   // đường liên kết: nguồn dữ liệu → bàn, bàn → công cụ gửi, trung tâm phản hồi → bàn
   out += links.map((l, i) => {

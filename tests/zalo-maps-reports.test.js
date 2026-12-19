@@ -181,3 +181,15 @@ test('Thanh lọc: chỉ một mốc thời gian sáng, đúng mốc đang áp d
   assert.match(rangeBar(s, []), /data-zr="month" aria-pressed="false"/);
   applyRange(s, el({}, '[data-zr-from]', '2026-12-01')); assert.deepEqual(lit(s), ['from', 'to']);
 });
+
+test('Đèn nhân vật: sáng khi hoạt động / được giao việc / nhận data, còn lại tắt', async () => {
+  const { workLight, workOf } = await import('../js/zaloMapsOffice3d.js');
+  const desks = [{ id: 'm', role: 'manager', assigns: [{ id: 'a', n: 2 }] }, { id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const w = workOf(desks, { assignedTo: [{ id: 'b', n: 5 }] }), L = d => workLight(d, w.get(d.id));
+  assert.deepEqual(L({ id: 'a' }).why, ['2 việc TP giao']);
+  assert.deepEqual(L({ id: 'b' }).why, ['5 data được phân hôm nay']);
+  assert.equal(L({ id: 'c', today: { campaigns: 0 }, device: { online: false } }), null);
+  assert.ok(L({ id: 'c', device: { online: true } }));
+  assert.ok(L({ id: 'c', today: { campaigns: 1 }, device: { online: false } }));
+  assert.ok(L({ id: 'c', waiting: 1 }));
+});

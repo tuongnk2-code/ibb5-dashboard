@@ -130,7 +130,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     }
     drawChannels();
     if (gl) gl.update(desks, deskState, kpi, chan);
-    else box.innerHTML = office3d(desks, deskState, kpi);
+    else box.innerHTML = office3d(desks, deskState, kpi, chan);
   }
   function showPop(id) {
     const d = (data?.desks || []).find(x => x.id === id), box = $('[data-zm-pop]');

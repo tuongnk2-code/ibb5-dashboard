@@ -135,7 +135,8 @@
 .zm-gl-tag{pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;transform:translateY(-50%)}
 .zm-gl-tag span{display:flex;align-items:center;gap:5px;background:#0d1b2ee0;border:1px solid #ffffff33;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;color:#eaf2ff;white-space:nowrap}
 .zm-gl-tag span i{width:7px;height:7px;border-radius:50%;display:inline-block}
-.zm-gl-tag:hover span{border-color:#ffd166}.zm-gl-tag.dim{opacity:.7}
+.zm-gl-tag:hover span{border-color:#ffd166}.zm-gl-tag.dim{opacity:.55}
+.zm-gl-tag.lit span{border-color:var(--lit);color:#fff;box-shadow:0 0 10px var(--lit)}.zm-gl-tag em.data{background:#a78bfa;color:#1b1b1b}
 .zm-gl-tag em{font-style:normal;font-size:10px;font-weight:800;background:#ffd166;color:#1b1b1b;border-radius:999px;padding:1px 7px;animation:zm-breathe 1.6s ease-in-out infinite}
 .zm-gl-tag em.late{background:#ff6b6b;color:#fff}
 .zm-gl-hub{pointer-events:none;text-align:center;background:#0d1b2ef0;border:1px solid #ffffff40;border-radius:12px;padding:3px 10px;color:#fff;font-size:12px;white-space:nowrap}

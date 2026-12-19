@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats } from './zaloMapsOffice3d.js';
+import { HUBS, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 
@@ -130,8 +130,10 @@ export function createOfficeGL(host, { onDesk } = {}) {
   }
 
   // Robot AI theo mẫu: thân trắng bóng, viền xanh, mặt kính đen mắt sáng, tai nghe có mic, ngực có đèn trạng thái
-  function robot(state, scale) {
-    const g = new THREE.Group(), off = state === 'off' || state === 'none', sc = STATE_COL[state] || STATE_COL.idle;
+  // lit: đèn việc (workLight) – máy tắt nhưng đang có việc/data thì robot vẫn sáng, chỉ không vẫy tay
+  function robot(state, scale, lit) {
+    const idleOff = state === 'off' || state === 'none', off = idleOff && !lit;
+    const g = new THREE.Group(), sc = idleOff && lit ? hex(lit.color).getHex() : STATE_COL[state] || STATE_COL.idle;
     const white = mat(off ? 0xb9c3d1 : 0xf5f8ff, { roughness: 0.3, metalness: 0.05 });
     const blue = mat(off ? 0x5d7598 : 0x2f7df6, { roughness: 0.3, metalness: 0.25, emissive: hex(0x2f7df6), emissiveIntensity: off ? 0 : 0.18 });
     const dark = new THREE.MeshPhysicalMaterial({ color: 0x0a1220, roughness: 0.12, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
@@ -172,9 +174,13 @@ export function createOfficeGL(host, { onDesk } = {}) {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.55, 48), glow(sc, { opacity: off ? 0.06 : 0.16 }));
     disc.rotation.x = -Math.PI / 2; disc.position.y = 0.015; g.add(disc);
+    if (lit) {   // cột đèn rọi từ trên xuống + vầng sáng dưới chân
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.72, 2.5, 32, 1, true), glow(sc, { opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.y = 1.27; g.add(beam);
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), glow(sc, { opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.025; g.add(pool);
+    }
     g.scale.setScalar(scale);
-    g.userData = { state, head, arm: arms[1], chest, chestRing, ph: Math.random() * 6 };
-    if (!off) arms[1].rotation.z = 2.5;   // máy đang trực tuyến: giơ tay vẫy
+    g.userData = { lit: !!lit, state, head, arm: arms[1], chest, chestRing, ph: Math.random() * 6 };
+    if (!idleOff) arms[1].rotation.z = 2.5;   // máy đang trực tuyến: giơ tay vẫy
     return g;
   }
 
@@ -182,15 +188,16 @@ export function createOfficeGL(host, { onDesk } = {}) {
   function desk(it, state) {
     const g = new THREE.Group(), k = it.big ? 1.75 : 1.4, sc = STATE_COL[state] || STATE_COL.idle;
     g.position.set(it.x, 0, it.z);
-    const bot = robot(state, k); bot.rotation.y = it.rot || 0; g.add(bot); anim.push(bot);
+    const bot = robot(state, k, it.lit); bot.rotation.y = it.rot || 0; g.add(bot); anim.push(bot);
     if (state === 'scan' || state === 'warn') { const pl = new THREE.PointLight(sc, 1.4, 3.5); pl.position.set(0, 1.2, 0.6); g.add(pl); }
     if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 64), glow(0x34d399, { opacity: 0.7, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
     const dot = '#' + sc.toString(16).padStart(6, '0');
     const nosync = it.d.sync && !it.d.sync.ok ? `<em class="late" title="${(it.d.sync.miss || []).join(' · ')}">⚠ chưa đồng bộ</em>` : '';
-    const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : '';
-    const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15, 0));
-    lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name].filter(Boolean).join(' · ');
+    const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : it.data ? `<em class="data">📥 ${it.data} data</em>` : '';
+    const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (it.lit ? ' lit' : state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15, 0));
+    lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name, ...(it.lit?.why || [])].filter(Boolean).join(' · ');
+    if (it.lit) lb.element.style.setProperty('--lit', it.lit.color);
     g.add(lb);
     g.traverse(o => { o.userData.deskId = it.d.id; });
     bot.userData.deskId = it.d.id;
@@ -294,7 +301,8 @@ export function createOfficeGL(host, { onDesk } = {}) {
       dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], n, extra));
     }
     const given = new Map(links.filter(l => l.hub === 'assign').map(l => [l.to, l]));
-    for (const it of L.items) { it.task = given.get(it.d.id) || null; dyn.add(desk(it, stateOf(it.d).cls)); }
+    const work = workOf(desks, ch);
+    for (const it of L.items) { it.task = given.get(it.d.id) || null; it.data = work.get(it.d.id)?.data || 0; it.lit = workLight(it.d, work.get(it.d.id)); dyn.add(desk(it, stateOf(it.d).cls)); }
     const hubTop = k => new THREE.Vector3(L.HP[k][0], 2.2, L.HP[k][1]);
     for (const l of links) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
@@ -378,7 +386,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
         else if (o.userData.pulse) o.material.opacity = 0.35 + Math.abs(Math.sin(t * 4)) * 0.6;
         else if (o.userData.state) {
           const s = o.userData.state, u = o.userData, ph = u.ph;
-          if (s === 'off' || s === 'none') continue;
+          if (s === 'off' || s === 'none') { if (u.lit) u.head.rotation.y = Math.sin(t * 0.8 + ph) * 0.18; continue; }
           // vẫy tay liên tục; đang quét thì vẫy nhanh, nhún và ngó quanh
           const fast = s === 'scan';
           u.arm.rotation.z = 2.5 + Math.sin(t * (fast ? 7 : 3.2) + ph) * (fast ? 0.4 : 0.3);
