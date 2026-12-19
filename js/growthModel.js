@@ -177,7 +177,7 @@ export const MATCH_LABEL = { high: 'Khớp chắc', addr: 'Đúng địa chỉ',
 // Các kênh tự động hiển thị trên VP 3D, Trưởng phòng bật/tắt được. "effect" nói rõ tắt thì điều gì dừng thật.
 export const CHANNELS = [
   { key: 'business', icon: '🏢', name: 'Doanh nghiệp mới', color: '#a78bfa', effect: 'Tắt: dừng lịch quét toàn quốc 8h/14h và tự tra Maps' },
-  { key: 'radar', icon: '📡', name: 'Radar nhà mới', color: '#38bdf8', effect: 'Tắt: dừng tự lấy tin dự án/khu dân cư mới' },
+  { key: 'radar', icon: '📡', name: 'Radar nhà mới', color: '#38bdf8', effect: 'Tắt: dừng tự lấy tin dự án/khu dân cư mới (6 giờ/lần, 8h–23h)' },
   { key: 'partners', icon: '🤝', name: 'Đối tác & link', color: '#facc15', effect: 'Tắt: link/QR giới thiệu tạm ngưng nhận khách' },
   { key: 'maps', icon: '🗺', name: 'Google Maps', color: '#34d399', effect: 'Bấm để ẩn/hiện trên VP 3D (máy nhân sự vẫn chạy)', view: true },
   { key: 'import', icon: '📥', name: 'Nạp data', color: '#60a5fa', effect: 'Bấm để ẩn/hiện trên VP 3D', view: true },
@@ -202,7 +202,7 @@ export function channelStates(off = [], office = {}, chan = {}) {
   };
   const auto = {
     business: `${chan.biz?.crawled || 0} doanh nghiệp mới hôm nay`,
-    radar: `${chan.radar?.today || 0} tin mới hôm nay`,
+    radar: `${chan.radar?.today || 0} tin mới hôm nay` + (chan.radar?.at ? ` · lấy tin lần cuối ${new Date(chan.radar.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : ''),
     partners: `${chan.partners?.active || 0} link đang mở · ${chan.partners?.leads || 0} khách hôm nay`,
   };
   return Object.fromEntries(CHANNELS.map(c => [c.key, c.view ? { ...live[c.key], hidden: offs.has(c.key) } : { on: !offs.has(c.key), detail: auto[c.key], hidden: false }]));

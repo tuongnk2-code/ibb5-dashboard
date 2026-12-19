@@ -129,6 +129,12 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
   } finally { st.lock = null; await setSetting(admin, 'growth_daily', st); }
   return { ok: true, date: today, steps: out };
 }
+// Radar nhà mới: tự lấy tin theo lịch (6 giờ/lần trong khung 8h–23h), không phụ thuộc kênh Doanh nghiệp mới
+export async function radarTick(admin, fetcher = fetch) {
+  if ((await channelsOff(admin)).includes('radar')) return { skip: 'off' };
+  if (await staleSince(admin, 'growth_refresh_news') <= REFRESH_MS) return { skip: 'fresh' };
+  return { found: await refreshNews(admin, fetcher) };
+}
 export async function growthCron(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -136,7 +142,8 @@ export async function growthCron(req, res) {
     const row = checked(await admin.from('growth_cron').select('secret').eq('singleton', true).maybeSingle());
     const got = String(req.headers['x-growth-secret'] || '');
     if (!row?.secret || got.length !== row.secret.length || sha(got) !== sha(row.secret)) return res.status(401).json({ error: 'unauthorized' });
-    return res.status(200).json(await growthTick(admin));
+    const radar = radarTick(admin).catch(e => { console.error('radar cron:', e.message); return { error: true }; });   // chạy song song, lỗi radar không chặn ca quét DN
+    return res.status(200).json({ ...(await growthTick(admin)), radar: await radar });
   } catch (e) { console.error('growth cron:', e.message); return res.status(500).json({ error: 'tick failed' }); }
 }
 
@@ -202,7 +209,7 @@ export async function growthUser(req, res, admin, caller) {
         managerDevice(admin)]);
       return res.status(200).json({ off: await channelsOff(admin), isManager: caller.role === 'manager', daily: await getSetting(admin, 'growth_daily'), tpOnline: !!dev,
         biz: { crawled, looked: looked.length, phones: looked.filter(i => i.info?.maps?.phone).length, assigned: [...assignedTo.values()].reduce((s, v) => s + v, 0) },
-        assignedTo: [...assignedTo].map(([id, n]) => ({ id, n })), radar: { today: news }, partners: { active: links, leads } });
+        assignedTo: [...assignedTo].map(([id, n]) => ({ id, n })), radar: { today: news, at: (await getSetting(admin, 'growth_refresh_news'))?.at || null }, partners: { active: links, leads } });
     }
     if (view === 'partners') return res.status(200).json({ partners: await partnersOf(admin, caller), people: ppl, canAssign: canAssign(caller), me: caller.id });
     if (view === 'neighbor') {

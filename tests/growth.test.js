@@ -153,3 +153,18 @@ test('channelStates: nhãn BẬT/TẮT theo hoạt động thật, không theo c
   assert.equal(channelStates([], { desks: [{ watch: { online: true } }] }).topzalo.on, true);
   assert.equal(channelStates([], {}).maps.on, false);
 });
+
+test('radarTick: tự lấy tin khi quá 6 giờ; bỏ qua khi còn mới hoặc TP đã tắt kênh', async () => {
+  const { radarTick } = await import('../api/_growth.js');
+  const run = async (hoursAgo, off = []) => {
+    const saved = []; let fetched = 0;
+    const admin = { from: () => ({
+      select: () => ({ eq: (c, key) => ({ maybeSingle: async () => ({ data: { value: key === 'growth_channels' ? { off } : { at: new Date(Date.now() - hoursAgo * 3600e3).toISOString() } } }) }) }),
+      upsert: async row => { saved.push(row); return { data: null, error: null }; } }) };
+    const r = await radarTick(admin, async () => { fetched++; return new Response('<rss><channel></channel></rss>'); });
+    return { r, fetched, marked: saved.some(x => x.key === 'growth_refresh_news') };
+  };
+  const due = await run(7); assert.equal(due.r.found, 0); assert.ok(due.fetched > 0); assert.equal(due.marked, true);
+  assert.deepEqual(await run(2), { r: { skip: 'fresh' }, fetched: 0, marked: false });
+  assert.deepEqual(await run(7, ['radar']), { r: { skip: 'off' }, fetched: 0, marked: false });
+});
