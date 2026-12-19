@@ -1,6 +1,7 @@
 import { PROVINCE_BY } from './growthProvinces.js';
 // KÊNH TĂNG TRƯỞNG – các hàm thuần (dùng chung máy chủ + giao diện, có kiểm thử).
 export const GROWTH_TABS = [
+  ['zalo', '📨 Zalo - Maps'],
   ['radar', '📡 Radar nhà mới'],
   ['business', '🏢 Doanh nghiệp mới'],
   ['neighbor', '🏘 Hàng xóm vừa lắp'],

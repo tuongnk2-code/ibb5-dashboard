@@ -23,15 +23,15 @@ export function outreachStats(campaigns, contacts, includeTest = false) {
 }
 
 // place(section): chèn bảng vào trang; mặc định sau .lw-notice (Kho dữ liệu)
-export function installOutreachPanel(root, place = s => root.querySelector('.lw-notice').after(s)) {
+export function installOutreachPanel(root, place = s => root.querySelector('.lw-notice').after(s), title = '📨 Tiếp cận Zalo – Digital Worker') {
   const section = document.createElement('section');
   section.className = 'or-panel';
-  section.innerHTML = `<details open><summary><b>📨 Tiếp cận Zalo – Digital Worker</b><span data-or-sub>Chiến dịch gửi qua Chốt Care từ GM Scanner · phản hồi tự cập nhật</span>
+  section.innerHTML = `<details open><summary><b>${esc(title)}</b><span data-or-sub>Chiến dịch gửi qua Chốt Care từ GM Scanner · phản hồi tự cập nhật</span>
    <span class="or-tools"><label><input type="checkbox" data-or-test> Gồm gửi thử</label><button type="button" data-or="reload">↻</button></span></summary>
    <p class="or-msg" role="status" aria-live="polite"></p><div class="or-kpis"></div>
    <div class="or-grid"><div><h4>Phản hồi cần xử lý</h4><div class="or-scroll"><table><thead><tr><th>Khách / Đối tác</th><th>Tin trả lời</th><th>Trạng thái</th></tr></thead><tbody data-or-replies></tbody></table></div></div>
-   <div><h4>Theo chiến dịch</h4><div class="or-scroll"><table><thead><tr><th>Chiến dịch</th><th>Số</th><th>Gửi OK</th><th>Phản hồi</th></tr></thead><tbody data-or-camps></tbody></table></div>
-   <h4>Theo mô hình kinh doanh</h4><div class="or-scroll"><table><thead><tr><th>Mô hình</th><th>Số</th><th>Phản hồi</th><th>Tỷ lệ</th></tr></thead><tbody data-or-models></tbody></table></div></div></div>
+   <div><div><h4>Theo chiến dịch</h4><div class="or-scroll"><table><thead><tr><th>Chiến dịch</th><th>Số</th><th>Gửi OK</th><th>Phản hồi</th></tr></thead><tbody data-or-camps></tbody></table></div></div>
+   <div><h4>Theo mô hình kinh doanh</h4><div class="or-scroll"><table><thead><tr><th>Mô hình</th><th>Số</th><th>Phản hồi</th><th>Tỷ lệ</th></tr></thead><tbody data-or-models></tbody></table></div></div></div></div>
    <details class="or-com"><summary>💰 Chính sách hoa hồng đối tác (AI dùng khi trả lời đối tác)</summary><table><thead><tr><th>Dịch vụ</th><th>Hoa hồng (đ)</th><th>Đơn vị</th><th></th></tr></thead><tbody data-or-com></tbody></table>
    <div class="or-com-actions"><button type="button" data-or="com-add">＋ Thêm dòng</button><button type="button" data-or="com-save" class="primary">Lưu chính sách</button></div></details></details>`;
   place(section);

@@ -35,41 +35,41 @@
 #digitalWorker .zm-feed li{font-size:13px;line-height:1.45}
 
 /* Tiếp cận Zalo: bảng chuyển thành thẻ */
-#digitalWorker .or-panel{margin:12px 0}
-#digitalWorker .or-panel>details>summary{padding:10px 12px;font-size:15px}
-#digitalWorker .or-panel [data-or-sub]{flex-basis:100%;font-size:12px}
-#digitalWorker .or-panel .or-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 12px}
-#digitalWorker .or-panel .or-kpis div{padding:8px 10px}
-#digitalWorker .or-panel .or-kpis b{font-size:20px}
-#digitalWorker .or-panel .or-kpis small{font-size:11px}
-#digitalWorker .or-panel .or-grid{grid-template-columns:minmax(0,1fr);padding:6px 12px 12px}
-#digitalWorker .or-panel .or-grid>div{min-width:0}
-#digitalWorker .or-panel h4{font-size:14px;margin:12px 0 6px}
-#digitalWorker .or-panel .or-scroll{max-height:none;overflow:visible;border:0}
-#digitalWorker .or-panel .table-zoom-controls{display:none!important}
-#digitalWorker .or-panel .or-scroll table{zoom:1!important;font-size:13px}
-#digitalWorker .or-panel .or-scroll :is(table,tbody,tr,td){display:block;width:auto}
-#digitalWorker .or-panel .or-scroll thead{display:none}
-#digitalWorker .or-panel .or-scroll tr{border:1px solid #d5e3f3;border-radius:10px;background:#fff!important;padding:8px 10px;margin-bottom:8px}
-#digitalWorker .or-panel .or-scroll td{border:0;padding:3px 0;font-size:13px;white-space:normal;overflow-wrap:anywhere;min-width:0}
-#digitalWorker .or-panel .or-scroll td b{font-size:13px}
-#digitalWorker .or-panel .or-scroll small{font-size:11.5px}
-#digitalWorker .or-panel .or-sla{display:inline-block;margin:0 0 4px}
-#digitalWorker .or-panel [data-or-replies] td+td{border-top:1px dashed #e1eaf5;padding-top:6px;margin-top:4px}
-#digitalWorker .or-panel [data-or-replies] :is(select,input){display:block;width:100%;min-width:0;max-width:100%;min-height:40px;margin:0 0 6px}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:first-child{grid-column:1/-1;margin-bottom:4px}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child){background:#f3f8fe;border-radius:6px;padding:4px 8px;font-weight:700}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child)::before{display:block;font-size:11px;font-weight:600;color:#6b819b}
-#digitalWorker .or-panel [data-or-camps] td:nth-child(2)::before{content:'Số'}
-#digitalWorker .or-panel [data-or-camps] td:nth-child(3)::before{content:'Gửi OK'}
-#digitalWorker .or-panel [data-or-camps] td:nth-child(4)::before{content:'Phản hồi'}
-#digitalWorker .or-panel [data-or-models] td:nth-child(2)::before{content:'Số'}
-#digitalWorker .or-panel [data-or-models] td:nth-child(3)::before{content:'Phản hồi'}
-#digitalWorker .or-panel [data-or-models] td:nth-child(4)::before{content:'Tỷ lệ'}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td[colspan]{grid-column:1/-1;background:none;font-weight:400}
-#digitalWorker .or-panel :is([data-or-camps],[data-or-models]) td[colspan]::before{content:none}
-#digitalWorker .or-panel .or-com{margin:0 12px 12px}
-#digitalWorker .or-panel .or-com table{font-size:12.5px}
-#digitalWorker .or-panel .or-com input{min-width:0}
+#channels .or-panel{margin:12px 0}
+#channels .or-panel>details>summary{padding:10px 12px;font-size:15px}
+#channels .or-panel [data-or-sub]{flex-basis:100%;font-size:12px}
+#channels .or-panel .or-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 12px}
+#channels .or-panel .or-kpis div{padding:8px 10px}
+#channels .or-panel .or-kpis b{font-size:20px}
+#channels .or-panel .or-kpis small{font-size:11px}
+#channels .or-panel .or-grid{grid-template-columns:minmax(0,1fr);padding:6px 12px 12px}
+#channels .or-panel .or-grid>div{min-width:0}
+#channels .or-panel h4{font-size:14px;margin:12px 0 6px}
+#channels .or-panel .or-scroll{max-height:none;overflow:visible;border:0}
+#channels .or-panel .table-zoom-controls{display:none!important}
+#channels .or-panel .or-scroll table{zoom:1!important;font-size:13px}
+#channels .or-panel .or-scroll :is(table,tbody,tr,td){display:block;width:auto}
+#channels .or-panel .or-scroll thead{display:none}
+#channels .or-panel .or-scroll tr{border:1px solid #d5e3f3;border-radius:10px;background:#fff!important;padding:8px 10px;margin-bottom:8px}
+#channels .or-panel .or-scroll td{border:0;padding:3px 0;font-size:13px;white-space:normal;overflow-wrap:anywhere;min-width:0}
+#channels .or-panel .or-scroll td b{font-size:13px}
+#channels .or-panel .or-scroll small{font-size:11.5px}
+#channels .or-panel .or-sla{display:inline-block;margin:0 0 4px}
+#channels .or-panel [data-or-replies] td+td{border-top:1px dashed #e1eaf5;padding-top:6px;margin-top:4px}
+#channels .or-panel [data-or-replies] :is(select,input){display:block;width:100%;min-width:0;max-width:100%;min-height:40px;margin:0 0 6px}
+#channels .or-panel :is([data-or-camps],[data-or-models]) tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px}
+#channels .or-panel :is([data-or-camps],[data-or-models]) td:first-child{grid-column:1/-1;margin-bottom:4px}
+#channels .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child){background:#f3f8fe;border-radius:6px;padding:4px 8px;font-weight:700}
+#channels .or-panel :is([data-or-camps],[data-or-models]) td:not(:first-child)::before{display:block;font-size:11px;font-weight:600;color:#6b819b}
+#channels .or-panel [data-or-camps] td:nth-child(2)::before{content:'Số'}
+#channels .or-panel [data-or-camps] td:nth-child(3)::before{content:'Gửi OK'}
+#channels .or-panel [data-or-camps] td:nth-child(4)::before{content:'Phản hồi'}
+#channels .or-panel [data-or-models] td:nth-child(2)::before{content:'Số'}
+#channels .or-panel [data-or-models] td:nth-child(3)::before{content:'Phản hồi'}
+#channels .or-panel [data-or-models] td:nth-child(4)::before{content:'Tỷ lệ'}
+#channels .or-panel :is([data-or-camps],[data-or-models]) td[colspan]{grid-column:1/-1;background:none;font-weight:400}
+#channels .or-panel :is([data-or-camps],[data-or-models]) td[colspan]::before{content:none}
+#channels .or-panel .or-com{margin:0 12px 12px}
+#channels .or-panel .or-com table{font-size:12.5px}
+#channels .or-panel .or-com input{min-width:0}
 }

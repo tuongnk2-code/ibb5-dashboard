@@ -1,6 +1,7 @@
 // KÊNH KHAI THÁC – Radar nhà mới · Doanh nghiệp mới · Hàng xóm vừa lắp · Chiến dịch tự học · Đối tác & link
 import { getSession } from './auth.js';
 import './growth.css';
+import { installOutreachPanel } from './outreachPanel.js';
 import { GROWTH_TABS, PARTNER_KIND, ITEM_STATUS, SLOTS, clusterCells, MATCH_LABEL } from './growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from './growthProvinces.js';
 
@@ -63,7 +64,20 @@ export function renderGrowth(section, profile) {
   }).join('')}</select>`;
   const statusSelect = (val, attr) => `<select ${attr}>${Object.entries(ITEM_STATUS).map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 
+  // Zalo - Maps: bảng chiến dịch + phản hồi (nền sáng, không dùng kiểu .gr nền tối của các kênh khác)
+  let zalo = null;
+  function showZalo(on) {
+    section.classList.toggle('gr', !on);
+    for (const el of section.querySelectorAll(':scope > .gr-head, :scope > [data-gr-msg], :scope > [data-gr-body]')) el.hidden = on;
+    if (zalo) zalo.box.hidden = !on;
+    if (!on) return;
+    if (zalo) return zalo.panel.reload();
+    const box = document.createElement('div'); section.append(box);
+    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 Zalo - Maps') };
+  }
   async function show(t) {
+    showZalo(t === 'zalo');
+    if (t === 'zalo') { tab = t; body.innerHTML = ''; return; }
     if (t !== tab) body.innerHTML = '';   // không để nội dung kênh cũ dưới tên kênh mới
     tab = t; msg('Đang tải…'); $('[data-gr-title]').textContent = GROWTH_TABS.find(([k]) => k === t)[1];
     try { if (t === 'business') await loadBusiness(); else cache[t] = await api(t); if (tab === t) { msg(''); draw(); } } catch (e) { if (tab === t) { opened = null; msg(e.message, true); } }   // bấm lại kênh trên menu là tải lại
@@ -80,6 +94,7 @@ export function renderGrowth(section, profile) {
   // ---------- RADAR NHÀ MỚI ----------
   async function drawRadar(d) {
     if (!satellite) satellite = await fetch('/radar/vetinh.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (tab !== 'radar') return;   // đã chuyển sang kênh khác trong lúc tải
     const clusters = satellite ? clusterCells(satellite.cells).slice(0, 40) : [];
     const sat = new Map(d.items.filter(i => i.kind === 'satellite').map(i => [i.ext_id, i]));
     const news = d.items.filter(i => i.kind === 'news').sort((a, b) => (b.score - a.score) || String(b.published_at).localeCompare(String(a.published_at)));
@@ -310,6 +325,6 @@ export function renderGrowth(section, profile) {
     try { const { partner } = await api('', { op: 'partner', ...f }); await navigator.clipboard.writeText(partner.link).catch(() => {}); msg('Đã tạo link và sao chép: ' + partner.link); show('partners'); } catch (e) { msg(e.message, true); }
   });
   // Mỗi kênh là một mục con trên menu: #channels/<kênh>. main.js báo 'ibb5:page' mỗi lần đổi trang.
-  const open = () => { const [page, t] = location.hash.slice(1).split('/'); if (page !== 'channels' || t === opened || !GROWTH_TABS.some(([k]) => k === t)) return; opened = t; show(t); };
+  const open = () => { const [page, t] = location.hash.slice(1).split('/'); if (page !== 'channels' || (t === opened && t !== 'zalo') || !GROWTH_TABS.some(([k]) => k === t)) return; opened = t; show(t); };
   window.addEventListener('ibb5:page', open); open();
 }
