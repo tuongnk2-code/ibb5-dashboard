@@ -3,10 +3,6 @@
 #digitalWorker{overflow-x:hidden}
 #digitalWorker button{font-size:14px}
 #digitalWorker .dw-heading p{font-size:13px}
-#digitalWorker .dw-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#digitalWorker .dw-actions button{padding:9px 8px}
-#digitalWorker .dw-command textarea{min-height:64px}
-#digitalWorker .dw-toolbar label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
 
 /* AI Zalo Maps */
 #digitalWorker .zm-office{margin-left:0;margin-right:0;border-radius:14px}
