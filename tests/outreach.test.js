@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cleanCampaign, cleanContact, cleanCommission, outreachIngest } from '../api/_outreach.js';
+import { mergeContact, stripReactions, cleanCampaign, cleanContact, cleanCommission, outreachIngest } from '../api/_outreach.js';
 
 const KEY = 'k'.repeat(40);
 function fakeAdmin(existing = []) {
@@ -81,4 +81,23 @@ test('cleanCommission validates rows', () => {
   assert.deepEqual(cleanCommission([{ service: 'Internet Only', amount: 300000 }]), [{ service: 'Internet Only', amount: 300000, unit: 'Dịch vụ' }]);
   assert.throws(() => cleanCommission([{ service: '', amount: 1 }]));
   assert.throws(() => cleanCommission([{ service: 'x', amount: -5 }]));
+});
+
+test('thả cảm xúc không tính là phản hồi, không đè tin nhắn thật', () => {
+  const T1 = '2026-12-19T02:00:00.000Z', T2 = '2026-12-19T05:00:00.000Z', base = { ccId: 1, phone: '0905642245', zaloAccount: 'A' };
+  const inc = (replyText, at = T2, replyCount = 1) => cleanContact({ ...base, firstReplyAt: Date.parse(at), lastReplyAt: Date.parse(at), replyText, replyCount });
+  assert.deepEqual(stripReactions('alo | [chat.reaction]'), { text: 'alo', reacted: true });
+  assert.deepEqual(stripReactions('[sticker]'), { text: '[sticker]', reacted: false });
+  const none = mergeContact(inc('[chat.reaction]'), undefined, T2);
+  assert.deepEqual([none.status, none.last_reply_at, none.first_reply_at, none.reply_count, none.reply_text], ['sent', null, null, 0, '']);
+  assert.equal('reacted' in none, false);   // không phải cột trong bảng
+  // dòng cũ đã lỡ ghi lượt thả cảm xúc → tự trả về "đã gửi"
+  assert.equal(mergeContact(inc('[chat.reaction]'), { status: 'replied', reply_text: '[chat.reaction]', reply_count: 1, first_reply_at: T2, last_reply_at: T2 }, T2).status, 'sent');
+  // đã nhắn thật trước đó → giữ nguyên tin và giờ (không nhắc lại 5/10/15 phút)
+  const real = { status: 'replied', reply_text: 'cho xin giá', reply_count: 2, first_reply_at: T1, last_reply_at: T1, zalo_account: 'A' };
+  const k = mergeContact(inc('[chat.reaction]', T2, 3), real, T2);
+  assert.deepEqual([k.status, k.reply_text, k.last_reply_at, k.reply_count], ['replied', 'cho xin giá', T1, 2]);
+  assert.equal(mergeContact(inc('cho xin giá | [chat.reaction]'), real, T2).last_reply_at, T1);
+  // tin nhắn mới thật vẫn tính như cũ; trạng thái TP đã đặt được giữ
+  assert.deepEqual([mergeContact(inc('ok em'), real, T2).last_reply_at, mergeContact(inc('[chat.reaction]'), { ...real, status: 'won' }, T2).status], [T2, 'won']);
 });

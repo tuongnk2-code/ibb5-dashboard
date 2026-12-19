@@ -61,14 +61,35 @@ export function cleanCampaign(c) {
     sent_success: int(c.sentSuccess), sent_failed: int(c.sentFailed), cc_status: Number.isInteger(c.ccStatus) ? c.ccStatus : null };
 }
 
+// Khách chỉ thả cảm xúc (Chốt Care ghi "[chat.reaction]") không phải là phản hồi (anh Tường chốt 19/12/2026).
+// GM Scanner nối các tin mới bằng " | ": bỏ phần thả cảm xúc, giữ lại tin nhắn thật.
+const REACTION = '[chat.reaction]';
+export function stripReactions(text) {
+  const parts = String(text || '').split(' | '), real = parts.filter(p => p.trim() !== REACTION);
+  return { text: real.join(' | '), reacted: real.length < parts.length };
+}
+// Ghép dữ liệu mới với dòng đang lưu. Lượt thả cảm xúc không tạo phản hồi, không tính giờ nhắc lại và không đè tin nhắn thật trước đó.
+export function mergeContact({ reacted, ...r }, o, now) {
+  const keep = o && !AUTO_STATUS.has(o.status);   // trạng thái Trưởng phòng đã cập nhật (đồng ý / đã giao / ký HĐ / không quan tâm) không bị ghi đè
+  const hadReply = o?.last_reply_at && !(o.reply_text === REACTION && (o.reply_count || 0) <= 1);
+  if (reacted && !r.reply_text) {
+    const prev = hadReply ? { reply_text: o.reply_text || '', first_reply_at: o.first_reply_at, last_reply_at: o.last_reply_at, reply_count: o.reply_count || 0, zalo_account: o.zalo_account || '' }
+      : { reply_text: '', first_reply_at: null, last_reply_at: null, reply_count: 0, zalo_account: '' };
+    return { ...r, ...prev, status: keep ? o.status : hadReply ? 'replied' : 'sent', updated_at: now };
+  }
+  return { ...r, status: keep ? o.status : r.last_reply_at ? 'replied' : 'sent', first_reply_at: o?.first_reply_at || r.first_reply_at,
+    last_reply_at: reacted && hadReply && o.reply_text === r.reply_text ? o.last_reply_at : r.last_reply_at,
+    reply_count: Math.max(o?.reply_count || 0, r.reply_count), updated_at: now };
+}
+
 export function cleanContact(c) {
   const ccId = ccIdOf(c?.ccId), phone = phoneOf(c?.phone);
   if (!ccId || !phone) throw Error('Liên hệ thiếu mã chiến dịch hoặc SĐT di động.');
-  const first = iso(c.firstReplyAt), last = iso(c.lastReplyAt) || first;
+  const first = iso(c.firstReplyAt), last = iso(c.lastReplyAt) || first, { text, reacted } = stripReactions(c.replyText);
   return { campaign_id: campaignIdOf(c), phone, place_id: str(c.placeId, 200) || null, name: str(c.name, 200), category: str(c.category, 150),
     model: str(c.model, 100), offer: str(c.offer, 200), address: str(c.address, 300), ward: str(c.ward, 150), province: str(c.province, 150),
     maps_url: /^https:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(c.mapsUrl || '') ? str(c.mapsUrl, 600) : '',
-    first_reply_at: first, last_reply_at: last, reply_count: int(c.replyCount) ?? (last ? 1 : 0), reply_text: str(c.replyText, 1000), zalo_account: str(c.zaloAccount, 100) };
+    first_reply_at: first, last_reply_at: last, reply_count: int(c.replyCount) ?? (last ? 1 : 0), reply_text: str(text, 1000), zalo_account: str(c.zaloAccount, 100), reacted };
 }
 
 async function keyCaller(req, admin) {
@@ -118,14 +139,9 @@ async function ingestCore(req, res, admin, ownerId, aiOverride) {
     for (let i = 0; i < rows.length; i += 500) {
       const part = rows.slice(i, i + 500);
       const ids = [...new Set(part.map(r => r.campaign_id))];
-      const old = checked(await admin.from('outreach_contacts').select('campaign_id,phone,status,first_reply_at,reply_count').in('campaign_id', ids).in('phone', part.map(r => r.phone)));
+      const old = checked(await admin.from('outreach_contacts').select('campaign_id,phone,status,reply_text,first_reply_at,last_reply_at,reply_count,zalo_account').in('campaign_id', ids).in('phone', part.map(r => r.phone)));
       const byKey = new Map(old.map(o => [o.campaign_id + '|' + o.phone, o]));
-      const up = part.map(r => {
-        const o = byKey.get(r.campaign_id + '|' + r.phone);
-        // Trạng thái Trưởng phòng đã cập nhật (đồng ý / đã giao / ký HĐ / không quan tâm) không bị ghi đè.
-        const status = o && !AUTO_STATUS.has(o.status) ? o.status : r.last_reply_at ? 'replied' : 'sent';
-        return { ...r, status, first_reply_at: o?.first_reply_at || r.first_reply_at, reply_count: Math.max(o?.reply_count || 0, r.reply_count), updated_at: now };
-      });
+      const up = part.map(r => mergeContact(r, byKey.get(r.campaign_id + '|' + r.phone), now));
       checked(await admin.from('outreach_contacts').upsert(up, { onConflict: 'campaign_id,phone' }));
       saved += up.length;
     }
