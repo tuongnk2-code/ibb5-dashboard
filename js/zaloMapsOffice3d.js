@@ -120,12 +120,39 @@ function link(id, a, b, col, late) {
     <circle r="4.5" fill="#fff" stroke="${c}" stroke-width="2"><animateMotion dur="${late ? 1.2 : 2.2}s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle></g>`;
 }
 
+// Chỗ đứng theo 3 bầy xếp chữ U, miệng chữ U hướng về Trưởng phòng / Dashboard (trục x: trái→phải, z: sau→trước):
+// Bầy 1 = cánh trái · Bầy 2 = đáy U phía sau · Bầy 3 = cánh phải. Chỉ thấy 1 bầy (theo quyền xem) → đứng 1 hàng ngang ở đáy U.
+export const TEAM_COLOR = { 1: '#60a5fa', 2: '#34d399', 3: '#f472b6' };
+export function uSeats(staff) {
+  const STEP = 1.8, COL = 3.2, BACK = 3.8, FRONT = 2.2;    // mỗi cánh 2 cột so le: bước dọc, khoảng cách 2 cột; đáy U; z của người đầu cánh
+  const by = { 0: [], 1: [], 2: [], 3: [] };
+  for (const d of staff) by[[1, 2, 3].includes(d.team) ? d.team : 0].push(d);
+  const single = [1, 2, 3].filter(t => by[t].length).length === 1;
+  const armL = single ? [] : by[1], armR = single ? [] : by[3], back = single ? [...by[1], ...by[2], ...by[3]] : by[2];
+  const len = Math.max(4, armL.length - 1, armR.length - 1) * STEP;
+  const armX = Math.max(10.6, (back.length - 1) / 2 * BACK + 4.8), z0 = FRONT - len, zBack = z0 - 1.8;   // armX: tim cánh
+  const seats = [], zones = [];
+  const row = (list, z) => list.forEach((d, i) => seats.push({ d, x: (i - (list.length - 1) / 2) * BACK, z, rot: 0 }));
+  const zone = (list, x, z, w, depth, lx, lz) => list.length && zones.push({ team: list[0].team, n: list.length, x, z, w, depth, lx, lz });
+  for (const [list, side] of [[armL, -1], [armR, 1]]) {
+    const step = list.length > 1 ? Math.min(2.4, len / (list.length - 1)) : 0;   // 2 cánh dài bằng nhau dù lệch quân số
+    list.forEach((d, i) => seats.push({ d, x: side * (armX + (list.length > 1 ? (i % 2 ? -COL : COL) / 2 : 0)), z: FRONT - i * step, rot: -side * Math.PI / 4 }));
+    const depth = Math.max(0, list.length - 1) * step + 2.2;
+    zone(list, side * armX, FRONT + 1.1 - depth / 2, COL + 2.6, depth, side * armX, FRONT + 1.5);
+  }
+  row(back, zBack);
+  zone(back, 0, zBack, Math.max(0, back.length - 1) * BACK + 2.8, 2.4, 0, zBack + 1.7);
+  row(by[0], zBack + 4.6);                                 // người chưa thuộc bầy nào: hàng riêng trong lòng chữ U
+  return { seats, zones, armX: armX + COL / 2, zBack, front: FRONT };
+}
+
 // desks: dữ liệu officeData.desks · stateOf: deskState · kpi: [[giá trị, nhãn]] lên bảng tường
 export function office3d(desks, stateOf, kpi = []) {
   const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
-  const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(staff.length * 1.6)))), rows = Math.ceil(staff.length / cols) || 1;
-  const gx = 3.7, gy = 3.7, SIDE = 7, x0 = SIDE + 0.6, y0 = 2.6;
-  const W = x0 + cols * gx + SIDE - 0.6, D = y0 + rows * gy + 5.2, H = 4.4;
+  const U = uSeats(staff), K = 1.3, SIDE = 7, x0 = SIDE + 0.6, y0 = 2.6;
+  const inW = 2 * U.armX * K + 3.4, inD = (U.front - U.zBack) * K, midX = x0 + inW / 2;
+  const W = x0 + inW + SIDE - 0.6, D = y0 + inD + 4.6, H = 4.4;
+  const ux = x => midX + x * K, uy = z => y0 + 0.5 + (z - U.zBack) * K;
   let out = `<defs>
     <linearGradient id="zm3-floor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22324a"/><stop offset="1" stop-color="#121c2b"/></linearGradient>
     <linearGradient id="zm3-wallA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a3e"/><stop offset="1" stop-color="#2a3d58"/></linearGradient>
@@ -155,7 +182,7 @@ export function office3d(desks, stateOf, kpi = []) {
     out += poly([[0.03, y1 + 0.3, 3.0], [0.03, y1 + 1.4, 3.4], [0.03, y1 + 1.4, 3.2], [0.03, y1 + 0.3, 2.8]], '#8ec5ff2e');
   }
   // bảng KPI trên tường sau
-  const bw = Math.min(8, cols * gx * 0.8), bx = x0 + (cols * gx - bw) / 2;
+  const bw = Math.min(8, inW * 0.8), bx = x0 + (inW - bw) / 2;
   out += poly([[bx - 0.1, 0.01, 1.9], [bx + bw + 0.1, 0.01, 1.9], [bx + bw + 0.1, 0.01, 4.0], [bx - 0.1, 0.01, 4.0]], '#22d3ee', 'opacity=".25" filter="url(#zm3-glow)"');
   out += poly([[bx, 0.02, 2.0], [bx + bw, 0.02, 2.0], [bx + bw, 0.02, 3.9], [bx, 0.02, 3.9]], '#0f1826', 'stroke="#3b4f6b" stroke-width="2"');
   const colors = ['#f472b6', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa'];
@@ -175,10 +202,14 @@ export function office3d(desks, stateOf, kpi = []) {
     out += `<circle cx="${px}" cy="${py - 16}" r="17" fill="#2f9e66"/><circle cx="${px - 9}" cy="${py - 27}" r="11" fill="#3cb878"/><circle cx="${px + 9}" cy="${py - 25}" r="10" fill="#36ad70"/>`;
   }
   // vị trí bàn & trung tâm
-  const items = staff.map((d, i) => ({ d, x: x0 + (i % cols) * gx, y: y0 + Math.floor(i / cols) * gy, big: false }));
-  boss.forEach((d, i) => items.push({ d, x: x0 + cols * gx * 0.18 + i * 3.4, y: D - 3.9, big: true }));
-  const midY = a => y0 + rows * gy * a;
-  const HP = { maps: [SIDE / 2 - 0.3, midY(0.22)], import: [SIDE / 2 - 0.3, midY(0.78)], chotcare: [W - SIDE / 2 + 0.3, midY(0.22)], topzalo: [W - SIDE / 2 + 0.3, midY(0.78)], reply: [x0 + cols * gx * 0.68, D - 2.6] };
+  for (const z of U.zones) {
+    const c = TEAM_COLOR[z.team], a = ux(z.x - z.w / 2), b = ux(z.x + z.w / 2), e = uy(z.z - z.depth / 2), f = uy(z.z + z.depth / 2);
+    out += poly([[a, e], [b, e], [b, f], [a, f]], c + '12', `stroke="${c}80" stroke-dasharray="6 6"`) + zoneTxt(a + 0.1, f + 0.5, `BẦY ${z.team} · ${z.n} người`, c);
+  }
+  const items = U.seats.map(s => ({ d: s.d, x: ux(s.x) - 1.05, y: uy(s.z) - 0.55, big: false }));
+  boss.forEach((d, i) => items.push({ d, x: midX - 5 + i * 3.4, y: D - 4.4, big: true }));
+  const midY = a => y0 + inD * a;
+  const HP = { maps: [SIDE / 2 - 0.3, midY(0.22)], import: [SIDE / 2 - 0.3, midY(0.78)], chotcare: [W - SIDE / 2 + 0.3, midY(0.22)], topzalo: [W - SIDE / 2 + 0.3, midY(0.78)], reply: [midX + 3.2, D - 3.6] };
   const count = {}, waitTotal = desks.reduce((s, d) => s + (d.waiting || 0) + (d.late || 0), 0);
   const links = [];
   for (const it of items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + 1; links.push({ ...l, it }); }
@@ -193,7 +224,7 @@ export function office3d(desks, stateOf, kpi = []) {
   out += drawn.map(x => x.body).join('');
   // đường liên kết: nguồn dữ liệu → bàn, bàn → công cụ gửi, trung tâm phản hồi → bàn
   out += links.map((l, i) => {
-    const w = l.it.big ? 2.6 : 2.1, dk = P(l.it.x + w / 2, l.it.y + 0.4, 1.1), hb = P(HP[l.hub][0], HP[l.hub][1], 0.9);
+    const w = l.it.big ? 2.6 : 2.1, dk = P(l.it.x + w / 2, l.it.y + 0.4, 1.1), hb = HP[l.hub] && P(HP[l.hub][0], HP[l.hub][1], 0.9);
     if (l.hub === 'assign') { const s = posOf(l.to); return s ? link('zm3l' + i, dk, P(s.x + 1.05, s.y + 0.4, 1.1), ASSIGN_COLOR, l.late) : ''; }   // TP giao việc → nhân sự
     if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
     const toDesk = l.hub === 'maps' || l.hub === 'import';

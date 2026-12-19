@@ -147,3 +147,24 @@ test('Thống kê gom theo cấu trúc bầy của dashboard', async () => {
   assert.match(html, /TỔNG PHÒNG/);
   assert.ok(html.indexOf('Bầy 1') < html.indexOf('Bầy 3'));
 });
+
+test('uSeats: 3 bầy xếp chữ U, không trùng chỗ, không sót người', async () => {
+  const { uSeats } = await import('../js/zaloMapsOffice3d.js');
+  const { STAFF_ROSTER } = await import('../js/staffRoster.js');
+  const staff = STAFF_ROSTER.map(p => ({ id: p.acc, acc: p.acc, team: p.team }));
+  const { seats, zones } = uSeats(staff), of = t => seats.filter(s => s.d.team === t);
+  assert.equal(new Set(seats.map(s => s.d.id)).size, staff.length);
+  for (const z of zones) assert.equal(z.n, staff.filter(s => s.team === z.team).length);
+  assert.ok(of(1).every(s => s.x < Math.min(...of(2).map(b => b.x))));
+  assert.ok(of(3).every(s => s.x > Math.max(...of(2).map(b => b.x))));
+  assert.ok(of(2).every(s => s.z < Math.min(...[...of(1), ...of(3)].map(b => b.z))));
+  for (const a of seats) for (const b of seats) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2);
+  assert.equal(uSeats(staff.filter(s => s.team === 3)).seats.length, of(3).length);   // trưởng bầy chỉ thấy bầy mình
+  assert.equal(uSeats([{ id: 'x', team: null }]).seats.length, 1);
+});
+
+test('office3d (bản dự phòng) không lỗi khi Trưởng phòng đang giao việc', () => {
+  const svg = office3d([{ id: 'a', acc: 'A', team: 1, role: 'staff', today: {} }, { id: 'm', acc: 'TP', role: 'manager', today: {}, assigns: [{ id: 'a', n: 1 }] }], () => ({ cls: 'idle', label: 'x' }));
+  assert.match(svg, /zm3-link/);
+  assert.doesNotMatch(svg, /NaN|undefined/);
+});

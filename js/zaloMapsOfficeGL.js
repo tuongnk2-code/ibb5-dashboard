@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, linksOf, ASSIGN_COLOR } from './zaloMapsOffice3d.js';
+import { HUBS, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 
@@ -23,42 +23,23 @@ export const shortAcc = a => {
   return /^[A-Za-z0-9._-]+$/.test(s) ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
 };
 
-// Bố cục vòng cung: robot nhân sự đứng thành các hàng cung, quay mặt về trung tâm Dashboard ở phía trước.
-// Trái = nguồn dữ liệu (Google Maps, Nạp data) · phải = công cụ gửi (Chốt Care, Top Zalo) · giữa trước = Dashboard + Trưởng phòng
+// Bố cục chữ U theo 3 bầy (uSeats): cánh trái = Bầy 1, đáy phía sau = Bầy 2, cánh phải = Bầy 3; Trưởng phòng + Dashboard ở miệng chữ U.
+// Ngoài cùng trái = nguồn dữ liệu (Google Maps, Nạp data) · phải = công cụ gửi (Chốt Care, Top Zalo)
 function layout(desks, pipe) {
-  const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
-  const SPAN = 1.0, R0 = 8, DR = 3.8, GAP = 2.9, SIDE = 7;
-  const rows = [];
-  for (let left = staff.length, r = 0; left > 0; r++) {
-    const R = R0 + r * DR, cap = Math.floor(2 * SPAN * R / GAP) + 1, n = Math.min(cap, left);
-    rows.push({ R, n }); left -= n;
-  }
-  const Rmax = rows.length ? rows[rows.length - 1].R : R0;
-  const items = [];
-  let k = 0;
-  rows.forEach(({ R, n }, ri) => {
-    // hàng sau lệch nửa bước so với hàng trước để tên không đứng thẳng hàng che nhau
-    const span = n === 1 ? 0 : SPAN * (ri % 2 ? 0.96 : 1);
-    for (let i = 0; i < n; i++) {
-      const a = n === 1 ? 0 : -span + 2 * span * i / (n - 1);
-      items.push({ d: staff[k++], x: R * Math.sin(a), z: -R * Math.cos(a), big: false });
-    }
-  });
-  const xs = Rmax * Math.sin(SPAN), hx = xs + 5.2, zmin = -Rmax - 3.6, zmax = pipe ? 11.5 : 4.4;
-  const dash = [1.8, 0.9];
-  boss.forEach((d, i) => items.push({ d, x: -3.2 - i * 2.8, z: 1.2, big: true }));
-  const HP = { maps: [-hx, -Rmax * 0.72], import: [-hx, -Rmax * 0.2], chotcare: [hx, -Rmax * 0.72], topzalo: [hx, -Rmax * 0.2], reply: dash };
+  const boss = desks.filter(d => d.role === 'manager'), U = uSeats(desks.filter(d => d.role !== 'manager'));
+  const SIDE = 7, hx = U.armX + 5.4, zmin = U.zBack - 2.8, zmax = pipe ? 11.5 : 5;
+  const items = U.seats.map(s => ({ ...s, big: false })), zones = U.zones;
+  const dash = [2.4, 0.9], zAt = a => U.front + (U.zBack - U.front) * a;
+  boss.forEach((d, i) => items.push({ d, x: -2.8 - i * 2.8, z: 1.2, rot: 0.35, big: true }));
+  const HP = { maps: [-hx, zAt(0.82)], import: [-hx, zAt(0.3)], chotcare: [hx, zAt(0.82)], topzalo: [hx, zAt(0.3)], reply: dash };
   const W = 2 * (hx + SIDE / 2), D = zmax - zmin, cz = (zmin + zmax) / 2;
-  for (const it of items) {
-    it.z -= cz;
-    // nhân sự quay mặt về Dashboard; Trưởng phòng quay ra phía trước
-    it.rot = it.big ? 0.35 : Math.atan2(dash[0] - it.x, dash[1] - cz - it.z);
-  }
+  for (const it of items) it.z -= cz;
+  for (const z of zones) { z.z -= cz; z.lz -= cz; }
   for (const key in HP) HP[key] = [HP[key][0], HP[key][1] - cz];
   // dây chuyền kênh tự động: dải phía trước phòng
   const PZ = 8.2 - cz, step = Math.min(6.2, (W - 8) / 6);
   const PS = { src: [-2.5 * step, PZ], scan: [-1.5 * step, PZ], load: [-0.5 * step, PZ], assign: [0.5 * step, PZ], radar: [1.7 * step, PZ], partners: [2.7 * step, PZ] };
-  return { W, D, SIDE, items, HP, PS, PZ, cz };
+  return { W, D, SIDE, items, zones, HP, PS, PZ, cz };
 }
 
 
@@ -299,6 +280,13 @@ export function createOfficeGL(host, { onDesk } = {}) {
     disposeGroup(dyn); dyn = new THREE.Group(); scene.add(dyn); anim = []; movers = [];
     // bảng KPI nổi phía sau
     dyn.add(label(kpi.slice(0, 5).map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join(''), 'zm-gl-kpi', new THREE.Vector3(0, 6.6, -L.D / 2 - 0.2)));
+    // thảm màu + tên từng bầy
+    for (const z of L.zones) {
+      const c = TEAM_COLOR[z.team], geo = new THREE.PlaneGeometry(z.w, z.depth);
+      const p = new THREE.Mesh(geo, glow(c, { opacity: 0.1 })); p.rotation.x = -Math.PI / 2; p.position.set(z.x, 0.012, z.z); dyn.add(p);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.6 })); e.rotation.x = -Math.PI / 2; e.position.set(z.x, 0.014, z.z); dyn.add(e);
+      dyn.add(label(`<span style="color:${c}">BẦY ${z.team} · ${z.n} người</span>`, 'zm-gl-zone', new THREE.Vector3(z.lx, 0.1, z.lz)));
+    }
     const count = {}, links = [];
     for (const it of L.items) for (const l of linksOf(it.d)) { if (hide.has(l.hub) || (l.hub === 'reply' && hide.has(l.from))) continue; count[l.hub] = (count[l.hub] || 0) + (l.hub === 'reply' ? l.n : 1); links.push({ ...l, it }); }
     for (const k of Object.keys(HUBS)) {
@@ -327,7 +315,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
     // lùi camera đủ để thấy cả phòng theo tỉ lệ khung
     const fitW = lay.W / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(0.6, camera.aspect);
     const fitD = lay.D / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    const r = Math.max(fitW * 1.15, fitD) * 0.98, dir = new THREE.Vector3(-0.12, 0.62, 0.78).normalize();
+    const r = Math.max(fitW * 1.15, fitD * 1.14) * 0.98, dir = new THREE.Vector3(-0.12, 0.62, 0.78).normalize();
     camera.position.copy(dir.multiplyScalar(r)); controls.target.set(0, 0, 0.5); controls.target.set(0, 0, 0.5); controls.update();
   }
   function rotate(deg) {
