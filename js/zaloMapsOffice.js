@@ -61,7 +61,8 @@ export const HERO_BOT = `<svg class="zm-hero" viewBox="0 0 120 132" width="62" h
    <path d="M19 60 Q20 75 40 74" fill="none" stroke="url(#zmhB)" stroke-width="3" stroke-linecap="round"/><circle cx="42" cy="74" r="3.5" fill="#1d5fe0"/>
   </g>
  </g></svg>`;
-export function installZaloMapsOffice(root, place) {
+// viewOnly: CTV chỉ xem – không có thẻ kết nối máy/Telegram, nhật ký và danh sách khách
+export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   const section = document.createElement('section');
   section.className = 'zm-office';
   section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true">${HERO_BOT}</div>
@@ -77,6 +78,7 @@ export function installZaloMapsOffice(root, place) {
    <div class="zm-list" data-zm-list-box hidden role="dialog" aria-modal="true" aria-label="Danh sách chi tiết"><div class="zm-list-card"><div class="zm-list-head"><h4 data-zm-list-title></h4><button type="button" data-zm="list-close" aria-label="Đóng">✕ Đóng</button></div><div class="zm-list-body" data-zm-list-body></div></div></div>
    <details class="zm-feed-wrap" open data-zm-feedbox><summary>Nhật ký hoạt động</summary><ul class="zm-feed" data-zm-feed></ul></details>`;
   place(section);
+  if (viewOnly) section.querySelectorAll('[data-zm-me],[data-zm-feedbox]').forEach(el => { el.style.display = 'none'; });
   const $ = s => section.querySelector(s), msg = t => { $('.zm-msg').textContent = t; };
   let data = null, loading = false, timer = null, secret = null, tab = '3d', pop = null, scanMap = null, statsData = null;
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -109,8 +111,8 @@ export function installZaloMapsOffice(root, place) {
     const sum = k => desks.reduce((s, d) => s + (d.today[k] || 0), 0);
     const wait = desks.reduce((s, d) => s + (d.waiting || 0), 0);
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
-      .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" title="Bấm để xem danh sách"><b>${v}</b><span>${l}</span></button>`).join('');
-    drawMe();
+      .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" ${viewOnly && (i === 1 || i === 4) ? 'disabled' : 'title="Bấm để xem danh sách"'}><b>${v}</b><span>${l}</span></button>`).join('');
+    if (!viewOnly) drawMe();
     $('[data-zm-floor]').innerHTML = groupByTeam(desks).map(g => `<h6 class="zm-floor-team">${esc(teamLabel(g.team))} · ${g.rows.length} người · ${g.rows.filter(d => d.device?.online).length} máy trực tuyến</h6>` + g.rows.map(deskCard).join('')).join('');
     const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
     draw3d(desks, kpi);

@@ -9,9 +9,11 @@ const checked=r=>{if(r.error)throw r.error;return r.data;};
 export function createWarehouseHandler(authenticate=requireManager){return async(req,res)=>{
  res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});const mode=req.query?.mode;if(mode==='outreach-ingest')return outreachIngest(req,res);if(mode==='tg')return telegramWebhook(req,res).catch(e=>{console.error('tg:',e.code||e.message);res.status(200).json({ok:false});});if(mode==='device')return deviceApi(req,res,{ingest:deviceIngest,growthLookup:growthLookupResult});if(mode==='gt')return growthPublic(req,res);if(mode==='gtick')return growthCron(req,res);
  try{
-  // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự (trừ CTV) dùng được, dữ liệu lọc theo người trong từng hàm
-  if(mode==='growth'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);return await growthUser(req,res,a.admin,a.caller);}
-  if(mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);return await(mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
+  // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự dùng được, dữ liệu lọc theo người trong từng hàm.
+  // CTV chỉ XEM Nhân sự số: GET văn phòng/thống kê/địa bàn và trạng thái kênh; không thao tác, không danh sách khách.
+  const ctvView=req.method==='GET'&&((mode==='zm'&&[undefined,'','stats','map'].includes(req.query.view))||(mode==='growth'&&req.query.view==='pipeline'));
+  if(mode==='growth'){const a=await requireProfile(req,{allowCtv:ctvView});if(a.error)return fail(a.status,a.error);return await growthUser(req,res,a.admin,a.caller);}
+  if(mode==='zm'||mode==='outreach'){const a=await requireProfile(req,{allowCtv:ctvView});if(a.error)return fail(a.status,a.error);return await(mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
   const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');
   if(req.method==='GET'){
    const q=req.query||{};if(q.id){if(!uuid(q.id))return fail(400,'Mã hồ sơ không hợp lệ.');const record=checked(await admin.from('lead_warehouse').select('*').eq('id',q.id).maybeSingle());if(!record)return fail(404,'Không tìm thấy hồ sơ.');const history=checked(await admin.from('lead_warehouse_history').select('revision,action,actor_id,created_at').eq('lead_id',q.id).order('revision',{ascending:false}).limit(30));return res.status(200).json({record,history});}

@@ -162,7 +162,7 @@ async function partnersOf(admin, caller, kind) {
 
 export async function growthUser(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
-  if (caller.role === 'ctv') return fail(403, 'CTV không dùng mục này.');
+  if (caller.role === 'ctv' && !(req.method === 'GET' && req.query?.view === 'pipeline')) return fail(403, 'CTV không dùng mục này.');
   if (req.method === 'GET') {
     const view = String(req.query?.view || 'radar'), ppl = await people(admin, caller);
     if (view === 'radar' || view === 'business') {

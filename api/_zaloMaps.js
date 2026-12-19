@@ -344,8 +344,7 @@ export function sendingActive(c, now = Date.now()) {
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
-  // Toàn bộ nhân sự (trừ CTV) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
-  if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
+  // Toàn bộ nhân sự và CTV (chỉ xem) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
   const ids = profiles.map(p => p.id);
   const [devices, links, camps, events] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
@@ -389,7 +388,8 @@ export async function officeData(admin, caller) {
   const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', team: teamOf({ acc: accs[c.owner_id] }), name: c.name, tool: c.tool, source: c.source || 'maps',
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-  return { isManager, desks, campaigns, events: events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
+  // Nhật ký có tên khách hàng → không gửi cho CTV
+  return { isManager, desks, campaigns, events: caller.role === 'ctv' ? [] : events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, watch: isWatch(d), online: isWatch(d) ? watchOnline(d) : online(d) })),
     rules: REPLY_RULES_LINES,
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };
@@ -547,8 +547,7 @@ export function rangeOf(q = {}) {
 }
 async function scopeProfiles(admin, caller, q) {
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
-  if (caller.role === 'ctv') profiles = profiles.filter(p => p.id === caller.id);
-  else if (/^team:\d$/.test(String(q.who || ''))) { const n = Number(String(q.who).slice(5)); profiles = profiles.filter(p => teamOf(p) === n); }   // 1 bầy
+  if (/^team:\d$/.test(String(q.who || ''))) { const n = Number(String(q.who).slice(5)); profiles = profiles.filter(p => teamOf(p) === n); }   // 1 bầy
   else if (q.who) profiles = profiles.filter(p => p.id === String(q.who));
   return profiles;
 }
@@ -673,7 +672,7 @@ export function territoryOf(sessions, camps, contacts, accOf, teamOfId) {
 
 export async function mapData(admin, caller, q) {
   const r = rangeOf(q), profiles = await scopeProfiles(admin, caller, q), ids = profiles.map(p => p.id);
-  const people = caller.role !== 'ctv' ? (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name, team: teamOf(p) })) : [];
+  const people = (await scopeProfiles(admin, caller, {})).map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name, team: teamOf(p) }));
   if (!ids.length) return { range: r, people, sessions: [], areas: [] };
   const acc = Object.fromEntries(profiles.map(p => [p.id, p.acc || p.full_name]));
   const late = new Date(Date.parse(r.end) + 8 * 3600e3).toISOString();
@@ -706,7 +705,7 @@ export async function mapData(admin, caller, q) {
   // trả về toạ độ cho bản đồ nhiệt, không trả mã nhận dạng
   for (const s of sessions) s.points = (s.points || []).filter(p => p[0] != null).map(p => [p[0], p[1]]);
   sessions.sort((a, b) => Date.parse(b.finished_at || b.started_at) - Date.parse(a.finished_at || a.started_at));
-  const who = String(q.who || ''), scopeLabel = caller.role === 'ctv' ? 'Của tôi' : /^team:\d$/.test(who) ? 'Bầy ' + who.slice(5) : who ? (people.find(p => p.id === who)?.acc || 'Nhân sự') : 'Cả phòng';
+  const who = String(q.who || ''), scopeLabel = /^team:\d$/.test(who) ? 'Bầy ' + who.slice(5) : who ? (people.find(p => p.id === who)?.acc || 'Nhân sự') : 'Cả phòng';
   return { range: r, isManager: caller.role === 'manager', people, sessions, areas, dup, scopeLabel };
 }
 

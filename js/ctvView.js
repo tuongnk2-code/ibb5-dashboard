@@ -1,7 +1,7 @@
 import './responsive.js';
 import './sidebarGroups.css';
 
-const pages = { scripts: 'Kịch bản gợi ý', regulations: 'Quy trình quy định', channelDocuments: 'Tài liệu kênh bán' };
+const pages = { scripts: 'Kịch bản gợi ý', regulations: 'Quy trình quy định', channelDocuments: 'Tài liệu kênh bán', digitalWorker: 'Nhân sự số' };
 
 // CTV never bootstraps the operational dashboard or fetches its datasets.
 export async function renderCtvView() {
@@ -48,6 +48,7 @@ export async function renderCtvView() {
       const work = (id === 'scripts'
         ? import('./salesPlaybook.js').then(module => module.renderSalesPlaybook(root))
         : id === 'channelDocuments' ? import('./channelDocuments.js').then(module => module.renderChannelDocuments(root))
+        : id === 'digitalWorker' ? import('./zaloMapsOffice.js').then(module => { root.replaceChildren(); module.installZaloMapsOffice(root, section => root.append(section), { viewOnly: true }); })
         : import('./regulations.js').then(module => module.renderRegulations(root)))
         .catch(() => { loaded.delete(id); root.textContent = 'Chưa tải được nội dung. Anh/chị tải lại trang để thử lại.'; });
       loaded.set(id, work);

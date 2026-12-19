@@ -37,6 +37,11 @@ test('CTV is denied business APIs, allowed only the document route; manager can 
     assert.equal(output.code, 200); assert.deepEqual(reads, ['eq.qms:2-SEL.0.0.1-QT/KD/HDCV/FTEL']);
     const library=res();await sync({...request,query:{document:'sales-channels'}},library);assert.equal(library.code,200);assert.equal(library.body.canUpload,false);
     const uploadDenied=res();await sync({...request,method:'POST',body:{kind:'channel-document',action:'prepare'}},uploadDenied);assert.equal(uploadDenied.code,403);
+    // Nhân sự số: CTV không thao tác, không xem danh sách khách / mục khác
+    const { default: warehouse } = await import('../api/lead-warehouse.js');
+    for (const [method, query] of [['POST', { mode: 'zm' }], ['GET', { mode: 'zm', view: 'contacts' }], ['GET', { mode: 'outreach' }], ['GET', { mode: 'outreach', view: 'stats' }], ['GET', { mode: 'growth', view: 'business' }], ['GET', { mode: 'growth' }], ['POST', { mode: 'growth', view: 'pipeline' }], ['GET', {}]]) {
+      const out = res(); await warehouse({ ...request, method, query, body: { op: 'device-key' } }, out); assert.equal(out.code, 403, method + JSON.stringify(query));
+    }
     const { default: users } = await import('../api/admin-users.js');
     const body = { username: 'ctv.test', password: 'test-password', full_name: 'CTV Test', role: 'ctv', acc: 'DNG.Vypv' };
     const denied = res(); await users({ ...request, method: 'POST', body }, denied); assert.equal(denied.code, 403);
