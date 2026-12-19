@@ -17,7 +17,6 @@
 .zm-dev i{width:8px;height:8px;border-radius:50%;background:#8899b3;display:inline-block}.zm-dev i.on{background:#34d399;box-shadow:0 0 6px #34d399}
 .zm-secret{width:100%;background:#0008;border-radius:8px;padding:7px 9px;font-size:12.5px}.zm-secret code{background:#ffd16626;color:#ffd166;padding:2px 6px;border-radius:5px;font-size:13px;word-break:break-all}
 .zm-secret small{display:block;color:#bcd2f2;margin-top:3px}.zm-secret a{color:#8ec5ff}
-.zm-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;padding:12px 16px;background:repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 38px),repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 38px)}
 .zm-desk{position:relative;background:linear-gradient(180deg,#1b4683,#163a6e);border:1px solid #ffffff2b;border-radius:12px;padding:10px 8px 8px;text-align:center;box-shadow:0 6px 0 #0b1f40}
 .zm-desk>b{display:block;font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zm-desk>small{display:block;font-size:11px;color:#bcd2f2;min-height:28px}
@@ -228,7 +227,6 @@
 .zt-scope{color:#ffd166;font-weight:700}
 .zm-stats tr.zm-team-h td{background:#1e3a66;color:#ffd166;font-weight:800;text-align:left;padding:5px 8px;letter-spacing:.3px}
 .zm-stats tr.zm-team-t th,.zm-stats tr.zm-team-t td{background:#ffffff10;font-weight:800}
-.zm-floor-team{grid-column:1/-1;margin:6px 0 0;color:#ffd166;font-size:12.5px;font-weight:800;border-bottom:1px solid #ffffff22;padding-bottom:3px}
 .zm-rules ul{margin:4px 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:#dbe8fb}
 .zm-rules small{color:#ffd166;margin-left:8px}
 .zm-rules{grid-column:1/-1;display:block}

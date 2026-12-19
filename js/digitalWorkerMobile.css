@@ -28,7 +28,7 @@
 #digitalWorker .zm-card select{padding:5px 8px;min-height:38px;width:auto;max-width:65%}
 #digitalWorker .zm-card button,#digitalWorker .zm-card a{font-size:13px}
 #digitalWorker .zm-rules{font-size:13px}
-#digitalWorker .zm-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 12px;border-bottom:0}
+#digitalWorker .zm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 12px;border-bottom:0}
 #digitalWorker .zm-tabs button{border-radius:9px;border-bottom:1px solid #ffffff26;font-size:13px;padding:8px 6px;line-height:1.25}
 #digitalWorker .zm-3d{padding:4px 0 0}
 #digitalWorker .zm-feed-wrap summary{font-size:14px}

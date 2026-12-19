@@ -4,7 +4,7 @@ import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
 import { office3d } from './zaloMapsOffice3d.js';
 import { CHANNELS, channelStates } from './growthModel.js';
-import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap , groupByTeam, teamLabel } from './zaloMapsReports.js';
+import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Number(v || 0).toLocaleString('vi-VN');
 const TOOL = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
@@ -70,9 +70,8 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
    <div class="zm-me" data-zm-me></div>
-   <nav class="zm-tabs" role="tablist">${[['3d', '🏢 Văn phòng 3D'], ['grid', '▦ Dạng lưới'], ['stats', '📊 Thống kê'], ['map', '🗺 Địa bàn khai thác']].map(([k, l]) => `<button type="button" role="tab" data-zm-tab="${k}"${k === '3d' ? ' class="on" aria-selected="true"' : ''}>${l}</button>`).join('')}</nav>
+   <nav class="zm-tabs" role="tablist">${[['3d', '🏢 Văn phòng 3D'], ['stats', '📊 Thống kê'], ['map', '🗺 Địa bàn khai thác']].map(([k, l]) => `<button type="button" role="tab" data-zm-tab="${k}"${k === '3d' ? ' class="on" aria-selected="true"' : ''}>${l}</button>`).join('')}</nav>
    <div data-zm-view="3d"><div class="zm-ch" data-zm-ch></div><div class="zm-3d" data-zm-3d></div><div class="zm-3d-pop" data-zm-pop hidden></div></div>
-   <div data-zm-view="grid" hidden><div class="zm-floor" data-zm-floor></div></div>
    <div data-zm-view="stats" hidden><div data-zm-range="stats"></div><div class="zm-report" data-zm-stats></div></div>
    <div data-zm-view="map" hidden><div data-zm-range="map"></div><div data-zm-mapbox></div></div>
    <div class="zm-list" data-zm-list-box hidden role="dialog" aria-modal="true" aria-label="Danh sách chi tiết"><div class="zm-list-card"><div class="zm-list-head"><h4 data-zm-list-title></h4><button type="button" data-zm="list-close" aria-label="Đóng">✕ Đóng</button></div><div class="zm-list-body" data-zm-list-body></div></div></div>
@@ -113,7 +112,6 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" ${viewOnly && (i === 1 || i === 4) ? 'disabled' : 'title="Bấm để xem danh sách"'}><b>${v}</b><span>${l}</span></button>`).join('');
     if (!viewOnly) drawMe();
-    $('[data-zm-floor]').innerHTML = groupByTeam(desks).map(g => `<h6 class="zm-floor-team">${esc(teamLabel(g.team))} · ${g.rows.length} người · ${g.rows.filter(d => d.device?.online).length} máy trực tuyến</h6>` + g.rows.map(deskCard).join('')).join('');
     const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
     draw3d(desks, kpi);
     if (pop) showPop(pop);
