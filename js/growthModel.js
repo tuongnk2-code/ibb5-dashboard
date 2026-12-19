@@ -184,7 +184,9 @@ export function mapsMatch(item, place) {
   const a = houseAddr(item.place), b = houseAddr(place.address);
   const sameStreet = !!a && !!b && a.street === b.street, sameHouse = sameStreet && a.no === b.no && sameWard;
   if (hit >= 0.99 && (sameWard || sameStreet)) return { score, level: 'high' };
-  if (sameHouse && !/vĩnh viễn/i.test(place.status || '')) return { score, level: 'addr' };
+  // Cao ốc/chung cư nhiều đơn vị chung số nhà: SĐT trên Maps thường là của tòa nhà, không phải của DN
+  const shared = /(^|[^a-z])(tang|lau|toa nha|toa|can ho|chung cu|building|tower|plaza)([^a-z]|$)/.test(toKey(item.place));
+  if (sameHouse && !shared && !/vĩnh viễn/i.test(place.status || '')) return { score, level: 'addr' };
   return { score, level: 'none' };
 }
 export const MATCH_LABEL = { high: 'Khớp chắc', addr: 'Đúng địa chỉ', medium: 'Khớp tên', low: 'Gần đúng', none: 'Không thấy' };

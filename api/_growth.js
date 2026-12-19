@@ -39,27 +39,59 @@ export async function refreshNews(admin, fetcher = fetch) {
   await markRefreshed(admin, 'growth_refresh_news', { n: rows.length });
   return rows.length;
 }
-export async function refreshBusinesses(admin, fetcher = fetch, maxPages = 6, maxDetail = 60, province = 'Da-Nang') {
+// Đọc trang nguồn có giãn nhịp; nguồn chặn (429) hoặc lỗi thì BÁO LỖI để lượt sau đọc lại, không coi là "không có DN mới"
+function sourceReader(fetcher) {
+  const gap = fetcher === fetch ? 600 : 0; let next = 0;
+  return async url => {
+    const wait = next - Date.now(); next = Math.max(Date.now(), next) + gap;
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    const r = await fetcher(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+    if (r.status === 404) return '';
+    if (r.status >= 400) throw new Error('nguồn trả lỗi ' + r.status);
+    return r.text();
+  };
+}
+const dayAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+// Danh sách DN mới của 1 tỉnh: lưu ngay từng trang. Dừng khi gặp trang đã có đủ – nhưng chỉ khi lần trước đã đọc trọn (growth_cover);
+// lần trước dở dang thì đọc tiếp qua các trang đã có, tới khi hết DN thành lập trong 7 ngày.
+export async function refreshBusinesses(admin, fetcher = fetch, { maxPages = 40, province = 'Da-Nang', deep = false, deadline = Infinity } = {}) {
   if (!PROVINCE_BY[province]) throw new Error('Tỉnh không hợp lệ');
-  const cutoff = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);   // nguồn trộn cả DN cũ: chỉ lấy DN thành lập trong 60 ngày
-  const get = async url => (await fetcher(url, { headers: UA, signal: AbortSignal.timeout(15000) })).text();
-  const fresh = [];
-  for (let p = 1; p <= maxPages; p++) {                    // đọc lần lượt các trang mới nhất, dừng khi cả trang đã có
-    let list; try { list = parseBusinessList(await get('https://infodoanhnghiep.com/' + province + '/' + (p > 1 ? 'trang-' + p + '/' : ''))); } catch { break; }
-    if (!list.length) break;
+  const cutoff = dayAgo(60), recent = dayAgo(deep ? 30 : 7), get = sourceReader(fetcher);   // nguồn trộn cả DN cũ: chỉ lấy DN thành lập trong 60 ngày
+  const key = 'growth_cover_' + province, full = !deep && !!(await getSetting(admin, key))?.full;
+  let added = 0;
+  for (let p = 1; p <= maxPages; p++) {
+    if (Date.now() > deadline) throw new Error('hết giờ, lượt sau đọc tiếp');
+    const list = parseBusinessList(await get('https://infodoanhnghiep.com/' + province + '/' + (p > 1 ? 'trang-' + p + '/' : '')));
+    if (!list.length) { if (p === 1) throw new Error('trang nguồn trống'); break; }
     const have = new Set(checked(await admin.from('growth_items').select('ext_id').eq('kind', 'business').in('ext_id', list.map(b => b.mst))).map(r => r.ext_id));
-    const add = list.filter(b => !have.has(b.mst) && !fresh.some(f => f.mst === b.mst));
-    fresh.push(...add.filter(b => b.founded ? b.founded >= cutoff : maxPages <= 6));
-    if (!add.length && maxPages <= 6) break;
-    if (maxPages > 6) await new Promise(r => setTimeout(r, 500));
+    const add = [...new Map(list.filter(b => !have.has(b.mst) && (!b.founded || b.founded >= cutoff)).map(b => [b.mst, b])).values()];
+    if (add.length) {
+      if (full && !added) await setSetting(admin, key, { full: false, at: new Date().toISOString() });   // dở dang cho tới khi đọc xong
+      // nguồn không ghi ngày thành lập (chi nhánh, DN vừa lên): lấy ngày hệ thống ghi nhận để vẫn hiện trong danh sách và được tra Maps
+      checked(await admin.from('growth_items').upsert(add.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
+        province, score: businessPriority(b), info: { industry: null, founded: b.founded, branch: b.branch }, published_at: b.founded ? new Date(b.founded + 'T00:00:00+07:00').toISOString() : new Date().toISOString() })), { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
+      added += add.length;
+    }
+    if (full ? !add.length : !list.some(b => b.founded >= recent)) break;
   }
-  const todo = fresh.slice(0, maxDetail);
-  for (let i = 0; i < todo.length; i += 4)                 // ngành chính: 4 trang/lượt, lịch sự với trang nguồn
-    await Promise.all(todo.slice(i, i + 4).map(async b => { try { b.industry = parseIndustry(await get(b.url)); } catch { b.industry = null; } }));
-  if (todo.length) checked(await admin.from('growth_items').upsert(todo.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
-    province, score: businessPriority(b), info: { industry: b.industry, founded: b.founded, branch: b.branch }, published_at: b.founded ? new Date(b.founded + 'T00:00:00+07:00').toISOString() : null })), { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
-  await markRefreshed(admin, 'growth_refresh_business', { n: todo.length, province });
-  return todo.length;
+  await setSetting(admin, key, { full: true, at: new Date().toISOString() });
+  await markRefreshed(admin, 'growth_refresh_business', { n: added, province });
+  return added;
+}
+// Ngành chính: đọc trang chi tiết của DN chưa có ngành. Trả về true khi đã đọc hết.
+export async function fillIndustry(admin, slugs, fetcher = fetch, deadline = Infinity) {
+  const get = sourceReader(fetcher);
+  for (;;) {
+    const rows = checked(await admin.from('growth_items').select('id,title,url,info').eq('kind', 'business').in('province', slugs).is('info->>industry', null).is('info->>detail', null).order('published_at', { ascending: false }).limit(60));
+    if (!rows.length) return true;
+    for (let i = 0; i < rows.length; i += 4) {
+      if (Date.now() > deadline) return false;
+      await Promise.all(rows.slice(i, i + 4).map(async r => {
+        const industry = parseIndustry(await get(r.url));
+        checked(await admin.from('growth_items').update({ info: { ...(r.info || {}), industry, detail: true }, score: businessPriority({ name: r.title, industry }) }).eq('id', r.id));
+      }));
+    }
+  }
 }
 
 export async function getSetting(admin, key) { return checked(await admin.from('growth_settings').select('value').eq('key', key).maybeSingle())?.value ?? null; }
@@ -88,8 +120,8 @@ async function autoLookup(admin, slugs) {
   const last = checked(await admin.from('zm_commands').select('result,done_at').eq('profile_id', dev.profile_id).eq('type', 'lookup').eq('status', 'done').gte('done_at', new Date(Date.now() - 60 * 60e3).toISOString()).order('done_at', { ascending: false }).limit(1))[0];
   if (last && last.result?.ok === false) return { wait: 'captcha' };   // Google hỏi captcha: nghỉ 1 giờ, không tra dồn
   const rows = checked(await admin.from('growth_items').select('id,title,place,ward,province,info').eq('kind', 'business').in('province', slugs)
-    .gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString()).is('info->maps', null).order('published_at', { ascending: false }).limit(120));
-  const todo = rows.filter(r => !r.info?.branch).slice(0, 40);
+    .gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString()).is('info->maps', null).eq('info->>branch', 'false').order('published_at', { ascending: false }).limit(40));
+  const todo = rows;
   if (!todo.length) return { done: true };
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, type: 'lookup', args: { items: todo.map(lookupArg), auto: true } }));
   return { queued: todo.length };
@@ -109,11 +141,23 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
       const x = st.slots[s.key] ||= { queue: [...slugs], found: {}, started: new Date(now).toISOString() };
       while (x.queue.length && Date.now() - t0 < budget) {
         const slug = x.queue[0];
-        try { x.found[slug] = await refreshBusinesses(admin, fetcher, 4, 60, slug); } catch (e) { x.found[slug] = -1; console.error('growth tick', slug, e.message); }
-        x.queue.shift(); await setSetting(admin, 'growth_daily', st);
+        try { x.found[slug] = await refreshBusinesses(admin, fetcher, { province: slug, deadline: t0 + budget }); x.queue.shift(); }
+        catch (e) {                                          // nguồn chặn/lỗi: giữ tỉnh trong hàng đợi, lượt sau (3 phút) đọc lại; quá 8 lần thì bỏ qua và ghi lỗi
+          console.error('growth tick', slug, e.message);
+          const n = (x.tries ||= {})[slug] = (x.tries[slug] || 0) + 1;
+          if (n >= 8) { x.found[slug] = -1; x.queue.shift(); }
+          await setSetting(admin, 'growth_daily', st); break;
+        }
+        await setSetting(admin, 'growth_daily', st);
       }
       if (x.queue.length) { out.push(s.key + ': đang quét nguồn'); break; }
       x.crawled ||= new Date().toISOString();
+      if (!x.detail) {
+        const ok = await fillIndustry(admin, slugs, fetcher, t0 + budget).catch(e => { console.error('growth detail:', e.message); return false; });
+        x.detailTries = (x.detailTries || 0) + 1;
+        if (!ok && x.detailTries < 20) { out.push(s.key + ': đang đọc ngành chính'); break; }
+        x.detail = new Date().toISOString();
+      }
       if (x.looked) continue;
       const r = await autoLookup(admin, slugs);
       x.lookup = { ...r, at: new Date().toISOString() };
@@ -176,16 +220,17 @@ export async function growthUser(req, res, admin, caller) {
       const kind = view === 'radar' ? 'news' : 'business', key = 'growth_refresh_' + (view === 'radar' ? 'news' : 'business');
       const off = await channelsOff(admin), prov = String(req.query?.province || '');
       if (view === 'radar' && !off.includes('radar') && (await staleSince(admin, key) > REFRESH_MS || req.query?.refresh)) await refreshNews(admin).catch(e => console.error('growth refresh:', e.message));
-      if (view === 'business' && req.query?.refresh && caller.role === 'manager' && PROVINCE_BY[prov]) await refreshBusinesses(admin, fetch, req.query.refresh === 'backfill' ? 15 : 4, req.query.refresh === 'backfill' ? 120 : 60, prov).catch(e => console.error('growth refresh:', e.message));
+      if (view === 'business' && req.query?.refresh && caller.role === 'manager' && PROVINCE_BY[prov]) await refreshBusinesses(admin, fetch, { province: prov, deep: req.query.refresh === 'backfill', deadline: Date.now() + 40000 }).catch(e => console.error('growth refresh:', e.message));
       const kinds = view === 'radar' ? ['news', 'satellite'] : ['business'];
-      let q = admin.from('growth_items').select('*').in('kind', kinds).order('published_at', { ascending: false, nullsFirst: false }).limit(view === 'radar' ? 200 : 5000);
+      let q = admin.from('growth_items').select('*').in('kind', kinds).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false });
       if (view === 'business') {
         const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query?.from || '') ? req.query.from : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
         q = q.gte('published_at', new Date(from + 'T00:00:00+07:00').toISOString());
         const list = prov.split(',').filter(s => PROVINCE_BY[s]);
         if (list.length) q = q.in('province', list);
       }
-      const items = checked(await q);
+      const items = [];                                      // máy chủ dữ liệu trả tối đa 1.000 dòng/lần → đọc nối trang, không để thiếu DN khi xem toàn quốc
+      for (let at = 0, max = view === 'radar' ? 200 : 6000; at < max; at += 1000) { const part = checked(await q.range(at, Math.min(at + 1000, max) - 1)); items.push(...part); if (part.length < 1000) break; }
       for (const i of items) if (i.kind === 'news') i.place = newsPlace(i.title) || null;   // tính lại từ tiêu đề: tin cũ lưu sai tên khu cũng hiện đúng
       if (view === 'business') {
         const counts = checked(await admin.rpc('growth_province_counts', { p_since: new Date(Date.now() - 30 * 864e5).toISOString() }).then(r => r, () => ({ data: [] }))) || [];

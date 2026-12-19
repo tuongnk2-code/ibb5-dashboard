@@ -140,6 +140,7 @@ export function renderGrowth(section, profile) {
       const x = st?.date === today ? st.slots?.[s.key] : null;
       const txt = !x ? (hr < s.hour ? 'chưa tới giờ' : 'đang chờ lượt chạy') : x.looked ? `xong · ${n(x.total)} DN · 📞 ${n(x.phones)}`
         : x.queue?.length ? `đang quét nguồn ${provincesOfSlot(s.key).length - x.queue.length}/${provincesOfSlot(s.key).length} tỉnh`
+        : !x.detail && x.crawled ? 'đang đọc ngành chính'
         : x.lookup?.wait === 'device' ? '⚠ đợi máy TP mở GM Scanner để tra Maps' : x.lookup?.wait === 'captcha' ? '⚠ Google hỏi captcha – nghỉ 1 giờ' : 'đang tra Google Maps';
       return `<span class="gr-sched${x?.looked ? ' ok' : ''}">⏰ ${esc(s.label)}: <b>${txt}</b>${d.isManager && !x?.looked ? ` <button type="button" data-gr-run="${s.key}" title="Chạy ngay ca này, không đợi lịch">▶ Chạy ngay</button>` : ''}</span>`;
     }).join('');

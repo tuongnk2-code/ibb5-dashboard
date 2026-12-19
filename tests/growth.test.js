@@ -70,7 +70,7 @@ test('Tra Maps: lưu kết quả GM Scanner, địa điểm không khớp ghi "k
 
 // Cơ sở dữ liệu giả trong bộ nhớ (đủ cho các truy vấn của lịch quét)
 function memDb(tables) {
-  const get = (o, k) => k.includes('->') ? k.split('->').reduce((v, p) => v?.[p], o) : o[k];
+  const get = (o, k) => k.includes('->>') ? (v => v == null ? null : String(v))(k.split('->>').reduce((v, p) => v?.[p], o)) : k.includes('->') ? k.split('->').reduce((v, p) => v?.[p], o) : o[k];
   return { tables, rpc: async () => ({ data: [] }), from(name) {
     const T = (tables[name] ||= []); let rows = null, f = [], op = 'select', payload, lim = Infinity, single = false;
     const q = {
@@ -185,4 +185,36 @@ test('Radar: tên khu chỉ lấy tên riêng, không dính số tiền hay cả
     ['Đà Nẵng bàn giao 320 lô đất tái định cư Hòa Liên', 'tái định cư Hòa Liên'],
     ['Ngày 01/12/2026, đấu giá quyền sử dụng đất tại xã Chiên Đàn, TP Đà Nẵng', 'xã Chiên Đàn'],
   ]) assert.equal(newsPlace(title), want, title);
+});
+
+test('Quét DN: lượt trước dở dang thì đọc tiếp qua trang đã có; nguồn chặn 429 thì đọc lại, không ghi là 0 DN', async () => {
+  const { refreshBusinesses, growthTick, fillIndustry } = await import('../api/_growth.js');
+  const vn = d => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10).split('-').reverse().join('/');
+  const item = (m, d) => `<h3 class="company-name"><a href="https://infodoanhnghiep.com/thong-tin/C-${m}.html" title="x">CÔNG TY TNHH SỐ ${m}</a></h3><p>${d == null ? '' : vn(d)}</p><p>Mã số thuế: ${m}</p><p>Địa chỉ: 1 Lê Lợi, Phường X, Hà Nội</p></div><!-- /.company-item -->`;
+  const pages = { 1: [['0100000001', 1], ['0100000002', null]], 2: [['0100000003', 2]], 3: [['0100000004', 3]], 4: [['0100000005', 20]], 5: [['0100000006', 25]] };
+  let block = 0; const read = [];
+  const fetcher = async url => { if (block) return { status: 429, text: async () => '' }; if (url.includes('thong-tin')) return { status: 200, text: async () => '4711 Bán lẻ (Ngành chính)' }; const p = +(url.match(/trang-(\d+)/) || [0, 1])[1]; read.push(p); return { status: 200, text: async () => (pages[p] || []).map(x => item(...x)).join('') }; };
+  const db = memDb({ profiles: [], zm_devices: [], growth_settings: [], growth_items: [{ id: 1, kind: 'business', ext_id: '0100000001', info: { industry: {}, branch: false } }, { id: 2, kind: 'business', ext_id: '0100000002', info: { industry: {}, branch: false } }] });
+  assert.equal(await refreshBusinesses(db, fetcher, { province: 'Ha-Noi' }), 3);           // trang 1 đã có đủ nhưng chưa từng đọc trọn → vẫn đọc tiếp
+  assert.deepEqual(read.splice(0), [1, 2, 3, 4]);                                          // dừng khi hết DN trong 7 ngày
+  assert.equal(await refreshBusinesses(db, fetcher, { province: 'Ha-Noi' }), 0);
+  assert.deepEqual(read.splice(0), [1]);                                                   // đã đọc trọn → chỉ đọc trang đầu
+  pages[1].unshift(['0100000009', null]);
+  assert.equal(await refreshBusinesses(db, fetcher, { province: 'Ha-Noi' }), 1);
+  assert.ok(db.tables.growth_items.find(i => i.ext_id === '0100000009').published_at);      // không có ngày thành lập vẫn hiện và được tra
+  assert.equal(await fillIndustry(db, ['Ha-Noi'], fetcher), true);
+  assert.equal(db.tables.growth_items.find(i => i.ext_id === '0100000009').info.industry.code, '4711');
+  block = 1;
+  await assert.rejects(refreshBusinesses(db, fetcher, { province: 'Ha-Noi' }), /429/);
+  const now = Date.parse(new Date().toISOString().slice(0, 10) + 'T08:05:00+07:00');
+  await growthTick(db, { now, fetcher });
+  const st = db.tables.growth_settings.find(r => r.key === 'growth_daily').value.slots['08'];
+  assert.equal(st.queue.length, 11); assert.equal(st.crawled, undefined);
+});
+
+test('Tra Maps: cao ốc nhiều công ty chung số nhà → không lấy SĐT của tòa nhà', async () => {
+  const { mapsMatch } = await import('../js/growthModel.js');
+  const it = { title: 'CÔNG TY TNHH DDT GLOBAL', place: 'Tầng 46, Tòa nhà Bitexco Financial Tower, số 2 Hải Triều, Phường Sài Gòn, TP Hồ Chí Minh', ward: 'Phường Sài Gòn', province: 'TP-Ho-Chi-Minh' };
+  assert.equal(mapsMatch(it, { name: 'Bitexco Financial Tower', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'none');
+  assert.equal(mapsMatch(it, { name: 'DDT Global', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'high');
 });
