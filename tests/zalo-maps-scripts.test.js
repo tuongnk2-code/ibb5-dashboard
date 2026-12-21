@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanScript, tallyScripts, scriptsText, scriptDetail, scriptsForDevice } from '../api/_zaloMapsScripts.js';
+import { cleanCampaign } from '../api/_outreach.js';
+
+const S = [
+  { code: 1, name: 'Chào quán cà phê', audience: 'customer', channels: ['chot_care', 'top_zalo'], contents: ['Chào anh/chị', 'Dạ em chào'], active: true, note: '' },
+  { code: 2, name: 'Mời đối tác', audience: 'partner', channels: ['top_zalo'], contents: ['Mời hợp tác'], active: true, note: 'gửi kèm bảng hoa hồng' },
+  { code: 3, name: 'Cũ', audience: 'customer', channels: ['chot_care'], contents: ['x'], active: false, note: '' },
+];
+
+test('cleanScript keeps 1–3 non-empty contents, valid channels and audience', () => {
+  const r = cleanScript({ name: '  Chào  ', audience: 'old', channels: ['top_zalo', 'zalo_ca_nhan', 'top_zalo'], contents: ['', ' Nội dung A\r\ndòng 2 ', 'B', 'C', 'D'], note: 'n' });
+  assert.deepEqual(r, { name: 'Chào', audience: 'old', channels: ['top_zalo'], contents: ['Nội dung A\ndòng 2', 'B', 'C'], active: true, note: 'n' });
+  assert.equal(cleanScript({ name: 'a', audience: 'xyz', channels: ['chot_care'], contents: ['x'] }).audience, 'customer');
+  assert.throws(() => cleanScript({ name: '', channels: ['chot_care'], contents: ['x'] }), /tên/);
+  assert.throws(() => cleanScript({ name: 'a', channels: [], contents: ['x'] }), /kênh/);
+  assert.throws(() => cleanScript({ name: 'a', channels: ['chot_care'], contents: ['  '] }), /nội dung/);
+  assert.throws(() => cleanScript({ name: 'a', channels: ['chot_care'], contents: ['x'.repeat(2001)] }), /2000/);
+});
+
+test('tallyScripts counts campaigns, contacts and replies per script', () => {
+  const t = tallyScripts([{ id: 'cc-1', script_code: 1 }, { id: 'tz-2', script_code: 1 }, { id: 'cc-3', script_code: 2 }],
+    [{ campaign_id: 'cc-1', status: 'sent' }, { campaign_id: 'cc-1', status: 'replied' }, { campaign_id: 'tz-2', status: 'won' }, { campaign_id: 'cc-9', status: 'won' }]);
+  assert.deepEqual(t[1], { camps: 2, contacts: 3, replied: 2, agreed: 1, won: 1 });
+  assert.deepEqual(t[2], { camps: 1, contacts: 0, replied: 0, agreed: 0, won: 0 });
+});
+
+test('Telegram list shows only active scripts for the user tool', () => {
+  const cc = scriptsText(S, 'chot_care');
+  assert.match(cc, /1 · Chào quán cà phê \(2 bản thay phiên\)/);
+  assert.doesNotMatch(cc, /Mời đối tác|Cũ/);
+  const tz = scriptsText(S, 'top_zalo');
+  assert.match(tz, /2 · Mời đối tác/);
+  assert.match(scriptsText([], 'top_zalo'), /chưa có kịch bản/);
+  assert.match(scriptDetail(S[1], 'chot_care'), /không dùng cho Chốt Care/);
+  assert.match(scriptDetail(S[0], 'chot_care'), /Nội dung 2 —\nDạ em chào/);
+  assert.match(scriptDetail(undefined), /Không có kịch bản/);
+  assert.deepEqual(scriptsForDevice(S, 'chot_care').map(s => s.code), [1]);
+});
+
+test('cleanCampaign stores the script code from GM Scanner', () => {
+  const base = { ccId: 5, segment: 'customer', startedAt: Date.now() };
+  assert.equal(cleanCampaign({ ...base, scriptCode: 7 }).script_code, 7);
+  assert.equal(cleanCampaign({ ...base, scriptCode: '7' }).script_code, null);
+  assert.equal(cleanCampaign(base).script_code, null);
+});

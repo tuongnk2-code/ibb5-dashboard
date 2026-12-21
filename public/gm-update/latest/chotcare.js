@@ -87,6 +87,38 @@ function _ccCreateFromTemplate(templateId, name, phones) {
   })();
 }
 
+// Kho kịch bản IBB5: nội dung lấy từ kho; tài khoản gửi, khung giờ, giãn cách lấy từ kịch bản "CẤU HÌNH" của nhân viên
+// trên Chốt Care (tên có chữ "cấu hình"), không có thì từ kịch bản tin chữ mới nhất có tài khoản gửi. Không chép ảnh/album.
+function _ccCreateFromContent(contents, name, phones) {
+  return (async () => {
+    try {
+      const tok = (JSON.parse(localStorage.getItem('access') || 'null') || {}).value;
+      if (!tok) return { __error: 'Chốt Care chưa đăng nhập trên Chrome này. Mở care.chotnhanh.vn và đăng nhập.' };
+      const H = { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
+      const key = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+      const list = await (await fetch('/api/message/phone-number/category', { headers: H })).json();
+      const order = list.slice().sort((a, b) => (/cau hinh/.test(key(b.name)) - /cau hinh/.test(key(a.name))) || b.id - a.id).slice(0, 12);
+      let t = null;
+      for (const c of order) {
+        const d = await (await fetch('/api/message/phone-number/category?id_category=' + c.id, { headers: H })).json();
+        if (d && d.id && (d.accounts || []).length && d.type !== 'album' && d.type !== 'video') { t = d; break; }
+      }
+      if (!t) return { __error: 'Chưa có kịch bản nào trên Chốt Care để lấy cài đặt gửi. Tạo 1 kịch bản tên "CẤU HÌNH" trên Chốt Care (chọn tài khoản Zalo gửi, khung giờ, thời gian chờ), rồi gõ lại lệnh.' };
+      const body = {
+        id_category: null, name, phone_numbers: phones, contents: contents, images: [],
+        type: t.type, delay_time: t.delay_time, number_count: t.number_count, divide: !!t.divide,
+        split_attachment: !!t.split_attachment, id_accounts: t.accounts || [], from_time: t.from_time, to_time: t.to_time,
+      };
+      const r = await fetch('/api/message/phone-number/category/create-or-edit', { method: 'POST', headers: H, body: JSON.stringify(body) });
+      if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.error || j.message || j.detail || ''; } catch (e) { /* */ } return { __error: 'Chốt Care từ chối tạo kịch bản (HTTP ' + r.status + ') ' + m }; }
+      const after = await (await fetch('/api/message/phone-number/category', { headers: H })).json();
+      const made = after.filter(c => c.name === name).sort((a, b) => b.id - a.id)[0];
+      if (!made) return { __error: 'Đã gửi lệnh tạo nhưng không tìm thấy kịch bản "' + name + '" trên Chốt Care.' };
+      return { id: made.id, count: made.phone_numbers_count, accounts: (t.accounts || []).length, from: t.from_time, to: t.to_time, base: t.name };
+    } catch (e) { return { __error: 'Lỗi tạo kịch bản Chốt Care: ' + e.message }; }
+  })();
+}
+
 function _ccStartStop(ids, start) {
   return (async () => {
     try {
@@ -175,6 +207,7 @@ export const cc = {
   listScripts: () => inCc(_ccListScripts),
   accounts: () => inCc(_ccAccounts),
   createFromTemplate: (templateId, name, phones) => inCc(_ccCreateFromTemplate, [templateId, name, phones]),
+  createFromContent: (contents, name, phones) => inCc(_ccCreateFromContent, [contents, name, phones]),
   start: (ids) => inCc(_ccStartStop, [ids, true]),
   stop: (ids) => inCc(_ccStartStop, [ids, false]),
   stats: (id) => inCc(_ccStats, [id]),

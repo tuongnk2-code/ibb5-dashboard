@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
+import { listScripts, saveScript, scriptStats, scriptsText, scriptDetail, scriptsForDevice } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -104,9 +105,9 @@ export const HELP = [
   '',
   '📨 Gửi Zalo (Chốt Care hoặc Top Zalo)',
   '/congcu — xem / đổi công cụ gửi (vd: /congcu topzalo)',
-  '/kichban — kịch bản Chốt Care (Top Zalo: xem hướng dẫn soạn tin)',
-  '/gui <số phiên> doitac <kịch bản> khtn <kịch bản> → /xacnhan',
-  '   Top Zalo: /gui 1 khtn → nhận file danh sách để nhập vào Top Zalo',
+  '/kichban — Kho kịch bản IBB5 · /kichban <mã> — xem nội dung',
+  '/gui <số phiên> doitac <mã> khtn <mã> → /xacnhan',
+  '   vd: /gui 1 khtn 3 (Chốt Care chạy luôn; Top Zalo nhận file + nội dung)',
   '📥 Tự nạp data (không quét Maps)',
   'Chốt Care: tạo và chạy chiến dịch trên Chốt Care như thường – hệ thống tự nhận, tự báo phản hồi',
   'Top Zalo: gửi file Excel/CSV danh sách vào đây TRƯỚC khi nạp Top Zalo (gõ /nap để xem hướng dẫn)',
@@ -120,19 +121,6 @@ export const HELP = [
   'Số đã có người trong phòng nhắn trong 60 ngày sẽ tự được bỏ qua.',
 ].join('\n');
 
-export const TOPZALO_SCRIPT_HELP = [
-  '🟦 Bạn đang dùng TOP ZALO – không cần kịch bản Chốt Care, không cần đăng nhập Chốt Care.',
-  '',
-  '1️⃣ Soạn nội dung tin nhắn ngay trong Top Zalo (gửi thử vài số nội bộ trước).',
-  '2️⃣ Lấy danh sách số:',
-  '   • Từ phiên quét Maps: /gui 1 khtn (1 = phiên trong /lichsu) → /xacnhan → bot gửi file để nhập vào Top Zalo.',
-  '   • Data có sẵn: gửi file Excel/CSV vào đây trước khi nạp Top Zalo (gõ /nap xem chi tiết).',
-  '3️⃣ Chạy chiến dịch trên Top Zalo.',
-  '4️⃣ BẮT BUỘC bật máy "Theo dõi Top Zalo" (dashboard → Nhân Sự Số → Kết nối Top Zalo): khách nhắn trên Top Zalo tự đồng bộ về dashboard, khách trả lời tự nhắc 5/10/15 phút, nhắn lại khách là tự ghi nhận đã xử lý.',
-  '   Máy theo dõi tắt: dashboard báo "chưa đồng bộ". Tạm thời ghi tay: /phanhoi <SĐT> <nội dung>, xử lý xong /xong <SĐT>.',
-  '',
-  'Muốn đổi sang Chốt Care: /congcu chotcare',
-].join('\n');
 
 const NAP_HELP = [
   '📥 NẠP DATA CÓ SẴN',
@@ -204,11 +192,17 @@ export async function telegramWebhook(req, res, adminOverride) {
         : 'Chưa có máy GM Scanner nào. Vào dashboard → AI Zalo Maps → "Kết nối GM Scanner" để lấy mã.');
       return ok();
     }
-    // Top Zalo không dùng kịch bản Chốt Care: trả hướng dẫn ngay, không gọi máy / Chốt Care
-    if (cmd === '/kichban' && dev?.tool === 'top_zalo') { await reply(TOPZALO_SCRIPT_HELP); return ok(); }
+    // Kho kịch bản IBB5 (chung cả phòng, cả hai kênh): trả lời ngay từ máy chủ, không cần máy GM Scanner
+    const tool = dev?.tool === 'top_zalo' ? 'top_zalo' : 'chot_care';
+    if (cmd === '/kichban') {
+      const code = parseInt(args, 10), list = await listScripts(admin);
+      await reply(Number.isInteger(code) ? scriptDetail(list.find(s => s.code === code), tool) : scriptsText(list, tool));
+      return ok();
+    }
     if (cmd === '/quet' && !args) { await reply('Gõ ngành nghề và địa bàn, cách nhau dấu phẩy.\nvd: /quet quán cà phê, Thanh Khê, Đà Nẵng'); return ok(); }
     if (!online(dev)) { await reply(`🔌 GM Scanner của bạn đang mất kết nối (${dev ? ago(dev.last_seen) : 'chưa kết nối'}).\nKiểm tra: máy bật, Chrome mở, GM Scanner bật "Điều khiển từ xa".`); return ok(); }
     const c = DEVICE_COMMANDS[cmd](args);
+    if (cmd === '/gui') c.args.kho = scriptsForDevice(await listScripts(admin, { activeOnly: true }), tool);
     checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: c.type, args: c.args || {} }));
   } catch (e) {
     console.error('zalo-maps webhook:', e.code || e.message);
@@ -413,6 +407,11 @@ export async function zaloMapsUser(req, res, admin, caller) {
     if (q.view === 'stats') return res.status(200).json(await statsData(admin, caller, q));
     if (q.view === 'contacts') return res.status(200).json(await contactList(admin, caller, q));
     if (q.view === 'map') return res.status(200).json(await mapData(admin, caller, q));
+    if (q.view === 'scripts') {
+      if (caller.role === 'ctv') return fail(403, 'Không có quyền xem kho kịch bản.');
+      const [scripts, stats] = await Promise.all([listScripts(admin, { activeOnly: caller.role !== 'manager' }), scriptStats(admin)]);
+      return res.status(200).json({ isManager: caller.role === 'manager', scripts, stats });
+    }
     return res.status(200).json(await officeData(admin, caller));
   }
   if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
@@ -437,6 +436,11 @@ export async function zaloMapsUser(req, res, admin, caller) {
     if (b.op === 'tool' && !Object.hasOwn(TOOLS, b.tool)) return fail(400, 'Công cụ không hợp lệ.');
     checked(await admin.from('zm_devices').update(b.op === 'revoke' ? { revoked_at: new Date().toISOString() } : { tool: b.tool }).eq('id', d.id));
     return res.status(200).json({ ok: true });
+  }
+  if (b.op === 'script-save') {
+    if (caller.role !== 'manager') return fail(403, 'Chỉ Trưởng phòng được sửa Kho kịch bản.');
+    try { return res.status(200).json({ script: await saveScript(admin, caller, b.script || {}) }); }
+    catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
   }
   if (b.op === 'unlink') { checked(await admin.from('zm_telegram_links').delete().eq('profile_id', caller.id)); return res.status(200).json({ ok: true }); }
   return fail(400, 'Thao tác không hợp lệ.');

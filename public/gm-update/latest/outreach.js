@@ -63,9 +63,10 @@ export async function templatesText() {
 
 // ---------- /gui: lên kế hoạch ----------
 // Cú pháp: /gui [số phiên] doitac <id mẫu> khtn <id mẫu> [toida <n>] [ngoaidiaban]
-export async function planOutreach(text, recentJobs) {
+// kho = Kho kịch bản IBB5 (dashboard gửi kèm lệnh): mã nhỏ trong kho → nội dung từ kho; không có trong kho → kịch bản Chốt Care cũ
+export async function planOutreach(text, recentJobs, kho = null) {
   const t = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
-  if (/^\s*thu\b/.test(t)) return planTest(t);
+  if (/^\s*thu\b/.test(t)) return planTest(t, kho);
   const num = (re) => { const m = t.match(re); return m ? parseInt(m[1], 10) : null; };
   const n = num(/^\s*(\d+)/) || 1;
   const partnerTpl = num(/doi\s*tac\s*:?\s*(\d+)/);
@@ -74,9 +75,10 @@ export async function planOutreach(text, recentJobs) {
   const includeOutside = /ngoai\s*dia\s*ban/.test(t);
   const tool = device.tool === 'top_zalo' ? 'top_zalo' : 'chot_care';
   const wantPartner = /doi\s*tac/.test(t), wantCustomer = /khtn/.test(t);
-  if (tool === 'chot_care' && !partnerTpl && !customerTpl) {
-    return { ok: false, text: 'Cần chọn kịch bản mẫu. Gõ /kichban để xem số kịch bản, rồi gõ ví dụ:\n/gui 1 doitac 123 khtn 456\n(chỉ gửi 1 nhóm: /gui 1 khtn 456)' };
+  if (!partnerTpl && !customerTpl && (tool === 'chot_care' || (kho && kho.length))) {
+    return { ok: false, text: 'Cần chọn kịch bản. Gõ /kichban để xem mã trong Kho kịch bản IBB5, rồi gõ ví dụ:\n/gui 1 khtn 3\n(cả hai nhóm: /gui 1 doitac 5 khtn 3)' };
   }
+  const fromKho = (id) => (kho || []).find(s => s.code === id) || null;
   const job = recentJobs[n - 1];
   if (!job) return { ok: false, text: 'Không tìm thấy phiên quét số ' + n + '. Gõ /lichsu để xem danh sách.' };
   const st = await getState();
@@ -96,18 +98,25 @@ export async function planOutreach(text, recentJobs) {
     }
     return { list: out.slice(0, max), over: Math.max(0, out.length - max), skipped };
   };
-  const scripts = tool === 'chot_care' ? await cc.listScripts() : [];
+  const needCc = tool === 'chot_care' && [partnerTpl, customerTpl].some(id => id && !fromKho(id));
+  const scripts = needCc ? await cc.listScripts() : [];
   const tplName = (id) => (scripts.find(s => s.id === id) || {}).name;
-  if (tool === 'top_zalo') {
+  // một nhóm: kịch bản trong Kho (ưu tiên) hoặc kịch bản Chốt Care cũ (chỉ Chốt Care)
+  const group = (seg, id) => {
+    const label = seg === 'partner' ? 'Đối tác giới thiệu' : 'KHTN';
+    if (!id) return { segment: seg, label, template: null, templateName: '', script: null, ...pick(seg) };
+    const s = fromKho(id);
+    if (s) return { segment: seg, label, template: null, templateName: s.name, script: s, ...pick(seg) };
+    if (tool === 'chot_care' && tplName(id)) return { segment: seg, label, template: id, templateName: tplName(id), script: null, ...pick(seg) };
+    return { error: `Không có kịch bản mã ${id} trong Kho kịch bản IBB5${tool === 'chot_care' ? ' (cũng không có trên Chốt Care)' : ' cho Top Zalo'}. Gõ /kichban để xem.` };
+  };
+  let groups;
+  if (tool === 'top_zalo' && !partnerTpl && !customerTpl) {
     const segs = wantPartner || wantCustomer ? [wantPartner && 'partner', wantCustomer && 'customer'].filter(Boolean) : ['partner', 'customer'];
-    const groups = segs.map(seg => ({ segment: seg, label: seg === 'partner' ? 'Đối tác giới thiệu' : 'KHTN', template: null, templateName: '', ...pick(seg) }));
-    return finishPlan(n, job, groups, max, tool);
-  }
-  if (partnerTpl && !tplName(partnerTpl)) return { ok: false, text: `Không thấy kịch bản mẫu số ${partnerTpl} trên Chốt Care. Gõ /kichban để xem.` };
-  if (customerTpl && !tplName(customerTpl)) return { ok: false, text: `Không thấy kịch bản mẫu số ${customerTpl} trên Chốt Care. Gõ /kichban để xem.` };
-  const groups = [];
-  if (partnerTpl) groups.push({ segment: 'partner', label: 'Đối tác giới thiệu', template: partnerTpl, templateName: tplName(partnerTpl), ...pick('partner') });
-  if (customerTpl) groups.push({ segment: 'customer', label: 'KHTN', template: customerTpl, templateName: tplName(customerTpl), ...pick('customer') });
+    groups = segs.map(seg => group(seg, null));
+  } else groups = [partnerTpl && group('partner', partnerTpl), customerTpl && group('customer', customerTpl)].filter(Boolean);
+  const bad = groups.find(g => g.error);
+  if (bad) return { ok: false, text: bad.error };
   return finishPlan(n, job, groups, max, tool);
 }
 
@@ -123,35 +132,38 @@ async function finishPlan(n, job, groups, max, tool) {
   pending = { at: Date.now(), jobId: job.id, area, keywords: (job.config.keywords || []).map(k => k.label).join(', '), groups, tool };
   const lines = [`📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – phiên ${n}: ${pending.keywords} · ${area}`];
   for (const g of groups) {
-    lines.push('', tool === 'top_zalo' ? `• ${g.label}: ${fmtN(g.list.length)} số` : `• ${g.label}: ${fmtN(g.list.length)} số → kịch bản mẫu "${g.templateName}" (#${g.template})`);
+    lines.push('', `• ${g.label}: ${fmtN(g.list.length)} số` + (g.script ? ` → kịch bản ${g.script.code} "${g.script.name}" (Kho IBB5)` : g.template ? ` → kịch bản mẫu Chốt Care "${g.templateName}" (#${g.template})` : ''));
     const s = g.skipped;
     const notes = [s.others && `${fmtN(s.others)} số đã có người khác trong phòng nhắn (${ownerNote(s.byOwner)})`, s.contacted && `${fmtN(s.contacted)} số bạn đã liên hệ trước`, s.noMobile && `${fmtN(s.noMobile)} không có số di động`, s.outside && `${fmtN(s.outside)} ngoài địa bàn`, g.over && `${fmtN(g.over)} vượt mức tối đa ${max}`].filter(Boolean);
     if (notes.length) lines.push('  bỏ qua: ' + notes.join(' · '));
   }
   if (!groups.some(g => g.list.length)) { pending = null; return { ok: false, text: lines.concat('', 'Không còn số nào để gửi.').join('\n') }; }
   lines.push('', tool === 'top_zalo'
-    ? 'Bấm /xacnhan: hệ thống giữ các số này cho bạn và gửi file Excel danh sách vào đây để nhập vào Top Zalo. Khách trả lời thì ghi nhận bằng /phanhoi <SĐT> <nội dung>.'
-    : 'Hệ thống sẽ CHÉP kịch bản mẫu (nội dung, ảnh, tài khoản gửi, khung giờ, giãn cách) và chạy ngay trên Chốt Care.',
+    ? 'Bấm /xacnhan: hệ thống giữ các số này cho bạn, gửi file Excel danh sách' + (groups.some(g => g.script) ? ' kèm nội dung kịch bản' : '') + ' vào đây để nạp vào Top Zalo.'
+    : groups.some(g => g.script)
+      ? 'Hệ thống tạo kịch bản trên Chốt Care của bạn với NỘI DUNG từ Kho IBB5; tài khoản gửi, khung giờ, giãn cách lấy theo kịch bản "CẤU HÌNH" của bạn trên Chốt Care (không có thì lấy kịch bản mới nhất) rồi chạy ngay.'
+      : 'Hệ thống sẽ CHÉP kịch bản mẫu (nội dung, ảnh, tài khoản gửi, khung giờ, giãn cách) và chạy ngay trên Chốt Care.',
   'Đúng thì bấm /xacnhan, sai thì /huy.');
   return { ok: true, text: lines.join('\n') };
 }
 
 // /gui thu <số kịch bản mẫu> <SĐT> [SĐT...] – gửi thử tới đúng các số chỉ định (không lấy từ phiên quét,
 // không ghi vào sổ "đã liên hệ" để không chặn lần gửi thật sau này).
-async function planTest(t) {
+async function planTest(t, kho) {
   const phones = [...new Set((t.match(/(?:\+?84|0)\d{9}/g) || []).map(phoneOf).filter(Boolean))];
   const rest = t.replace(/(?:\+?84|0)\d{9}/g, ' ');
-  const tm = rest.match(/\b(\d{3,7})\b/);
-  if (!tm || !phones.length) return { ok: false, text: 'Cách gõ gửi thử: /gui thu <số kịch bản mẫu> <số điện thoại>\nvd: /gui thu 70212 0905642245' };
+  const tm = rest.match(/\b(\d{1,7})\b/);
+  if (!tm || !phones.length) return { ok: false, text: 'Cách gõ gửi thử: /gui thu <mã kịch bản> <số điện thoại>\nvd: /gui thu 3 0905642245' };
+  if (device.tool === 'top_zalo') return { ok: false, text: 'Gửi thử chỉ dùng cho Chốt Care. Với Top Zalo: /kichban <mã> để lấy nội dung, gửi thử ngay trên Top Zalo.' };
   const template = parseInt(tm[1], 10);
-  const scripts = await cc.listScripts();
-  const tpl = scripts.find(s => s.id === template);
-  if (!tpl) return { ok: false, text: `Không thấy kịch bản mẫu số ${template} trên Chốt Care. Gõ /kichban để xem.` };
+  const script = (kho || []).find(s => s.code === template) || null;
+  const tpl = script ? { name: script.name } : (await cc.listScripts()).find(s => s.id === template);
+  if (!tpl) return { ok: false, text: `Không thấy kịch bản mã ${template} trong Kho IBB5 hay trên Chốt Care. Gõ /kichban để xem.` };
   pending = { at: Date.now(), jobId: null, test: true, area: 'gửi thử', keywords: 'thử',
-    groups: [{ segment: 'customer', label: 'Gửi thử', template, templateName: tpl.name, list: phones.map(p => ({ phone: p, key: null })), over: 0, skipped: {} }] };
-  return { ok: true, text: [`🧪 Gửi THỬ qua Chốt Care bằng kịch bản mẫu "${tpl.name}" (#${template})`,
+    groups: [{ segment: 'customer', label: 'Gửi thử', template: script ? null : template, templateName: tpl.name, script, list: phones.map(p => ({ phone: p, key: null })), over: 0, skipped: {} }] };
+  return { ok: true, text: [`🧪 Gửi THỬ qua Chốt Care bằng kịch bản ${script ? `${script.code} "${tpl.name}" (Kho IBB5)` : `mẫu "${tpl.name}" (#${template})`}`,
     `Tới ${phones.length} số: ${phones.join(', ')}`,
-    'Chốt Care chỉ gửi trong khung giờ và theo thời gian chờ đã đặt trong kịch bản mẫu.',
+    script ? 'Tài khoản gửi, khung giờ, thời gian chờ lấy theo kịch bản "CẤU HÌNH" của bạn trên Chốt Care (không có thì kịch bản mới nhất).' : 'Chốt Care chỉ gửi trong khung giờ và theo thời gian chờ đã đặt trong kịch bản mẫu.',
     'Đúng thì bấm /xacnhan, sai thì /huy. Nhận được tin thì trả lời lại 1 câu để thử báo phản hồi.'].join('\n') };
 }
 
@@ -175,10 +187,11 @@ export async function confirmOutreach() {
       if (!g.list.length) { lines.push(`• ${g.label}: các số vừa được người khác giữ, không gửi.`); continue; }
     }
     const name = `GM ${today()} ${g.label} – ${p.keywords} – ${p.area}`.slice(0, 120);
-    const r = await cc.createFromTemplate(g.template, name, g.list.map(x => x.phone));
+    const r = g.script ? await cc.createFromContent(g.script.contents, name, g.list.map(x => x.phone))
+      : await cc.createFromTemplate(g.template, name, g.list.map(x => x.phone));
     await cc.start([r.id]);
     const lic = await getLicense().catch(() => null);
-    const camp = { ccId: r.id, tool: 'chot_care', name, segment: g.segment, jobId: p.jobId, template: g.template, templateName: g.templateName, keywords: p.keywords, area: p.area,
+    const camp = { ccId: r.id, tool: 'chot_care', name, segment: g.segment, jobId: p.jobId, template: g.template, templateName: g.templateName, scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
       createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(),
       lastCheck: Date.now() - 60000, phones: Object.fromEntries(g.list.map(x => [x.phone, x.key])), replies: 0, active: true };
     st.campaigns.push(camp);
@@ -191,7 +204,7 @@ export async function confirmOutreach() {
       const rec = await db.get('places', x.key);
       if (rec) { rec.outreach = { ccId: r.id, segment: g.segment, at: Date.now(), status: 'Đã đưa vào chiến dịch' }; await db.put('places', rec); }
     }
-    lines.push(`• ${g.label}: kịch bản #${r.id} "${name}" · ${fmtN(r.count)} số · ${r.accounts} tài khoản gửi · khung giờ ${String(r.from || '').slice(0, 5)}–${String(r.to || '').slice(0, 5)}`);
+    lines.push(`• ${g.label}: kịch bản #${r.id} "${name}" · ${fmtN(r.count)} số · ${r.accounts} tài khoản gửi · khung giờ ${String(r.from || '').slice(0, 5)}–${String(r.to || '').slice(0, 5)}` + (g.script ? `\n  nội dung: kịch bản ${g.script.code} (Kho IBB5) · cài đặt gửi lấy từ "${r.base || ''}"` : ''));
   }
   await setState(st);
   ensureWatcher();
@@ -225,7 +238,7 @@ async function confirmTopZalo(p, st) {
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = ''; for (let j = 0; j < buf.length; j += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(j, j + 0x8000));
     await device.api('file', { name: file, base64: btoa(s), caption: `${name}\n${fmtN(list.length)} số – nhập file này vào Top Zalo để gửi.` }, 90000);
-    const camp = { ccId: id, tool: 'top_zalo', name, segment: g.segment, jobId: p.jobId, template: null, templateName: '', keywords: p.keywords, area: p.area,
+    const camp = { ccId: id, tool: 'top_zalo', name, segment: g.segment, jobId: p.jobId, template: null, templateName: g.script ? g.script.name : '', scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
       createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(), lastCheck: Date.now(),
       phones: Object.fromEntries(list.map(x => [x.phone, x.key])), replies: 0, active: false };
     st.campaigns.push(camp);
@@ -236,10 +249,14 @@ async function confirmTopZalo(p, st) {
       if (rec) { rec.outreach = { tool: 'top_zalo', id, segment: g.segment, at: Date.now(), status: 'Đã xuất cho Top Zalo' }; await db.put('places', rec); }
     }
     lines.push(`• ${g.label}: ${fmtN(list.length)} số – file ${file}${r.blocked ? ` (bỏ ${fmtN(r.blocked)} số người khác vừa giữ)` : ''}`);
+    if (g.script) {
+      lines.push(`  📄 Nội dung – kịch bản ${g.script.code} "${g.script.name}" (Kho IBB5):`);
+      g.script.contents.forEach((c, k) => lines.push(g.script.contents.length > 1 ? `  — Bản ${k + 1} —` : '', c));
+    }
   }
   await setState(st);
   syncDashboard().catch(() => {});
-  lines.push('', 'Nhập file vào Top Zalo để gửi. Khách trả lời → gõ /phanhoi <SĐT> <nội dung> để ghi nhận lên dashboard.');
+  lines.push('', 'Nạp file vào Top Zalo, dán nội dung kịch bản rồi chạy. Khách trả lời → máy Theo dõi Top Zalo tự ghi nhận (hoặc /phanhoi <SĐT> <nội dung>).');
   return { ok: true, text: lines.join('\n') };
 }
 
@@ -366,7 +383,7 @@ export async function syncDashboard(force = false) {
           ward: rec ? rec.realWard || rec.ward : '', province: rec ? rec.realProvince || rec.province : '', mapsUrl: rec ? rec.link : '',
           firstReplyAt: rp ? rp.firstTs : null, lastReplyAt: rp ? rp.lastTs : null, replyText: rp ? rp.text : '', replyCount: rp ? rp.count || 1 : 0, zaloAccount: rp ? rp.account || '' : '' });
       }
-      const campaign = { ccId: c.ccId, tool: c.tool || 'chot_care', source: c.source || 'maps', name: c.name, segment: c.segment, test: !!c.test, template: c.template, templateName: c.templateName || '',
+      const campaign = { ccId: c.ccId, tool: c.tool || 'chot_care', source: c.source || 'maps', name: c.name, segment: c.segment, test: !!c.test, template: c.template, templateName: c.templateName || '', scriptCode: c.scriptCode || null,
         keywords: c.keywords || '', area: c.area || '', createdBy: c.createdBy || '', startedAt: c.startedAt, phonesCount: contacts.length,
         sentSuccess: s ? s.success : null, sentFailed: s ? s.failed : null, ccStatus: s && Number.isInteger(s.status) ? s.status : null };
       let r;

@@ -1,8 +1,8 @@
 {
- "version": "3.7.0",
+ "version": "3.8.0",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "3.7.0: tra doanh nghiệp theo tên + địa chỉ, ưu tiên địa điểm đúng số nhà và tên đường",
- "publishedAt": "2026-12-19T01:55:09.394Z",
+ "notes": "3.8.0: Kho kịch bản IBB5 – /gui dùng mã kịch bản trong kho cho cả Chốt Care và Top Zalo",
+ "publishedAt": "2026-12-21T08:36:12.731Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -46,8 +46,8 @@
   },
   {
    "path": "chotcare.js",
-   "size": 12538,
-   "sha256": "ca83accb79ccafa49dcb27a0bbd1a17ad03166b45ac2653e59057fef61e78dab"
+   "size": 15556,
+   "sha256": "a0788e9e5f95f025372f855dc9b6c488ecf78982cf2e35465918a0e4dc4d2273"
   },
   {
    "path": "classify.js",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "b6e7b1630622dd9f6961047dd47ac16cd8bec8a12342428f2197f00a6e0f2bce"
+   "sha256": "2f0e2e3df3b80619d26105cb1b55119229e7f7e015d1d1d4169ed2fca223525b"
   },
   {
    "path": "outreach.js",
-   "size": 29147,
-   "sha256": "c4f8bcd4de3cc9223c28c22276d528a48d14d087e5da4ebb88bde9af1bf8e30b"
+   "size": 31298,
+   "sha256": "59fc22bb815a98668213a1b7409548fa0ff63a13bd0c8a536a8c59e15639052c"
   },
   {
    "path": "remote-ui.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 29387,
-   "sha256": "ecf628ea641d73dc07dbf18479bd1779c9c74832f4ba893046b00e1f7fefede1"
+   "size": 29430,
+   "sha256": "4807fee4ba148fdd17a95320a3f22942e67c19885cc7ff330fcb9c6d5918e35c"
   },
   {
    "path": "scraper.js",

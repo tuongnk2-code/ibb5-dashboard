@@ -56,7 +56,7 @@ export function cleanCampaign(c) {
   const started = iso(c.startedAt);
   if (!started) throw Error('Thời điểm chạy không hợp lệ.');
   return { id: campaignIdOf(c), cc_id: tool === 'chot_care' ? ccId : null, tool, source: c.source === 'import' ? 'import' : 'maps', name: str(c.name, 200) || 'Chiến dịch #' + ccId, segment: c.segment, is_test: c.test === true,
-    template_id: ccIdOf(c.template), template_name: str(c.templateName, 200), keywords: str(c.keywords, 300), area: str(c.area, 300),
+    template_id: ccIdOf(c.template), template_name: str(c.templateName, 200), script_code: Number.isInteger(c.scriptCode) && c.scriptCode > 0 && c.scriptCode < 1e6 ? c.scriptCode : null, keywords: str(c.keywords, 300), area: str(c.area, 300),
     created_by: str(c.createdBy, 100), started_at: started, phones_count: int(c.phonesCount) ?? 0,
     sent_success: int(c.sentSuccess), sent_failed: int(c.sentFailed), cc_status: Number.isInteger(c.ccStatus) ? c.ccStatus : null };
 }
