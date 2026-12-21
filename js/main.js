@@ -1,5 +1,6 @@
 import { installExpectedDateFilter } from './pendingExpectedFilter.js';
 import { installTableZoom } from './tableZoom.js';
+import { canUseDigitalWorker } from './digitalWorkerAccess.js';
 import { installSidebarGroups } from './sidebarGroups.js';
 import { metricProgressMarkup } from './metricProgressModel.js';
 import { installMetricProgress } from './metricProgress.js';
@@ -339,8 +340,8 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 
 // ---- Original script 5 id="single-page-navigation-script" ----
 (function(){
-// Nhóm Nhân Sự Số (VP Digital Worker, Kênh khai thác): chỉ Trưởng phòng thấy (21/12/2026)
-if(window.IBB5_CURRENT_PROFILE?.role!=='manager'){document.querySelector('[data-nav-group="care"]')?.remove();['digitalWorker','channels'].forEach(id=>document.getElementById(id)?.remove());}
+// Nhóm Nhân Sự Số (VP Digital Worker, Kênh khai thác): Trưởng phòng + Acc được mở quyền trong js/digitalWorkerAccess.js
+if(!canUseDigitalWorker(window.IBB5_CURRENT_PROFILE)){document.querySelector('[data-nav-group="care"]')?.remove();['digitalWorker','channels'].forEach(id=>document.getElementById(id)?.remove());}
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');
