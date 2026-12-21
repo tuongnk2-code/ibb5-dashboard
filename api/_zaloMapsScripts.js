@@ -13,6 +13,46 @@ export const AUDIENCE = { customer: 'KHTN', partner: 'Đối tác giới thiệu
 export const CHANNEL = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
 export const MAX_CONTENT = 2000;
 const COLS = 'code,name,audience,channels,contents,images,active,note,updated_at';
+// Ô tự điền trong kịch bản chung: thay bằng thông tin của sale đang chạy (anh Tường chốt 21/12/2026)
+export const VARS = { '{ten_sale}': 'Tên sale', '{sdt_sale}': 'SĐT sale' };
+export const mobileOf = v => { let d = String(v ?? '').replace(/\D/g, ''); if (d.startsWith('84') && d.length === 11) d = '0' + d.slice(2); if (d.length === 9 && /^[35789]/.test(d)) d = '0' + d; return /^0[35789]\d{8}$/.test(d) ? d : ''; };
+const usedVars = s => Object.keys(VARS).filter(v => (s.contents || []).some(c => c.includes(v)));
+// Ô tự điền còn thiếu thông tin của sale → không cho chạy (không bao giờ gửi ra chữ {sdt_sale})
+export function missingVars(script, me) {
+  return usedVars(script).filter(v => (v === '{ten_sale}' ? !me?.name : !me?.phone));
+}
+export const fillText = (text, me) => String(text).replaceAll('{ten_sale}', me?.name || '{ten_sale}').replaceAll('{sdt_sale}', me?.phone || '{sdt_sale}');
+export const fillScript = (script, me) => ({ ...script, contents: (script.contents || []).map(c => fillText(c, me)) });
+export const MISSING_HELP = 'Kịch bản này cần SĐT liên hệ của bạn. Gõ /sdt 0905xxxxxx (hoặc khai trên dashboard → 📚 Kho Kịch Bản) rồi gõ lại lệnh.';
+
+// Thông tin sale: tên xưng (mặc định tên cuối trong họ tên) + SĐT tự khai
+export const shortName = full => String(full || '').trim().split(/\s+/).pop() || '';
+export async function saleInfo(admin, pid) {
+  const [p, c] = await Promise.all([
+    admin.from('profiles').select('full_name').eq('id', pid).maybeSingle().then(checked),
+    admin.from('zm_sale_contacts').select('display_name,phone').eq('profile_id', pid).maybeSingle().then(checked),
+  ]);
+  return { name: c?.display_name || shortName(p?.full_name), phone: c?.phone || '', defaultName: shortName(p?.full_name), saved: !!c };
+}
+export async function setSaleInfo(admin, pid, { name, phone }) {
+  const ph = phone == null || phone === '' ? null : mobileOf(phone);
+  if (phone && !ph) throw Error('SĐT không đúng (cần số di động 10 số, vd 0905123456).');
+  const row = { profile_id: pid, display_name: str(name, 60), phone: ph, updated_at: new Date().toISOString() };
+  checked(await admin.from('zm_sale_contacts').upsert(row, { onConflict: 'profile_id' }));
+  return saleInfo(admin, pid);
+}
+// /sdt trên Telegram: "/sdt" xem; "/sdt 0905123456" lưu SĐT; "/sdt 0905123456 Tường" lưu cả tên xưng
+export async function saleCommand(admin, pid, args) {
+  const cur = await saleInfo(admin, pid);
+  const a = String(args || '').trim();
+  if (!a) return cur.phone ? `📇 Thông tin liên hệ điền vào kịch bản:\n• Tên: ${cur.name}\n• SĐT: ${cur.phone}\nĐổi: /sdt <SĐT> [tên xưng]` : '📇 Bạn chưa khai SĐT liên hệ. Gõ: /sdt 0905123456 (thêm tên xưng nếu muốn: /sdt 0905123456 Tường)';
+  const m = a.match(/^((?:\+?84|0)[\d .]{8,13})\s*(.*)$/);
+  const ph = m && mobileOf(m[1]);
+  if (!ph) return 'SĐT không đúng. Gõ: /sdt 0905123456 (thêm tên xưng nếu muốn: /sdt 0905123456 Tường)';
+  const me = await setSaleInfo(admin, pid, { phone: ph, name: str(m[2], 60) || (cur.saved ? cur.name : '') });
+  return `✅ Đã lưu. Kịch bản sẽ điền: ${me.name} – ${me.phone}`;
+}
+
 // Ảnh đính kèm: tối đa 2 ảnh / kịch bản (giới hạn của Chốt Care), mỗi ảnh ≤ 5 MB, lưu ở bucket riêng tư
 export const IMAGE_BUCKET = 'zm-script-images', MAX_IMAGES = 2, MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
@@ -131,18 +171,19 @@ export function scriptsText(list, tool) {
     'Gửi thử 1 số: /gui thu <mã> 0905xxxxxx');
   return lines.join('\n');
 }
-export function scriptDetail(s, tool) {
+export function scriptDetail(s, tool, me = null) {
   if (!s) return 'Không có kịch bản mã này trong Kho kịch bản IBB5. Gõ /kichban để xem danh sách.';
   const lines = [`📄 Kịch bản ${s.code} · ${s.name}`, `Đối tượng: ${AUDIENCE[s.audience]} · Kênh: ${s.channels.map(c => CHANNEL[c]).join(', ')}${s.active ? '' : ' · ⛔ ĐANG TẮT'}`];
   if (tool && !s.channels.includes(tool)) lines.push(`⚠️ Kịch bản này không dùng cho ${CHANNEL[tool]}.`);
-  s.contents.forEach((c, i) => lines.push('', s.contents.length > 1 ? `— Nội dung ${i + 1} —` : '— Nội dung —', c));
+  s.contents.forEach((c, i) => lines.push('', s.contents.length > 1 ? `— Nội dung ${i + 1} —` : '— Nội dung —', me ? fillText(c, me) : c));
+  if (me && missingVars(s, me).length) lines.push('', '⚠️ ' + MISSING_HELP);
   if ((s.images || []).length) lines.push('', `🖼 Kèm ${s.images.length} ảnh (gửi ngay bên dưới)`);
   if (s.note) lines.push('', '📝 ' + s.note);
   return lines.join('\n');
 }
 // Bản gọn gửi kèm lệnh /gui cho GM Scanner (chỉ kịch bản đang bật, dùng được cho công cụ đó)
 // Ảnh kèm URL ký 1 giờ để GM Scanner tải về rồi đưa lên Chốt Care khi /xacnhan (lệnh chờ tối đa 10 phút)
-export const scriptsForDevice = (list, tool) => list.filter(s => s.active && s.channels.includes(tool)).map(s => ({ code: s.code, name: s.name, audience: s.audience, contents: s.contents, images: (s.images || []).filter(i => i.url).map(i => ({ name: i.name, url: i.url })) }));
+export const scriptsForDevice = (list, tool, me = null) => list.filter(s => s.active && s.channels.includes(tool)).map(s => ({ code: s.code, name: s.name, audience: s.audience, contents: s.contents.map(c => fillText(c, me)), images: (s.images || []).filter(i => i.url).map(i => ({ name: i.name, url: i.url })) }));
 
 // /api/lead-warehouse?mode=scripts – trang "Kho Kịch Bản" trên menu chính (nằm ngoài Nhân Sự Số).
 // Nhân viên, trưởng bầy: chỉ xem kịch bản đang bật; Trưởng phòng: xem tất cả + thêm/sửa/bật-tắt. CTV bị chặn ở requireProfile.
@@ -150,12 +191,22 @@ export async function scriptsApi(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
   const isManager = caller.role === 'manager';
   if (req.method === 'GET') {
-    const [scripts, stats] = await Promise.all([listScripts(admin, { activeOnly: !isManager }), scriptStats(admin)]);
-    return res.status(200).json({ isManager, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
+    const [scripts, stats, me] = await Promise.all([listScripts(admin, { activeOnly: !isManager }), scriptStats(admin), saleInfo(admin, caller.id)]);
+    let team = null;
+    if (isManager) {   // TP xem ai đã khai SĐT liên hệ
+      const [ps, cs] = await Promise.all([admin.from('profiles').select('id,full_name,acc,role').neq('role', 'ctv').then(checked), admin.from('zm_sale_contacts').select('profile_id,display_name,phone').then(checked)]);
+      const by = new Map(cs.map(c => [c.profile_id, c]));
+      team = ps.map(p => ({ name: by.get(p.id)?.display_name || shortName(p.full_name), acc: p.acc || '', phone: by.get(p.id)?.phone || '' })).sort((a, b) => a.acc.localeCompare(b.acc));
+    }
+    return res.status(200).json({ isManager, me, team, vars: VARS, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
   }
   if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
-  if (!isManager) return fail(403, 'Chỉ Trưởng phòng được sửa Kho kịch bản.');
   const b = req.body || {};
+  if (b.op === 'me') {      // mọi người (trừ CTV) tự khai tên xưng + SĐT liên hệ
+    try { return res.status(200).json({ me: await setSaleInfo(admin, caller.id, { name: b.name, phone: b.phone }) }); }
+    catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
+  }
+  if (!isManager) return fail(403, 'Chỉ Trưởng phòng được sửa Kho kịch bản.');
   try {
     if (b.op === 'image-upload') {
       const ext = IMAGE_TYPES[b.mime];
@@ -170,4 +221,10 @@ export async function scriptsApi(req, res, admin, caller) {
     return res.status(200).json({ script });
   }
   catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
+}
+
+// Mã kịch bản trong lệnh /gui (vd "1 doitac 5 khtn 3", "thu 3 0905…") – để chặn sớm kịch bản thiếu thông tin sale
+export function guiCodes(args) {
+  const t = String(args || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/(?:\+?84|0)\d{9}/g, ' ');
+  return [...t.matchAll(/(?:doi\s*tac|khtn|thu)\s*:?\s*(\d+)/g)].map(m => Number(m[1]));
 }

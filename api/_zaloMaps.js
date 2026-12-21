@@ -9,7 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
-import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls } from './_zaloMapsScripts.js';
+import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, MISSING_HELP } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -79,7 +79,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -106,6 +106,7 @@ export const HELP = [
   '📨 Gửi Zalo (Chốt Care hoặc Top Zalo)',
   '/congcu — xem / đổi công cụ gửi (vd: /congcu topzalo)',
   '/kichban — Kho kịch bản IBB5 · /kichban <mã> — xem nội dung',
+  '/sdt 0905xxxxxx [tên xưng] — SĐT liên hệ điền vào kịch bản',
   '/gui <số phiên> doitac <mã> khtn <mã> → /xacnhan',
   '   vd: /gui 1 khtn 3 (Chốt Care chạy luôn; Top Zalo nhận file + nội dung)',
   '📥 Tự nạp data (không quét Maps)',
@@ -183,6 +184,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/nap') { await reply(NAP_HELP); return ok(); }
     if (['/trogiup', '/start', '/help'].includes(cmd) || !known) { await reply((known ? '' : `Chưa hiểu lệnh "${str(msg.text, 50)}".\n\n`) + HELP); return ok(); }
     if (cmd === '/tongquan') { await reply(me.role === 'manager' ? await overviewText(admin) : 'Lệnh này dành cho Trưởng phòng.'); return ok(); }
+    if (cmd === '/sdt') { await reply(await saleCommand(admin, pid, args)); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
@@ -197,7 +199,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/kichban') {
       const code = parseInt(args, 10), list = await listScripts(admin);
       const s = Number.isInteger(code) ? list.find(x => x.code === code) : null;
-      await reply(Number.isInteger(code) ? scriptDetail(s, tool) : scriptsText(list, tool));
+      await reply(Number.isInteger(code) ? scriptDetail(s, tool, await saleInfo(admin, pid)) : scriptsText(list, tool));
       if (s && (s.images || []).length) {          // ảnh đính kèm: gửi từng ảnh để nhân viên lưu / dùng trên Top Zalo
         const [withUrl] = await withImageUrls(admin, [s], 600);
         for (const im of withUrl.images) if (im.url) await tg(admin, 'sendPhoto', { chat_id: chatId, photo: im.url, caption: `Kịch bản ${s.code} · ${im.name}` }).catch(() => reply('⚠️ Chưa gửi được ảnh ' + im.name));
@@ -207,7 +209,12 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/quet' && !args) { await reply('Gõ ngành nghề và địa bàn, cách nhau dấu phẩy.\nvd: /quet quán cà phê, Thanh Khê, Đà Nẵng'); return ok(); }
     if (!online(dev)) { await reply(`🔌 GM Scanner của bạn đang mất kết nối (${dev ? ago(dev.last_seen) : 'chưa kết nối'}).\nKiểm tra: máy bật, Chrome mở, GM Scanner bật "Điều khiển từ xa".`); return ok(); }
     const c = DEVICE_COMMANDS[cmd](args);
-    if (cmd === '/gui') c.args.kho = scriptsForDevice(await withImageUrls(admin, await listScripts(admin, { activeOnly: true })), tool);
+    if (cmd === '/gui') {
+      const me = await saleInfo(admin, pid), active = await listScripts(admin, { activeOnly: true });
+      const lack = guiCodes(args).map(n => active.find(s => s.code === n)).filter(s => s && missingVars(s, me).length);
+      if (lack.length) { await reply(`⚠️ Kịch bản ${lack.map(s => s.code).join(', ')}: ${MISSING_HELP}`); return ok(); }
+      c.args.kho = scriptsForDevice(await withImageUrls(admin, active), tool, me);
+    }
     checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: c.type, args: c.args || {} }));
   } catch (e) {
     console.error('zalo-maps webhook:', e.code || e.message);

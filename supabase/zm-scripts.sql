@@ -28,3 +28,14 @@ alter table public.zm_scripts add column if not exists images jsonb not null def
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('zm-script-images', 'zm-script-images', false, 5242880, array['image/png','image/jpeg','image/webp'])
 on conflict (id) do nothing;
+
+-- 21/12/2026: ô tự điền {ten_sale}, {sdt_sale} trong kịch bản chung – mỗi sale khai tên xưng và SĐT liên hệ một lần
+-- (trang Kho Kịch Bản hoặc /sdt trên Telegram). Chỉ máy chủ đọc/ghi.
+create table if not exists public.zm_sale_contacts(
+ profile_id uuid primary key references public.profiles(id) on delete cascade,
+ display_name text not null default '' check (char_length(display_name) <= 60),
+ phone text check (phone is null or phone ~ '^0[35789][0-9]{8}$'),
+ updated_at timestamptz not null default now()
+);
+alter table public.zm_sale_contacts enable row level security;
+revoke all on public.zm_sale_contacts from anon, authenticated;

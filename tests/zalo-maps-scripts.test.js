@@ -49,7 +49,7 @@ test('cleanCampaign stores the script code from GM Scanner', () => {
 test('scriptsApi: staff read active scripts only, only the manager can save', async () => {
   const { scriptsApi } = await import('../api/_zaloMapsScripts.js');
   const calls = [];
-  const q = (data) => { const b = { select: () => b, order: () => b, eq: (k, v) => { calls.push([k, v]); return b; }, not: () => b, contains: () => b, in: () => b, range: () => b, limit: () => b, then: r => r({ data, error: null }) }; return b; };
+  const q = (data) => { const b = { select: () => b, order: () => b, maybeSingle: () => b, neq: () => b, eq: (k, v) => { calls.push([k, v]); return b; }, not: () => b, contains: () => b, in: () => b, range: () => b, limit: () => b, then: r => r({ data, error: null }) }; return b; };
   const admin = { from: t => q(t === 'zm_scripts' ? S : []) };
   const res = () => { const r = { code: 0, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
   const a = res(); await scriptsApi({ method: 'GET' }, a, admin, { role: 'staff' });
@@ -66,4 +66,32 @@ test('cleanImages accepts at most 2 stored images with safe paths', async () => 
   assert.deepEqual(cleanImages([{ path: p(1), name: 'Bảng giá' }, { path: p(1) }, { path: '../x.png' }, { path: 'https://evil/x.png' }]), [{ path: p(1), name: 'Bảng giá' }]);
   assert.throws(() => cleanImages([{ path: p(1) }, { path: p(2) }, { path: p(3) }]), /tối đa 2 ảnh/);
   assert.deepEqual(cleanImages(undefined), []);
+});
+
+test('fill-in fields: each sale gets their own name and phone, missing phone blocks the run', async () => {
+  const { fillText, missingVars, guiCodes, scriptsForDevice, scriptDetail, shortName, mobileOf } = await import('../api/_zaloMapsScripts.js');
+  const sc = { code: 9, name: 'Có SĐT', audience: 'customer', channels: ['chot_care'], active: true, contents: ['Em là {ten_sale}, gọi em {sdt_sale} nhé', 'Bản 2 {ten_sale}'], images: [] };
+  const me = { name: 'Tường', phone: '0905123456' };
+  assert.equal(fillText(sc.contents[0], me), 'Em là Tường, gọi em 0905123456 nhé');
+  assert.deepEqual(missingVars(sc, me), []);
+  assert.deepEqual(missingVars(sc, { name: 'Tường', phone: '' }), ['{sdt_sale}']);
+  assert.deepEqual(missingVars({ contents: ['Không có ô tự điền'] }, {}), []);
+  assert.deepEqual(scriptsForDevice([sc], 'chot_care', me)[0].contents, ['Em là Tường, gọi em 0905123456 nhé', 'Bản 2 Tường']);
+  assert.match(scriptDetail(sc, 'chot_care', { name: 'Bách', phone: '' }), /Em là Bách, gọi em \{sdt_sale\}[\s\S]*cần SĐT liên hệ/);
+  assert.deepEqual(guiCodes('1 doitac 5 khtn 3'), [5, 3]);
+  assert.deepEqual(guiCodes('thu 3 0905642245'), [3]);
+  assert.deepEqual(guiCodes('1 khtn'), []);
+  assert.equal(shortName('Nguyễn Khánh Tường'), 'Tường');
+  assert.equal(mobileOf('+84 905 123 456'), '0905123456');
+});
+
+test('/sdt saves the phone and keeps a chosen display name', async () => {
+  const { saleCommand } = await import('../api/_zaloMapsScripts.js');
+  let row = null;
+  const q = (t) => { const b = { select: () => b, eq: () => b, maybeSingle: () => b, upsert: r => { row = r; return b; }, then: r => r({ data: t === 'profiles' ? { full_name: 'Nguyễn Đình Bách' } : t === 'zm_sale_contacts' ? row && { display_name: row.display_name, phone: row.phone } : null, error: null }) }; return b; };
+  const admin = { from: q };
+  assert.match(await saleCommand(admin, 'p', ''), /chưa khai SĐT/);
+  assert.match(await saleCommand(admin, 'p', '0905 111 222'), /Bách – 0905111222/);
+  assert.match(await saleCommand(admin, 'p', '0905111333 Anh Bách'), /Anh Bách – 0905111333/);
+  assert.match(await saleCommand(admin, 'p', '12345'), /không đúng/);
 });

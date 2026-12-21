@@ -10,6 +10,9 @@ const pct = (a, b) => (b ? (Math.round(a / b * 1000) / 10).toLocaleString('vi-VN
 export const AUDIENCE = { customer: '🙋 KHTN', partner: '🤝 Đối tác', old: '🔁 KH cũ' };
 export const CHANNEL = { chot_care: 'Chốt Care', top_zalo: 'Top Zalo' };
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+// Ô tự điền: kịch bản chung, khi chạy thay bằng tên + SĐT của sale đang dùng
+export const fillText = (t, me) => String(t).replaceAll('{ten_sale}', me?.name || '{ten_sale}').replaceAll('{sdt_sale}', me?.phone || '{sdt_sale}');
+const markVars = html => html.replace(/\{(ten_sale|sdt_sale)\}/g, m => `<mark class="sl-var">${m}</mark>`);
 
 export function installScriptLibrary(root, place) {
   const section = document.createElement('section');
@@ -17,6 +20,11 @@ export function installScriptLibrary(root, place) {
   section.innerHTML = `<details open><summary><b>📚 Kho kịch bản IBB5</b><span class="sl-sub">Dùng chung cả phòng · Chốt Care &amp; Top Zalo · gọi trên Telegram: /kichban, /gui 1 khtn &lt;mã&gt;</span>
    <span class="sl-tools"><button type="button" data-sl="add" hidden>＋ Thêm kịch bản</button><button type="button" data-sl="reload" title="Tải lại">↻</button></span></summary>
    <p class="sl-msg" role="status" aria-live="polite"></p>
+   <form class="sl-me" data-sl-me><span>📇 Thông tin điền vào kịch bản của bạn:</span>
+    <label>Tên xưng <input name="name" maxlength="60" placeholder="vd: Tường"></label>
+    <label>SĐT liên hệ <input name="phone" inputmode="tel" maxlength="15" placeholder="0905xxxxxx"></label>
+    <button type="submit">Lưu</button><small data-sl-me-note></small>
+    <details class="sl-team" hidden><summary data-sl-team-sum></summary><div data-sl-team></div></details></form>
    <div class="sl-scroll"><table><thead><tr><th>Mã</th><th>Kịch bản</th><th>Nội dung</th><th>Hiệu quả</th><th></th></tr></thead><tbody data-sl-rows></tbody></table></div></details>
    <div class="sl-menu" role="menu" hidden></div>
    <dialog class="sl-dlg"><form method="dialog" data-sl-form>
@@ -25,7 +33,9 @@ export function installScriptLibrary(root, place) {
      <label>Đối tượng<select name="audience">${Object.entries(AUDIENCE).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
     <div class="sl-row sl-chk"><span>Kênh gửi:</span>${Object.entries(CHANNEL).map(([k, l]) => `<label><input type="checkbox" name="ch" value="${k}" checked> ${l}</label>`).join('')}
      <label class="sl-on"><input type="checkbox" name="active" checked> Đang bật</label></div>
+    <div class="sl-vars">Chèn ô tự điền: <button type="button" data-sl-var="{ten_sale}">＋ Tên sale</button><button type="button" data-sl-var="{sdt_sale}">＋ SĐT sale</button><small>Khi sale chạy, hệ thống thay bằng tên và SĐT của chính sale đó.</small></div>
     ${[1, 2, 3].map(i => `<label>Nội dung ${i}${i > 1 ? ' (không bắt buộc – bản thay phiên để Zalo ít chặn)' : ''}<textarea name="c${i}" rows="${i === 1 ? 6 : 3}" maxlength="2000"></textarea></label>`).join('')}
+    <div class="sl-preview"><b>Xem trước (thông tin của bạn):</b><div data-sl-preview></div></div>
     <div class="sl-imgs"><span>🖼 Ảnh đính kèm <small>(tối đa 2 ảnh, PNG/JPG/WEBP ≤ 5 MB – gửi kèm tin nhắn)</small></span>
      <div class="sl-thumbs" data-sl-thumbs></div>
      <label class="sl-pick"><input type="file" accept="image/png,image/jpeg,image/webp" multiple data-sl-file hidden>＋ Chọn ảnh</label></div>
@@ -36,7 +46,7 @@ export function installScriptLibrary(root, place) {
   place(section);
   const $ = s => section.querySelector(s), msg = t => { $('.sl-msg').textContent = t || ''; };
   const dlg = $('.sl-dlg'), form = $('[data-sl-form]'), menu = $('.sl-menu');
-  let data = null, editing = null, images = [], uploading = 0;
+  let data = null, editing = null, images = [], uploading = 0, lastArea = null;
 
   async function api(body) {
     const session = await getSession();
@@ -56,15 +66,38 @@ export function installScriptLibrary(root, place) {
       const st = (data.stats || {})[s.code] || {};
       return `<tr class="${s.active ? '' : 'off'}"><td><b>${s.code}</b></td>
        <td><b>${esc(s.name)}</b><small>${AUDIENCE[s.audience] || ''} · ${s.channels.map(c => CHANNEL[c]).join(' + ')}${s.active ? '' : ' · ⛔ Đang tắt'}</small>${s.note ? `<small>📝 ${esc(s.note)}</small>` : ''}</td>
-       <td><div class="sl-text">${esc(s.contents[0])}</div>${s.contents.length > 1 ? `<small>+ ${s.contents.length - 1} bản thay phiên</small>` : ''}${(s.images || []).length ? `<div class="sl-row-imgs">${thumbs(s.images)}</div>` : ''}</td>
+       <td><div class="sl-text">${markVars(esc(s.contents[0]))}</div>${s.contents.length > 1 ? `<small>+ ${s.contents.length - 1} bản thay phiên</small>` : ''}${(s.images || []).length ? `<div class="sl-row-imgs">${thumbs(s.images)}</div>` : ''}</td>
        <td>${st.camps ? `<b>${pct(st.replied, st.contacts)}</b> phản hồi<small>${n(st.camps)} chiến dịch · ${n(st.contacts)} khách · ${n(st.replied)} trả lời · ${n(st.agreed)} đồng ý${st.won ? ' · ' + n(st.won) + ' ký HĐ' : ''}</small>` : '<small>Chưa chạy</small>'}</td>
        <td><div class="sl-act"><button type="button" data-sl-copy="${s.code}">Sao chép</button>${data.isManager ? `<button type="button" class="sl-opt" data-sl-menu="${s.code}" aria-haspopup="menu">⋯ Tùy chọn</button>` : ''}</div></td></tr>`;
     }).join('') : `<tr><td colspan="5">${data.isManager ? 'Kho chưa có kịch bản. Bấm "＋ Thêm kịch bản" để soạn kịch bản đầu tiên.' : 'Kho chưa có kịch bản. Trưởng phòng sẽ soạn và bật kịch bản.'}</td></tr>`;
   }
+  function drawMe() {
+    const f = $('[data-sl-me]'), me = data.me || {};
+    f.name.value = me.name || ''; f.phone.value = me.phone || '';
+    $('[data-sl-me-note]').textContent = me.phone ? '' : '⚠️ Chưa khai SĐT – kịch bản có {sdt_sale} sẽ không chạy được.';
+    const t = data.team, box = $('.sl-team');
+    box.hidden = !t;
+    if (t) {
+      $('[data-sl-team-sum]').textContent = `Nhân sự đã khai SĐT: ${t.filter(x => x.phone).length}/${t.length}`;
+      $('[data-sl-team]').innerHTML = t.map(x => `<span class="${x.phone ? 'ok' : 'no'}">${esc(x.acc || x.name)}: ${x.phone ? esc(x.name + ' · ' + x.phone) : 'chưa khai'}</span>`).join('');
+    }
+  }
   async function load() {
     msg('Đang tải…');
-    try { data = await api(); section.hidden = false; draw(); msg(''); } catch (e) { msg(e.message); }
+    try { data = await api(); section.hidden = false; draw(); drawMe(); msg(''); } catch (e) { msg(e.message); }
   }
+  $('[data-sl-me]').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget, btn = f.querySelector('button'); btn.disabled = true;
+    try { data.me = (await api({ op: 'me', name: f.name.value, phone: f.phone.value })).me; drawMe(); if (data.isManager) load(); msg('Đã lưu thông tin liên hệ của bạn.'); }
+    catch (err) { msg(err.message); } finally { btn.disabled = false; }
+  });
+  function preview() {
+    const raw = [1, 2, 3].map(i => form['c' + i].value).filter(v => v.trim());
+    $('[data-sl-preview]').textContent = raw.length ? fillText(raw[0], data?.me) : '—';
+  }
+  form.addEventListener('input', preview);
+  form.addEventListener('focusin', e => { if (e.target.tagName === 'TEXTAREA') lastArea = e.target; });
 
   // ---------- Ảnh đính kèm trong hộp soạn ----------
   function drawImages() {
@@ -102,7 +135,7 @@ export function installScriptLibrary(root, place) {
     [1, 2, 3].forEach(i => { form['c' + i].value = s?.contents[i - 1] || ''; });
     form.note.value = s?.note || '';
     images = editing ? (s.images || []).map(i => ({ ...i })) : [];   // bản sao: chọn lại ảnh (mỗi kịch bản giữ ảnh riêng)
-    drawImages();
+    drawImages(); lastArea = form.c1; preview();
     $('.sl-dlg-msg').textContent = copy && (s.images || []).length ? 'Bản sao không chép ảnh – chọn lại ảnh nếu cần.' : '';
     dlg.showModal();
   }
@@ -145,6 +178,11 @@ export function installScriptLibrary(root, place) {
     if (b.dataset.sl === 'reload') return load();
     if (b.dataset.sl === 'add') return open(null);
     if (b.dataset.sl === 'close') return dlg.close();
+    if (b.dataset.slVar) {
+      const t = lastArea || form.c1, v = b.dataset.slVar, a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a;
+      t.value = t.value.slice(0, a) + v + t.value.slice(z); t.focus(); t.setSelectionRange(a + v.length, a + v.length); preview();
+      return;
+    }
     if (b.dataset.slUnimg) { images.splice(Number(b.dataset.slUnimg), 1); return drawImages(); }
     if (b.dataset.slMenu) { const s = find(b.dataset.slMenu); return menu.hidden || menu.dataset.code !== String(s.code) ? showMenu(b, s) : hideMenu(); }
     if (b.dataset.slDo) {
@@ -163,7 +201,8 @@ export function installScriptLibrary(root, place) {
     }
     if (b.dataset.slCopy) {
       const s = find(b.dataset.slCopy);
-      try { await navigator.clipboard.writeText(s.contents.join('\n\n---\n\n')); msg(`Đã sao chép nội dung kịch bản ${s.code}.`); } catch { msg('Trình duyệt không cho sao chép. Bôi đen nội dung để chép.'); }
+      const text = s.contents.map(c => fillText(c, data.me)).join('\n\n---\n\n');
+      try { await navigator.clipboard.writeText(text); msg(`Đã sao chép kịch bản ${s.code} (đã điền thông tin của bạn).` + (/\{(ten_sale|sdt_sale)\}/.test(text) ? ' ⚠️ Còn ô chưa điền – hãy khai SĐT liên hệ.' : '')); } catch { msg('Trình duyệt không cho sao chép. Bôi đen nội dung để chép.'); }
     }
   });
   load();
