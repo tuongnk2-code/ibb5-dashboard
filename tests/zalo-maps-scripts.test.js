@@ -45,3 +45,17 @@ test('cleanCampaign stores the script code from GM Scanner', () => {
   assert.equal(cleanCampaign({ ...base, scriptCode: '7' }).script_code, null);
   assert.equal(cleanCampaign(base).script_code, null);
 });
+
+test('scriptsApi: staff read active scripts only, only the manager can save', async () => {
+  const { scriptsApi } = await import('../api/_zaloMapsScripts.js');
+  const calls = [];
+  const q = (data) => { const b = { select: () => b, order: () => b, eq: (k, v) => { calls.push([k, v]); return b; }, not: () => b, contains: () => b, in: () => b, range: () => b, limit: () => b, then: r => r({ data, error: null }) }; return b; };
+  const admin = { from: t => q(t === 'zm_scripts' ? S : []) };
+  const res = () => { const r = { code: 0, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  const a = res(); await scriptsApi({ method: 'GET' }, a, admin, { role: 'staff' });
+  assert.equal(a.code, 200); assert.equal(a.body.isManager, false); assert.ok(calls.some(([k, v]) => k === 'active' && v === true));
+  const b = res(); await scriptsApi({ method: 'POST', body: { script: { name: 'x' } } }, b, admin, { role: 'team_lead' });
+  assert.equal(b.code, 403);
+  const c = res(); await scriptsApi({ method: 'POST', body: { script: { name: '' } } }, c, admin, { role: 'manager', id: 'm' });
+  assert.equal(c.code, 400);
+});

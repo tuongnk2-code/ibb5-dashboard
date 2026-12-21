@@ -2,7 +2,6 @@
 import { getSession } from './auth.js';
 import './growth.css';
 import { installOutreachPanel } from './outreachPanel.js';
-import { installScriptLibrary } from './scriptLibrary.js';
 import { GROWTH_TABS, PARTNER_KIND, ITEM_STATUS, SLOTS, clusterCells, MATCH_LABEL } from './growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from './growthProvinces.js';
 
@@ -74,9 +73,7 @@ export function renderGrowth(section, profile) {
     if (!on) return;
     if (zalo) return zalo.panel.reload();
     const box = document.createElement('div'); section.append(box);
-    const scripts = installScriptLibrary(box, s => box.append(s));
-    const panel = installOutreachPanel(box, s => box.append(s), '📨 Zalo - Maps');
-    zalo = { box, panel: { reload: () => { scripts.reload(); return panel.reload(); } } };
+    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 Zalo - Maps') };
   }
   async function show(t) {
     showZalo(t === 'zalo');

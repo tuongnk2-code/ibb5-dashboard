@@ -35,7 +35,7 @@ export function installScriptLibrary(root, place) {
   async function api(body) {
     const session = await getSession();
     if (!session?.access_token) throw Error('Vui lòng đăng nhập lại.');
-    const r = await fetch('/api/lead-warehouse?mode=zm' + (body ? '' : '&view=scripts'), { method: body ? 'POST' : 'GET', cache: 'no-store',
+    const r = await fetch('/api/lead-warehouse?mode=scripts', { method: body ? 'POST' : 'GET', cache: 'no-store',
       headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (r.status === 403 && !body) { section.hidden = true; throw Error(''); }
@@ -72,7 +72,7 @@ export function installScriptLibrary(root, place) {
     dlg.showModal();
   }
   async function save(script) {
-    const r = await api({ op: 'script-save', script });
+    const r = await api({ script });
     const i = data.scripts.findIndex(s => s.code === r.script.code);
     if (i >= 0) data.scripts[i] = r.script; else data.scripts.push(r.script);
     draw();

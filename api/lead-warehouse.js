@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { requireManager,requireProfile } from './_supabaseAdmin.js';
 import { outreachIngest,outreachManager,deviceIngest } from './_outreach.js';
 import { telegramWebhook,deviceApi,zaloMapsUser } from './_zaloMaps.js';
+import { scriptsApi } from './_zaloMapsScripts.js';
 import { growthUser,growthPublic,growthLookupResult,growthCron } from './_growth.js';
 import { cleanWarehouseLead,warehouseIdentity,warehouseSearch,foldLead,LEAD_VERIFICATION } from '../js/leadWarehouseModel.js';
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
@@ -12,6 +13,7 @@ export function createWarehouseHandler(authenticate=requireManager){return async
   // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự dùng được, dữ liệu lọc theo người trong từng hàm.
   // CTV chỉ XEM Nhân sự số: GET văn phòng/thống kê/địa bàn và trạng thái kênh; không thao tác, không danh sách khách.
   // Nhân Sự Số (VP Digital Worker, Kênh khai thác): chỉ Trưởng phòng (anh Tường chốt 21/12/2026). Máy GM Scanner và Telegram dùng mode riêng, không bị ảnh hưởng.
+  if(mode==='scripts'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);return await scriptsApi(req,res,a.admin,a.caller);}
   if(mode==='growth'||mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);if(a.caller.role!=='manager')return fail(403,'Mục Nhân Sự Số chỉ dành cho Trưởng phòng.');return await(mode==='growth'?growthUser:mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
   const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');
   if(req.method==='GET'){

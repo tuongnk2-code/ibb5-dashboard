@@ -33,3 +33,4 @@
 .sl-dlg-actions{display:flex;justify-content:flex-end}
 .sl-dlg-msg:empty{display:none}.sl-dlg-msg{margin:0;color:#b42318;font-size:13px}
 @media(max-width:650px){.sl-panel table,.sl-panel tbody,.sl-panel tr,.sl-panel td{display:block;width:auto!important}.sl-panel thead{display:none}.sl-panel tr{border-bottom:1px solid #d5e3f3}.sl-panel td{border:none;padding:4px 8px}}
+#scriptLibrary .sl-panel{border:none;margin:0;background:transparent}#scriptLibrary .sl-panel>details>summary{padding:4px 0 10px;font-size:17px}#scriptLibrary .sl-panel .sl-scroll{margin:0;max-height:none}#scriptLibrary .sl-panel .sl-msg{margin:0 0 8px}
