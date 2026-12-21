@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
+import { listSheets, fetchSheet, sheetCommand, guiSheetNo, SHARE_HELP } from './_zaloMapsSheets.js';
 import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, MISSING_HELP } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
@@ -79,7 +80,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt', '/trangtinh'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -109,6 +110,9 @@ export const HELP = [
   '/sdt 0905xxxxxx [tên xưng] — SĐT liên hệ điền vào kịch bản',
   '/gui <số phiên> doitac <mã> khtn <mã> → /xacnhan',
   '   vd: /gui 1 khtn 3 (Chốt Care chạy luôn; Top Zalo nhận file + nội dung)',
+  '📗 Data từ trang tính của bạn (thay cho phiên quét Maps)',
+  '/trangtinh — xem / thêm trang tính · /trangtinh <link> [tên]',
+  '/gui tt khtn 3 — gửi data trang tính 1 bằng kịch bản 3 (tt2 = trang tính 2)',
   '📥 Tự nạp data (không quét Maps)',
   'Chốt Care: tạo và chạy chiến dịch trên Chốt Care như thường – hệ thống tự nhận, tự báo phản hồi',
   'Top Zalo: gửi file Excel/CSV danh sách vào đây TRƯỚC khi nạp Top Zalo (gõ /nap để xem hướng dẫn)',
@@ -140,6 +144,9 @@ async function activeDevice(admin, profileId) {
   const rows = checked(await admin.from('zm_devices').select('id,tool,last_seen,status,version').eq('profile_id', profileId).is('revoked_at', null).not('name', 'like', TZ_NAME + '%').order('last_seen', { ascending: false, nullsFirst: false }).limit(1));
   return rows[0] || null;
 }
+// GM Scanner từ bản này mới hiểu data trang tính (bản cũ sẽ lấy nhầm phiên quét Maps)
+export const SHEET_MIN_VER = '3.9.0';
+export const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
 const online = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < ONLINE_MS);
 const watchOnline = d => !!(d && d.last_seen && Date.now() - Date.parse(d.last_seen) < 12 * 60_000);   // máy theo dõi báo về ít nhất 5 phút/lần
 // Đồng bộ bắt buộc: dùng Top Zalo thì phải có máy theo dõi đang chạy; dùng Chốt Care thì GM Scanner phải đang kết nối
@@ -185,6 +192,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (['/trogiup', '/start', '/help'].includes(cmd) || !known) { await reply((known ? '' : `Chưa hiểu lệnh "${str(msg.text, 50)}".\n\n`) + HELP); return ok(); }
     if (cmd === '/tongquan') { await reply(me.role === 'manager' ? await overviewText(admin) : 'Lệnh này dành cho Trưởng phòng.'); return ok(); }
     if (cmd === '/sdt') { await reply(await saleCommand(admin, pid, args)); return ok(); }
+    if (cmd === '/trangtinh') { await reply(await sheetCommand(admin, pid, args)); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
@@ -214,6 +222,16 @@ export async function telegramWebhook(req, res, adminOverride) {
       const lack = guiCodes(args).map(n => active.find(s => s.code === n)).filter(s => s && missingVars(s, me).length);
       if (lack.length) { await reply(`⚠️ Kịch bản ${lack.map(s => s.code).join(', ')}: ${MISSING_HELP}`); return ok(); }
       c.args.kho = scriptsForDevice(await withImageUrls(admin, active), tool, me);
+      const no = guiSheetNo(args);
+      if (no) {           // data từ trang tính của nhân viên thay cho phiên quét Maps
+        if (verLt(dev.version, SHEET_MIN_VER)) { await reply(`⚠️ GM Scanner bản ${dev.version || 'cũ'} chưa đọc được trang tính. Mở Chrome cho GM Scanner tự cập nhật lên bản ${SHEET_MIN_VER} trở lên rồi gõ lại.`); return ok(); }
+        const sheets = await listSheets(admin, pid), sh = sheets[no - 1];
+        if (!sh) { await reply(sheets.length ? `Không có trang tính số ${no}. Gõ /trangtinh để xem danh sách.` : 'Bạn chưa khai trang tính data. Gõ /trangtinh <link trang tính> [tên].\n' + SHARE_HELP); return ok(); }
+        let r;
+        try { r = await fetchSheet(sh); } catch (e) { await reply(`⚠️ ${sh.name}: ${e.message}`); return ok(); }
+        if (!r.rows.length) { await reply(`⚠️ ${sh.name}: không thấy số di động nào. Trang tính cần 1 cột SĐT (tiêu đề "SĐT" hoặc "Số điện thoại").`); return ok(); }
+        c.args.sheet = { no, name: sh.name, rows: r.rows, noPhone: r.noPhone, dup: r.dup };
+      }
     }
     checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: c.type, args: c.args || {} }));
   } catch (e) {

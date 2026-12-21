@@ -158,7 +158,7 @@ async function run(type, args) {
     case 'plan': return plan(String(args.text || ''));
     case 'confirm': return hasPendingOutreach() ? confirmOutreach() : confirm();
     case 'templates': return { ok: true, text: await templatesText() };
-    case 'outreach': return planOutreach(String(args.text || ''), await recentJobs(20), Array.isArray(args.kho) ? args.kho : null);
+    case 'outreach': return planOutreach(String(args.text || ''), await recentJobs(20), Array.isArray(args.kho) ? args.kho : null, args.sheet && Array.isArray(args.sheet.rows) ? args.sheet : null);
     case 'replies': return { ok: true, text: await outreachSummary() };
     case 'cancel':
       if (cancelOutreach()) return { ok: true, text: 'Đã hủy lệnh gửi đang chờ.' };

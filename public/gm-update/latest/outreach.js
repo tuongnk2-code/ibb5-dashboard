@@ -64,7 +64,8 @@ export async function templatesText() {
 // ---------- /gui: lên kế hoạch ----------
 // Cú pháp: /gui [số phiên] doitac <id mẫu> khtn <id mẫu> [toida <n>] [ngoaidiaban]
 // kho = Kho kịch bản IBB5 (dashboard gửi kèm lệnh): mã nhỏ trong kho → nội dung từ kho; không có trong kho → kịch bản Chốt Care cũ
-export async function planOutreach(text, recentJobs, kho = null) {
+// sheet = data trang tính của nhân viên (dashboard đọc sẵn, gửi kèm lệnh "/gui tt khtn 3"): thay cho phiên quét Maps
+export async function planOutreach(text, recentJobs, kho = null, sheet = null) {
   const t = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
   if (/^\s*thu\b/.test(t)) return planTest(t, kho);
   const num = (re) => { const m = t.match(re); return m ? parseInt(m[1], 10) : null; };
@@ -79,10 +80,14 @@ export async function planOutreach(text, recentJobs, kho = null) {
     return { ok: false, text: 'Cần chọn kịch bản. Gõ /kichban để xem mã trong Kho kịch bản IBB5, rồi gõ ví dụ:\n/gui 1 khtn 3\n(cả hai nhóm: /gui 1 doitac 5 khtn 3)' };
   }
   const fromKho = (id) => (kho || []).find(s => s.code === id) || null;
-  const job = recentJobs[n - 1];
+  if (sheet && partnerTpl && customerTpl) return { ok: false, text: 'Data trang tính chỉ gửi một nhóm mỗi lần: chọn doitac <mã> HOẶC khtn <mã>.' };
+  const job = sheet ? { id: null, config: { area: [{ s: sheet.name }], keywords: [{ label: 'Trang tính tt' + (sheet.no || 1) }] } } : recentJobs[n - 1];
   if (!job) return { ok: false, text: 'Không tìm thấy phiên quét số ' + n + '. Gõ /lichsu để xem danh sách.' };
   const st = await getState();
-  const places = dedupe(await loadJobPlaces(job.id)).map(p => (p.segment ? p : { ...p, ...classifyPlace(p) }));
+  const sheetSeg = partnerTpl || (!customerTpl && wantPartner && !wantCustomer) ? 'partner' : 'customer';
+  const places = sheet
+    ? sheet.rows.map(r => ({ phone: r.phone, key: null, segment: sheetSeg, inArea: true, info: { name: r.name || '', address: r.address || '', ward: r.ward || '' } }))
+    : dedupe(await loadJobPlaces(job.id)).map(p => (p.segment ? p : { ...p, ...classifyPlace(p) }));
   const pick = (seg) => {
     const seen = new Set();
     const out = [];
@@ -94,7 +99,7 @@ export async function planOutreach(text, recentJobs, kho = null) {
       if (!ph) { skipped.noMobile++; continue; }
       if (st.contacted[ph] || seen.has(ph)) { skipped.contacted++; continue; }
       seen.add(ph);
-      out.push({ phone: ph, key: p.key });
+      out.push(p.info ? { phone: ph, key: null, info: p.info } : { phone: ph, key: p.key });
     }
     return { list: out.slice(0, max), over: Math.max(0, out.length - max), skipped };
   };
@@ -112,15 +117,15 @@ export async function planOutreach(text, recentJobs, kho = null) {
   };
   let groups;
   if (tool === 'top_zalo' && !partnerTpl && !customerTpl) {
-    const segs = wantPartner || wantCustomer ? [wantPartner && 'partner', wantCustomer && 'customer'].filter(Boolean) : ['partner', 'customer'];
+    const segs = sheet ? [sheetSeg] : wantPartner || wantCustomer ? [wantPartner && 'partner', wantCustomer && 'customer'].filter(Boolean) : ['partner', 'customer'];
     groups = segs.map(seg => group(seg, null));
   } else groups = [partnerTpl && group('partner', partnerTpl), customerTpl && group('customer', customerTpl)].filter(Boolean);
   const bad = groups.find(g => g.error);
   if (bad) return { ok: false, text: bad.error };
-  return finishPlan(n, job, groups, max, tool);
+  return finishPlan(sheet ? 'tt' + (sheet.no || 1) : n, job, groups, max, tool, sheet);
 }
 
-async function finishPlan(n, job, groups, max, tool) {
+async function finishPlan(n, job, groups, max, tool, sheet = null) {
   // kiểm tra sổ liên hệ chung (chưa giữ chỗ – giữ chỗ khi /xacnhan)
   for (const g of groups) {
     const r = await registry(g.list.map(x => x.phone), false, null, tool);
@@ -130,7 +135,8 @@ async function finishPlan(n, job, groups, max, tool) {
   }
   const area = (job.config.area || []).map(p => p.s).join(', ');
   pending = { at: Date.now(), jobId: job.id, area, keywords: (job.config.keywords || []).map(k => k.label).join(', '), groups, tool };
-  const lines = [`📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – phiên ${n}: ${pending.keywords} · ${area}`];
+  const lines = [sheet ? `📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – data trang tính ${n}: ${sheet.name} (${fmtN(sheet.rows.length)} số di động${sheet.noPhone ? `, bỏ ${fmtN(sheet.noPhone)} dòng không có số di động` : ''})`
+    : `📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – phiên ${n}: ${pending.keywords} · ${area}`];
   for (const g of groups) {
     lines.push('', `• ${g.label}: ${fmtN(g.list.length)} số` + (g.script ? ` → kịch bản ${g.script.code} "${g.script.name}" (Kho IBB5)` : g.template ? ` → kịch bản mẫu Chốt Care "${g.templateName}" (#${g.template})` : ''));
     const s = g.skipped;
@@ -230,6 +236,7 @@ async function confirmTopZalo(p, st) {
     for (const x of list) {
       const rec = x.key ? await db.get('places', x.key).catch(() => null) : null;
       const k = rec && !rec.segment ? { ...rec, ...classifyPlace(rec) } : rec;
+      if (!rec && x.info) { rows.push([x.phone, x.info.name, '', '', x.info.address, x.info.ward]); continue; }   // data trang tính
       rows.push([x.phone, rec ? rec.name : '', k ? k.model || '' : '', k ? k.offer || '' : '', rec ? rec.address || '' : '', rec ? rec.realWard || rec.ward || '' : '']);
     }
     const name = `GM ${today()} ${g.label} – ${p.keywords} – ${p.area}`.slice(0, 120);

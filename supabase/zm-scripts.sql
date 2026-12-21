@@ -39,3 +39,15 @@ create table if not exists public.zm_sale_contacts(
 );
 alter table public.zm_sale_contacts enable row level security;
 revoke all on public.zm_sale_contacts from anon, authenticated;
+
+-- Trang tính data riêng của từng nhân viên (21/12/2026): /trangtinh, /gui tt khtn <mã>. Chỉ lưu link (mã + gid), không lưu nội dung.
+create table if not exists public.zm_sale_sheets (
+  id bigint generated always as identity primary key,
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  sheet_id text not null check (sheet_id ~ '^[A-Za-z0-9_-]{20,100}$'),
+  gid text not null default '0' check (gid ~ '^[0-9]{1,12}$'),
+  created_at timestamptz not null default now()
+);
+create index if not exists zm_sale_sheets_profile on public.zm_sale_sheets(profile_id, id);
+alter table public.zm_sale_sheets enable row level security;   -- không có policy: chỉ máy chủ (service role)

@@ -5,6 +5,8 @@
 //   Top Zalo: bot gửi file danh sách + nội dung kịch bản.
 // • Mỗi chiến dịch ghi lại mã kịch bản → thống kê hiệu quả theo từng kịch bản.
 import { randomUUID } from 'node:crypto';
+import { listSheets, addSheet, removeSheet, fetchSheet, viewUrl, MAX_SHEETS, MAX_ROWS } from './_zaloMapsSheets.js';
+const sheetView = list => list.map((x, i) => ({ id: x.id, no: i + 1, name: x.name, url: viewUrl(x) }));
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, max);
 const body = (v, max = 2000) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, max);
@@ -191,20 +193,31 @@ export async function scriptsApi(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
   const isManager = caller.role === 'manager';
   if (req.method === 'GET') {
-    const [scripts, stats, me] = await Promise.all([listScripts(admin, { activeOnly: !isManager }), scriptStats(admin), saleInfo(admin, caller.id)]);
+    const [scripts, stats, me, sheets] = await Promise.all([listScripts(admin, { activeOnly: !isManager }), scriptStats(admin), saleInfo(admin, caller.id), listSheets(admin, caller.id)]);
     let team = null;
     if (isManager) {   // TP xem ai đã khai SĐT liên hệ
       const [ps, cs] = await Promise.all([admin.from('profiles').select('id,full_name,acc,role').neq('role', 'ctv').then(checked), admin.from('zm_sale_contacts').select('profile_id,display_name,phone').then(checked)]);
       const by = new Map(cs.map(c => [c.profile_id, c]));
       team = ps.map(p => ({ name: by.get(p.id)?.display_name || shortName(p.full_name), acc: p.acc || '', phone: by.get(p.id)?.phone || '' })).sort((a, b) => a.acc.localeCompare(b.acc));
     }
-    return res.status(200).json({ isManager, me, team, vars: VARS, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
+    return res.status(200).json({ isManager, me, team, sheets: sheetView(sheets), maxSheets: MAX_SHEETS, vars: VARS, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
   }
   if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
   const b = req.body || {};
   if (b.op === 'me') {      // mọi người (trừ CTV) tự khai tên xưng + SĐT liên hệ
     try { return res.status(200).json({ me: await setSaleInfo(admin, caller.id, { name: b.name, phone: b.phone }) }); }
     catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
+  }
+  // Trang tính data riêng của mỗi người (trừ CTV): thêm / xóa / kiểm tra đọc được bao nhiêu số
+  if (['sheet-add', 'sheet-del', 'sheet-check'].includes(b.op)) {
+    try {
+      if (b.op === 'sheet-add') return res.status(200).json({ sheets: sheetView(await addSheet(admin, caller.id, { url: b.url, name: b.name })) });
+      if (b.op === 'sheet-del') return res.status(200).json({ sheets: sheetView(await removeSheet(admin, caller.id, b.id)) });
+      const sh = (await listSheets(admin, caller.id)).find(x => x.id === Number(b.id));
+      if (!sh) return fail(404, 'Không tìm thấy trang tính.');
+      const r = await fetchSheet(sh);
+      return res.status(200).json({ check: { count: r.rows.length, noPhone: r.noPhone, dup: r.dup, over: r.over || 0, max: MAX_ROWS, phoneCol: r.phoneCol, sample: r.rows.slice(0, 3) } });
+    } catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
   }
   if (!isManager) return fail(403, 'Chỉ Trưởng phòng được sửa Kho kịch bản.');
   try {

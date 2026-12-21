@@ -1,8 +1,8 @@
 {
- "version": "3.8.1",
+ "version": "3.9.0",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "3.8.1: Kho kịch bản – gửi kèm ảnh (tối đa 2) khi chạy Chốt Care",
- "publishedAt": "2026-12-21T09:00:04.000Z",
+ "notes": "3.9.0: gửi Zalo bằng data trang tính của nhân viên (/gui tt khtn <mã>)",
+ "publishedAt": "2026-12-21T09:29:05.720Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "3c0c256acd2498c3bae9e283a432ce818dfdf3dc211550711df1c99d4b18c607"
+   "sha256": "47259af05732a54a91e5bd13d4081b458872522bb6beed1d551c4a552b136ccd"
   },
   {
    "path": "outreach.js",
-   "size": 31557,
-   "sha256": "151a32dae9c4f8b21d69474f8972431fee223ccff45f73fcb2cef54551f1e3b6"
+   "size": 32780,
+   "sha256": "0fdc529b2948a5619c3ede7effa32865619c232dc3e7e75331eae61915170356"
   },
   {
    "path": "remote-ui.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 29430,
-   "sha256": "4807fee4ba148fdd17a95320a3f22942e67c19885cc7ff330fcb9c6d5918e35c"
+   "size": 29496,
+   "sha256": "bb64a969c18b549e26c91651305553f39dc5dbbf42541da5ff40d89adb406503"
   },
   {
    "path": "scraper.js",

@@ -17,7 +17,7 @@ const markVars = html => html.replace(/\{(ten_sale|sdt_sale)\}/g, m => `<mark cl
 export function installScriptLibrary(root, place) {
   const section = document.createElement('section');
   section.className = 'sl-panel';
-  section.innerHTML = `<details open><summary><b>📚 Kho kịch bản IBB5</b><span class="sl-sub">Dùng chung cả phòng · Chốt Care &amp; Top Zalo · gọi trên Telegram: /kichban, /gui 1 khtn &lt;mã&gt;</span>
+  section.innerHTML = `<details open><summary><b>📚 Kho kịch bản IBB5</b><span class="sl-sub">Dùng chung cả phòng · Chốt Care &amp; Top Zalo · gọi trên Telegram: /kichban, /gui 1 khtn &lt;mã&gt; (Maps) · /gui tt khtn &lt;mã&gt; (trang tính)</span>
    <span class="sl-tools"><button type="button" data-sl="add" hidden>＋ Thêm kịch bản</button><button type="button" data-sl="reload" title="Tải lại">↻</button></span></summary>
    <p class="sl-msg" role="status" aria-live="polite"></p>
    <form class="sl-me" data-sl-me><span>📇 Thông tin điền vào kịch bản của bạn:</span>
@@ -25,6 +25,10 @@ export function installScriptLibrary(root, place) {
     <label>SĐT liên hệ <input name="phone" inputmode="tel" maxlength="15" placeholder="0905xxxxxx"></label>
     <button type="submit">Lưu</button><small data-sl-me-note></small>
     <details class="sl-team" hidden><summary data-sl-team-sum></summary><div data-sl-team></div></details></form>
+   <form class="sl-me sl-sheets" data-sl-sheet><span>📗 Trang tính data của bạn:</span><span class="sl-sheet-list" data-sl-sheet-list></span>
+    <input name="url" type="url" placeholder="Dán link Google Sheets (đã mở quyền xem bằng link)" required>
+    <input name="name" maxlength="60" placeholder="Tên (vd: KH cũ Q1)" class="sl-sheet-name">
+    <button type="submit">＋ Thêm</button><small data-sl-sheet-note></small></form>
    <div class="sl-scroll"><table><thead><tr><th>Mã</th><th>Kịch bản</th><th>Nội dung</th><th>Hiệu quả</th><th></th></tr></thead><tbody data-sl-rows></tbody></table></div></details>
    <div class="sl-menu" role="menu" hidden></div>
    <dialog class="sl-dlg"><form method="dialog" data-sl-form>
@@ -82,9 +86,36 @@ export function installScriptLibrary(root, place) {
       $('[data-sl-team]').innerHTML = t.map(x => `<span class="${x.phone ? 'ok' : 'no'}">${esc(x.acc || x.name)}: ${x.phone ? esc(x.name + ' · ' + x.phone) : 'chưa khai'}</span>`).join('');
     }
   }
+  function drawSheets() {
+    const list = data.sheets || [];
+    $('[data-sl-sheet-list]').innerHTML = list.length ? list.map(x => `<span class="sl-chip"><b>tt${x.no}</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>
+      <button type="button" data-sl-sheet-check="${x.id}" title="Đọc thử trang tính">Kiểm tra</button><button type="button" data-sl-sheet-del="${x.id}" title="Xóa khỏi danh sách">✕</button></span>`).join('') : '<small>Chưa có</small>';
+    $('[data-sl-sheet]').url.disabled = list.length >= (data.maxSheets || 5);
+    $('[data-sl-sheet-note]').textContent = list.length ? 'Chạy trên Telegram: /gui tt khtn <mã> (tt2 = trang tính 2…)' : 'Trang tính cần cột SĐT; mở Chia sẻ → Bất kỳ ai có đường liên kết → Người xem.';
+  }
+  $('[data-sl-sheet]').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget, btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try { data.sheets = (await api({ op: 'sheet-add', url: f.url.value, name: f.name.value })).sheets; f.reset(); drawSheets(); msg('Đã thêm trang tính. Bấm "Kiểm tra" để đọc thử.'); }
+    catch (err) { msg(err.message); } finally { btn.disabled = false; }
+  });
+  $('[data-sl-sheet-list]').addEventListener('click', async e => {
+    const chk = e.target.closest('[data-sl-sheet-check]'), del = e.target.closest('[data-sl-sheet-del]');
+    if (!chk && !del) return;
+    if (del) {
+      if (!confirm('Xóa trang tính này khỏi danh sách? (không ảnh hưởng file trên Google)')) return;
+      try { data.sheets = (await api({ op: 'sheet-del', id: Number(del.dataset.slSheetDel) })).sheets; drawSheets(); msg('Đã xóa.'); } catch (err) { msg(err.message); }
+      return;
+    }
+    chk.disabled = true; msg('Đang đọc trang tính…');
+    try {
+      const c = (await api({ op: 'sheet-check', id: Number(chk.dataset.slSheetCheck) })).check;
+      msg(`Đọc được ${n(c.count)} số di động (cột "${c.phoneCol}")${c.noPhone ? ` · ${n(c.noPhone)} dòng không có số di động` : ''}${c.dup ? ` · ${n(c.dup)} số trùng` : ''}${c.over ? ` · ${n(c.over)} số vượt mức ${n(c.max)}/lần` : ''}${c.sample.length ? ' · vd: ' + c.sample.map(x => x.phone + (x.name ? ' ' + x.name : '')).join(', ') : ''}`);
+    } catch (err) { msg(err.message); } finally { chk.disabled = false; }
+  });
   async function load() {
     msg('Đang tải…');
-    try { data = await api(); section.hidden = false; draw(); drawMe(); msg(''); } catch (e) { msg(e.message); }
+    try { data = await api(); section.hidden = false; draw(); drawMe(); drawSheets(); msg(''); } catch (e) { msg(e.message); }
   }
   $('[data-sl-me]').addEventListener('submit', async e => {
     e.preventDefault();

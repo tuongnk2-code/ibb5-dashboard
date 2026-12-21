@@ -55,6 +55,7 @@
 .sl-panel .sl-me label{display:flex;align-items:center;gap:5px}
 .sl-panel .sl-me input{width:130px;padding:4px 7px;border:1px solid #c7dbf2;border-radius:6px;font:inherit}
 .sl-panel .sl-me small{margin:0;color:#b45309}
+.sl-panel .sl-sheets small{color:#5b6b7d}
 .sl-panel .sl-team{flex-basis:100%;font-size:12px}.sl-panel .sl-team summary{cursor:pointer;color:#1f5fa0;font-weight:600}
 .sl-panel .sl-team div{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:5px}.sl-panel .sl-team .ok{color:#166534}.sl-panel .sl-team .no{color:#b42318}
 .sl-var{background:#fff1d6;color:#9a4b00;border-radius:4px;padding:0 3px;font-weight:700}
@@ -63,3 +64,12 @@
 .sl-dlg .sl-vars small{flex-basis:100%;font-weight:400;color:#7488a0}
 .sl-dlg .sl-preview{font-size:12.5px;padding:8px 10px;background:#f6faf3;border:1px solid #d6ebc9;border-radius:8px}
 .sl-dlg .sl-preview div{white-space:pre-line;margin-top:4px;color:#173c60}
+
+/* Trang tính data của từng nhân viên */
+.sl-sheets{flex-wrap:wrap}
+.sl-panel .sl-sheets input[name=url]{width:auto;flex:1 1 260px;min-width:200px}
+.sl-panel .sl-sheets .sl-sheet-name{width:150px}
+.sl-panel .sl-me .sl-sheet-list{font-weight:400;display:inline-flex;flex-wrap:wrap;gap:6px}
+.sl-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #cfe3d3;background:#f2faf4;border-radius:12px;padding:1px 4px 1px 8px;font-size:12px}
+.sl-chip a{color:#17633a;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl-chip button{padding:0 6px;font-size:11px;line-height:18px}
