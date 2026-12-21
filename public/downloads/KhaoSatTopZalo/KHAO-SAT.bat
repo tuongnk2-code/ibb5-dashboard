@@ -1,0 +1,3 @@
+@echo off
+echo Khao sat giao dien Top Zalo (IBB5) - chi doc, khong bam, khong gui tin...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0khao-sat-topzalo.ps1"
