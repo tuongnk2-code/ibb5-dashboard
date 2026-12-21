@@ -9,7 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
-import { listSheets, fetchSheet, sheetCommand, guiSheetNo, SHARE_HELP } from './_zaloMapsSheets.js';
+import { listSheets, fetchSheet, sheetCommand, guiSheetNo, parseSheetFilters, filterSheet, deviceText, checkText, SHARE_HELP, MAX_ROWS, TEMPLATE_URL } from './_zaloMapsSheets.js';
 import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, MISSING_HELP } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
@@ -113,6 +113,8 @@ export const HELP = [
   '📗 Data từ trang tính của bạn (thay cho phiên quét Maps)',
   '/trangtinh — xem / thêm trang tính · /trangtinh <link> [tên]',
   '/gui tt khtn 3 — gửi data trang tính 1 bằng kịch bản 3 (tt2 = trang tính 2)',
+  '   lọc thêm: khcu · nhom chu tro · nguon maps · tu 01/12 den 15/12 · thang 12',
+  '/trangtinh mau — mẫu trang tính chung IBB5',
   '📥 Tự nạp data (không quét Maps)',
   'Chốt Care: tạo và chạy chiến dịch trên Chốt Care như thường – hệ thống tự nhận, tự báo phản hồi',
   'Top Zalo: gửi file Excel/CSV danh sách vào đây TRƯỚC khi nạp Top Zalo (gõ /nap để xem hướng dẫn)',
@@ -229,9 +231,16 @@ export async function telegramWebhook(req, res, adminOverride) {
         if (!sh) { await reply(sheets.length ? `Không có trang tính số ${no}. Gõ /trangtinh để xem danh sách.` : 'Bạn chưa khai trang tính data. Gõ /trangtinh <link trang tính> [tên].\n' + SHARE_HELP); return ok(); }
         let r;
         try { r = await fetchSheet(sh); } catch (e) { await reply(`⚠️ ${sh.name}: ${e.message}`); return ok(); }
-        if (!r.rows.length) { await reply(`⚠️ ${sh.name}: không thấy số di động nào. Trang tính cần 1 cột SĐT (tiêu đề "SĐT" hoặc "Số điện thoại").`); return ok(); }
-        c.args.sheet = { no, name: sh.name, rows: r.rows, noPhone: r.noPhone, dup: r.dup };
-      }
+        if (!r.rows.length) { await reply(`⚠️ ${sh.name}: không thấy số di động nào. Trang tính cần 1 cột SĐT – dùng mẫu chung: ${TEMPLATE_URL}`); return ok(); }
+        const flt = parseSheetFilters(args);
+        if (flt.bad) { await reply(`⚠️ Không hiểu "${flt.bad}". Ngày gõ dạng 01/12 hoặc 01/12/2026, tháng gõ "thang 12".`); return ok(); }
+        const got = filterSheet(r, flt);
+        if (!got.rows.length) { await reply(`🔎 Lọc ${sh.name}: ${got.notes.join(' · ') || 'tất cả'} → không có số nào.\n\n` + checkText(sh, r)); return ok(); }
+        const label = [sh.name, ...got.notes.map(n => n.replace(/ \(.*\)$/, ''))].join(' · ').slice(0, 90);
+        if (got.notes.length) await reply(`🔎 Lọc ${sh.name}: ${got.notes.join(' · ')} → ${got.rows.length}/${r.rows.length} số${got.over ? ` (gửi ${MAX_ROWS} số đầu, lần sau gõ lại để gửi tiếp)` : ''}`);
+        c.args.text = deviceText(args);
+        c.args.sheet = { no, name: label, rows: got.rows.slice(0, MAX_ROWS).map(x => ({ phone: x.phone, name: x.name, address: x.address, ward: x.ward })), noPhone: r.noPhone, dup: r.dup };
+      } else if (/(?:^|\s)kh\s*c[uũ](?:\s|:|$)/i.test(args.normalize('NFC'))) { await reply('KH cũ chỉ lọc được trong data trang tính, vd: /gui tt khcu 3'); return ok(); }
     }
     checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: c.type, args: c.args || {} }));
   } catch (e) {

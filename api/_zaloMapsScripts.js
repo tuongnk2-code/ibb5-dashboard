@@ -5,7 +5,7 @@
 //   Top Zalo: bot gửi file danh sách + nội dung kịch bản.
 // • Mỗi chiến dịch ghi lại mã kịch bản → thống kê hiệu quả theo từng kịch bản.
 import { randomUUID } from 'node:crypto';
-import { listSheets, addSheet, removeSheet, fetchSheet, viewUrl, MAX_SHEETS, MAX_ROWS } from './_zaloMapsSheets.js';
+import { listSheets, addSheet, removeSheet, fetchSheet, sheetSummary, viewUrl, MAX_SHEETS, TEMPLATE_URL } from './_zaloMapsSheets.js';
 const sheetView = list => list.map((x, i) => ({ id: x.id, no: i + 1, name: x.name, url: viewUrl(x) }));
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, max);
@@ -200,7 +200,7 @@ export async function scriptsApi(req, res, admin, caller) {
       const by = new Map(cs.map(c => [c.profile_id, c]));
       team = ps.map(p => ({ name: by.get(p.id)?.display_name || shortName(p.full_name), acc: p.acc || '', phone: by.get(p.id)?.phone || '' })).sort((a, b) => a.acc.localeCompare(b.acc));
     }
-    return res.status(200).json({ isManager, me, team, sheets: sheetView(sheets), maxSheets: MAX_SHEETS, vars: VARS, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
+    return res.status(200).json({ isManager, me, team, sheets: sheetView(sheets), maxSheets: MAX_SHEETS, sheetTemplate: TEMPLATE_URL, vars: VARS, scripts: await withImageUrls(admin, scripts), stats, maxImages: MAX_IMAGES, maxImageBytes: MAX_IMAGE_BYTES });
   }
   if (req.method !== 'POST') return fail(405, 'Phương thức không hỗ trợ.');
   const b = req.body || {};
@@ -216,7 +216,7 @@ export async function scriptsApi(req, res, admin, caller) {
       const sh = (await listSheets(admin, caller.id)).find(x => x.id === Number(b.id));
       if (!sh) return fail(404, 'Không tìm thấy trang tính.');
       const r = await fetchSheet(sh);
-      return res.status(200).json({ check: { count: r.rows.length, noPhone: r.noPhone, dup: r.dup, over: r.over || 0, max: MAX_ROWS, phoneCol: r.phoneCol, sample: r.rows.slice(0, 3) } });
+      return res.status(200).json({ check: sheetSummary(r) });
     } catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
   }
   if (!isManager) return fail(403, 'Chỉ Trưởng phòng được sửa Kho kịch bản.');
@@ -239,5 +239,5 @@ export async function scriptsApi(req, res, admin, caller) {
 // Mã kịch bản trong lệnh /gui (vd "1 doitac 5 khtn 3", "thu 3 0905…") – để chặn sớm kịch bản thiếu thông tin sale
 export function guiCodes(args) {
   const t = String(args || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/(?:\+?84|0)\d{9}/g, ' ');
-  return [...t.matchAll(/(?:doi\s*tac|khtn|thu)\s*:?\s*(\d+)/g)].map(m => Number(m[1]));
+  return [...t.matchAll(/(?:doi\s*tac|khtn|kh\s*cu|thu)\s*:?\s*(\d+)/g)].map(m => Number(m[1]));
 }

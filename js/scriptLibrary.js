@@ -28,7 +28,7 @@ export function installScriptLibrary(root, place) {
    <form class="sl-me sl-sheets" data-sl-sheet><span>📗 Trang tính data của bạn:</span><span class="sl-sheet-list" data-sl-sheet-list></span>
     <input name="url" type="url" placeholder="Dán link Google Sheets (đã mở quyền xem bằng link)" required>
     <input name="name" maxlength="60" placeholder="Tên (vd: KH cũ Q1)" class="sl-sheet-name">
-    <button type="submit">＋ Thêm</button><small data-sl-sheet-note></small></form>
+    <button type="submit">＋ Thêm</button><a class="sl-tpl" data-sl-tpl href="/downloads/IBB5-Mau-data-khach-hang.xlsx" download>⬇ Mẫu chung</a><small data-sl-sheet-note></small></form>
    <div class="sl-scroll"><table><thead><tr><th>Mã</th><th>Kịch bản</th><th>Nội dung</th><th>Hiệu quả</th><th></th></tr></thead><tbody data-sl-rows></tbody></table></div></details>
    <div class="sl-menu" role="menu" hidden></div>
    <dialog class="sl-dlg"><form method="dialog" data-sl-form>
@@ -91,7 +91,7 @@ export function installScriptLibrary(root, place) {
     $('[data-sl-sheet-list]').innerHTML = list.length ? list.map(x => `<span class="sl-chip"><b>tt${x.no}</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>
       <button type="button" data-sl-sheet-check="${x.id}" title="Đọc thử trang tính">Kiểm tra</button><button type="button" data-sl-sheet-del="${x.id}" title="Xóa khỏi danh sách">✕</button></span>`).join('') : '<small>Chưa có</small>';
     $('[data-sl-sheet]').url.disabled = list.length >= (data.maxSheets || 5);
-    $('[data-sl-sheet-note]').textContent = list.length ? 'Chạy trên Telegram: /gui tt khtn <mã> (tt2 = trang tính 2…)' : 'Trang tính cần cột SĐT; mở Chia sẻ → Bất kỳ ai có đường liên kết → Người xem.';
+    $('[data-sl-sheet-note]').textContent = list.length ? 'Chạy trên Telegram: /gui tt khtn <mã> · lọc thêm: khcu, nhom <tên>, tu 01/12 den 15/12, thang 12' : 'Nhập data theo Mẫu chung; mở Chia sẻ → Bất kỳ ai có đường liên kết → Người xem.';
   }
   $('[data-sl-sheet]').addEventListener('submit', async e => {
     e.preventDefault();
@@ -110,7 +110,13 @@ export function installScriptLibrary(root, place) {
     chk.disabled = true; msg('Đang đọc trang tính…');
     try {
       const c = (await api({ op: 'sheet-check', id: Number(chk.dataset.slSheetCheck) })).check;
-      msg(`Đọc được ${n(c.count)} số di động (cột "${c.phoneCol}")${c.noPhone ? ` · ${n(c.noPhone)} dòng không có số di động` : ''}${c.dup ? ` · ${n(c.dup)} số trùng` : ''}${c.over ? ` · ${n(c.over)} số vượt mức ${n(c.max)}/lần` : ''}${c.sample.length ? ' · vd: ' + c.sample.map(x => x.phone + (x.name ? ' ' + x.name : '')).join(', ') : ''}`);
+      const vn = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+      const miss = [['segment', 'Đối tượng'], ['group', 'Nhóm khách'], ['date', 'Ngày nhập']].filter(([k]) => !c.cols[k]).map(([, l]) => l);
+      msg([`Đọc được ${n(c.count)} số di động (cột "${c.phoneCol}")`, c.noPhone && `${n(c.noPhone)} dòng không có số di động`, c.dup && `${n(c.dup)} số trùng`, c.skipped && `${n(c.skipped)} dòng Không gửi`,
+        c.segments.length && 'Đối tượng: ' + c.segments.map(x => `${x.label} ${n(x.n)}`).join(', '),
+        c.groups.length && 'Nhóm: ' + c.groups.slice(0, 5).map(x => `${x.label} ${n(x.n)}`).join(', '),
+        c.from && `Ngày nhập ${vn(c.from)} → ${vn(c.to)}`,
+        miss.length && `⚠️ Chưa theo mẫu chung (thiếu cột ${miss.join(', ')}) – gửi được nhưng không lọc được`].filter(Boolean).join(' · '));
     } catch (err) { msg(err.message); } finally { chk.disabled = false; }
   });
   async function load() {

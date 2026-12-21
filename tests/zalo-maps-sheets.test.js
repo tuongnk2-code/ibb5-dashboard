@@ -92,3 +92,61 @@ test('sheetCommand thêm, kiểm tra, xóa trang tính', async () => {
   assert.equal(admin.rows.length, 0);
   assert.match(sheetsText([]), /Bất kỳ ai có đường liên kết/);
 });
+
+import { segmentOf, dateOf, parseSheetFilters, filterSheet, deviceText, checkText } from '../api/_zaloMapsSheets.js';
+import { guiCodes } from '../api/_zaloMapsScripts.js';
+import { COLUMNS } from '../scripts/make-data-template.mjs';
+
+test('mẫu chung: hệ thống nhận đúng mọi cột của file mẫu', () => {
+  const head = COLUMNS.map(c => c.h).join(',');
+  const r = sheetRows(parseCsv(`${head}\n0905123456,Quán A,KH cũ,Chủ trọ - căn hộ,05/12/2026,Google Maps,12 Lê Duẩn,Hải Châu,Đà Nẵng,,\n0905000111,B,KHTN,Quán cà phê,20/12/2026,Khách giới thiệu,,,,,x`));
+  assert.deepEqual(r.cols, { segment: true, group: true, date: true, source: true });
+  assert.equal(r.phoneCol, 'SĐT');
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.skipped, 1);
+  assert.deepEqual({ ...r.rows[0] }, { phone: '0905123456', name: 'Quán A', address: '12 Lê Duẩn', ward: 'Hải Châu', segment: 'old', group: 'Chủ trọ - căn hộ', date: '2026-12-05', source: 'Google Maps' });
+});
+
+test('segmentOf, dateOf đọc kiểu gõ tay khác nhau', () => {
+  assert.deepEqual(['KHTN', 'kh tiềm năng', 'Đối tác', 'DT', 'KH cũ', 'khách cũ', '', 'abc'].map(segmentOf), ['customer', 'customer', 'partner', 'partner', 'old', 'old', '', 'other']);
+  assert.deepEqual(['21/12/2026', '1/2/26', '2026-12-05', '21/12/2026 10:30', '46000', 'x', '31/13/2026'].map(dateOf), ['2026-12-21', '2026-02-01', '2026-12-05', '2026-12-21', '2025-12-09', '', '']);
+});
+
+test('parseSheetFilters: đối tượng, nhóm, nguồn, khoảng ngày, tháng, qua năm', () => {
+  assert.deepEqual(parseSheetFilters('tt2 KH cũ 3 nhom chu tro nguon maps tu 01/12 den 15/12', '2026-12-21'), { segment: 'old', group: 'chu tro', source: 'maps', from: '2026-12-01', to: '2026-12-15' });
+  assert.deepEqual(parseSheetFilters('tt khtn 3 thang 11', '2026-12-21'), { segment: 'customer', from: '2026-11-01', to: '2026-11-31' });
+  assert.deepEqual(parseSheetFilters('tt khtn 3 thang 12', '2027-01-05'), { segment: 'customer', from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(parseSheetFilters('tt doitac 5 ngay 28/12', '2027-01-05'), { segment: 'partner', from: '2026-12-28', to: '2026-12-28' });
+  assert.equal(parseSheetFilters('tt khtn 3 tu 40/12').bad, 'tu 40/12');
+});
+
+test('filterSheet lọc đúng, dòng chưa ghi đối tượng tính là KHTN', () => {
+  const r = { cols: { segment: true, group: true, date: true, source: true }, rows: [
+    { phone: '0905000001', segment: 'old', group: 'Chủ trọ - căn hộ', date: '2026-12-05', source: 'Google Maps' },
+    { phone: '0905000002', segment: 'old', group: 'Quán cà phê', date: '2026-12-05', source: 'Google Maps' },
+    { phone: '0905000003', segment: '', group: 'Chủ trọ', date: '2026-11-20', source: '' },
+    { phone: '0905000004', segment: 'old', group: 'Chủ trọ', date: '2026-12-20', source: '' },
+  ] };
+  assert.deepEqual(filterSheet(r, { segment: 'old', group: 'chu tro', from: '2026-12-01', to: '2026-12-15' }).rows.map(x => x.phone), ['0905000001']);
+  assert.deepEqual(filterSheet(r, { segment: 'customer' }).rows.map(x => x.phone), ['0905000003']);
+  assert.deepEqual(filterSheet(r, { source: 'google maps' }).rows.map(x => x.phone), ['0905000001', '0905000002']);
+  const old = filterSheet({ cols: {}, rows: r.rows }, { segment: 'old', group: 'x' });
+  assert.equal(old.rows.length, 4);                       // trang tính cũ không có cột → không lọc, báo rõ
+  assert.match(old.notes.join(), /chưa có cột Đối tượng/);
+});
+
+test('deviceText bỏ phần lọc, khcu → khtn; guiCodes nhận khcu', () => {
+  assert.equal(deviceText('tt2 KH cũ 3 nhom chu tro nguon maps tu 01/12 den 15/12 toida 200'), 'tt2 khtn 3 toida 200');
+  assert.equal(deviceText('tt doitac 5 thang 12/2026'), 'tt doitac 5');
+  assert.deepEqual(guiCodes('tt khcu 5 nhom quan 3'), [5]);
+});
+
+test('checkText nhắc khi trang tính chưa theo mẫu chung', () => {
+  const r = sheetRows(parseCsv('SĐT\n0905123456'));
+  assert.match(checkText({ name: 'Cũ' }, r), /Chưa theo mẫu chung/);
+  const head = COLUMNS.map(c => c.h).join(',');
+  const t = checkText({ name: 'Mới' }, sheetRows(parseCsv(`${head}\n0905123456,A,KH cũ,Quán cà phê,05/12/2026`)));
+  assert.match(t, /Đối tượng: KH cũ 1/);
+  assert.match(t, /Ngày nhập: 05\/12\/2026 → 05\/12\/2026/);
+  assert.doesNotMatch(t, /Chưa theo mẫu/);
+});

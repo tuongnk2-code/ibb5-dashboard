@@ -73,3 +73,5 @@
 .sl-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #cfe3d3;background:#f2faf4;border-radius:12px;padding:1px 4px 1px 8px;font-size:12px}
 .sl-chip a{color:#17633a;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sl-chip button{padding:0 6px;font-size:11px;line-height:18px}
+.sl-panel .sl-tpl{font-weight:600;color:#17633a;text-decoration:none;border:1px solid #9fd0ad;border-radius:6px;padding:3px 8px;background:#fff;white-space:nowrap}
+.sl-panel .sl-tpl:hover{background:#f2faf4}
