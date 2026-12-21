@@ -9,7 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
-import { listScripts, scriptsText, scriptDetail, scriptsForDevice } from './_zaloMapsScripts.js';
+import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -196,13 +196,18 @@ export async function telegramWebhook(req, res, adminOverride) {
     const tool = dev?.tool === 'top_zalo' ? 'top_zalo' : 'chot_care';
     if (cmd === '/kichban') {
       const code = parseInt(args, 10), list = await listScripts(admin);
-      await reply(Number.isInteger(code) ? scriptDetail(list.find(s => s.code === code), tool) : scriptsText(list, tool));
+      const s = Number.isInteger(code) ? list.find(x => x.code === code) : null;
+      await reply(Number.isInteger(code) ? scriptDetail(s, tool) : scriptsText(list, tool));
+      if (s && (s.images || []).length) {          // ảnh đính kèm: gửi từng ảnh để nhân viên lưu / dùng trên Top Zalo
+        const [withUrl] = await withImageUrls(admin, [s], 600);
+        for (const im of withUrl.images) if (im.url) await tg(admin, 'sendPhoto', { chat_id: chatId, photo: im.url, caption: `Kịch bản ${s.code} · ${im.name}` }).catch(() => reply('⚠️ Chưa gửi được ảnh ' + im.name));
+      }
       return ok();
     }
     if (cmd === '/quet' && !args) { await reply('Gõ ngành nghề và địa bàn, cách nhau dấu phẩy.\nvd: /quet quán cà phê, Thanh Khê, Đà Nẵng'); return ok(); }
     if (!online(dev)) { await reply(`🔌 GM Scanner của bạn đang mất kết nối (${dev ? ago(dev.last_seen) : 'chưa kết nối'}).\nKiểm tra: máy bật, Chrome mở, GM Scanner bật "Điều khiển từ xa".`); return ok(); }
     const c = DEVICE_COMMANDS[cmd](args);
-    if (cmd === '/gui') c.args.kho = scriptsForDevice(await listScripts(admin, { activeOnly: true }), tool);
+    if (cmd === '/gui') c.args.kho = scriptsForDevice(await withImageUrls(admin, await listScripts(admin, { activeOnly: true })), tool);
     checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: c.type, args: c.args || {} }));
   } catch (e) {
     console.error('zalo-maps webhook:', e.code || e.message);

@@ -11,7 +11,7 @@ const S = [
 
 test('cleanScript keeps 1–3 non-empty contents, valid channels and audience', () => {
   const r = cleanScript({ name: '  Chào  ', audience: 'old', channels: ['top_zalo', 'zalo_ca_nhan', 'top_zalo'], contents: ['', ' Nội dung A\r\ndòng 2 ', 'B', 'C', 'D'], note: 'n' });
-  assert.deepEqual(r, { name: 'Chào', audience: 'old', channels: ['top_zalo'], contents: ['Nội dung A\ndòng 2', 'B', 'C'], active: true, note: 'n' });
+  assert.deepEqual(r, { name: 'Chào', audience: 'old', channels: ['top_zalo'], contents: ['Nội dung A\ndòng 2', 'B', 'C'], images: [], active: true, note: 'n' });
   assert.equal(cleanScript({ name: 'a', audience: 'xyz', channels: ['chot_care'], contents: ['x'] }).audience, 'customer');
   assert.throws(() => cleanScript({ name: '', channels: ['chot_care'], contents: ['x'] }), /tên/);
   assert.throws(() => cleanScript({ name: 'a', channels: [], contents: ['x'] }), /kênh/);
@@ -58,4 +58,12 @@ test('scriptsApi: staff read active scripts only, only the manager can save', as
   assert.equal(b.code, 403);
   const c = res(); await scriptsApi({ method: 'POST', body: { script: { name: '' } } }, c, admin, { role: 'manager', id: 'm' });
   assert.equal(c.code, 400);
+});
+
+test('cleanImages accepts at most 2 stored images with safe paths', async () => {
+  const { cleanImages } = await import('../api/_zaloMapsScripts.js');
+  const p = i => `scripts/0000000${i}-1111-2222-3333-444444444444.png`;
+  assert.deepEqual(cleanImages([{ path: p(1), name: 'Bảng giá' }, { path: p(1) }, { path: '../x.png' }, { path: 'https://evil/x.png' }]), [{ path: p(1), name: 'Bảng giá' }]);
+  assert.throws(() => cleanImages([{ path: p(1) }, { path: p(2) }, { path: p(3) }]), /tối đa 2 ảnh/);
+  assert.deepEqual(cleanImages(undefined), []);
 });

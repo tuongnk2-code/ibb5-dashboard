@@ -187,7 +187,7 @@ export async function confirmOutreach() {
       if (!g.list.length) { lines.push(`• ${g.label}: các số vừa được người khác giữ, không gửi.`); continue; }
     }
     const name = `GM ${today()} ${g.label} – ${p.keywords} – ${p.area}`.slice(0, 120);
-    const r = g.script ? await cc.createFromContent(g.script.contents, name, g.list.map(x => x.phone))
+    const r = g.script ? await cc.createFromContent(g.script.contents, name, g.list.map(x => x.phone), g.script.images || [])
       : await cc.createFromTemplate(g.template, name, g.list.map(x => x.phone));
     await cc.start([r.id]);
     const lic = await getLicense().catch(() => null);
@@ -204,7 +204,7 @@ export async function confirmOutreach() {
       const rec = await db.get('places', x.key);
       if (rec) { rec.outreach = { ccId: r.id, segment: g.segment, at: Date.now(), status: 'Đã đưa vào chiến dịch' }; await db.put('places', rec); }
     }
-    lines.push(`• ${g.label}: kịch bản #${r.id} "${name}" · ${fmtN(r.count)} số · ${r.accounts} tài khoản gửi · khung giờ ${String(r.from || '').slice(0, 5)}–${String(r.to || '').slice(0, 5)}` + (g.script ? `\n  nội dung: kịch bản ${g.script.code} (Kho IBB5) · cài đặt gửi lấy từ "${r.base || ''}"` : ''));
+    lines.push(`• ${g.label}: kịch bản #${r.id} "${name}" · ${fmtN(r.count)} số · ${r.accounts} tài khoản gửi · khung giờ ${String(r.from || '').slice(0, 5)}–${String(r.to || '').slice(0, 5)}` + (g.script ? `\n  nội dung: kịch bản ${g.script.code} (Kho IBB5)${r.images ? ` · kèm ${r.images} ảnh` : ''} · cài đặt gửi lấy từ "${r.base || ''}"` : ''));
   }
   await setState(st);
   ensureWatcher();
@@ -252,6 +252,7 @@ async function confirmTopZalo(p, st) {
     if (g.script) {
       lines.push(`  📄 Nội dung – kịch bản ${g.script.code} "${g.script.name}" (Kho IBB5):`);
       g.script.contents.forEach((c, k) => lines.push(g.script.contents.length > 1 ? `  — Bản ${k + 1} —` : '', c));
+      if ((g.script.images || []).length) lines.push(`  🖼 Kèm ${g.script.images.length} ảnh: gõ /kichban ${g.script.code} để bot gửi ảnh, rồi đính kèm trên Top Zalo.`);
     }
   }
   await setState(st);

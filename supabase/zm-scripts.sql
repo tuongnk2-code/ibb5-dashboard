@@ -21,3 +21,10 @@ revoke all on public.zm_scripts from anon, authenticated;
 alter table public.outreach_campaigns add column if not exists script_code integer references public.zm_scripts(code) on delete set null;
 create index if not exists outreach_campaigns_script_code_idx on public.outreach_campaigns(script_code) where script_code is not null;
 commit;
+
+-- 21/12/2026: ảnh đính kèm (tối đa 2 ảnh/kịch bản – giới hạn của Chốt Care). Bucket riêng tư: trình duyệt nhận
+-- URL ký tạm thời từ /api/lead-warehouse?mode=scripts; không cần policy storage cho anon/authenticated.
+alter table public.zm_scripts add column if not exists images jsonb not null default '[]'::jsonb check (jsonb_typeof(images) = 'array' and jsonb_array_length(images) <= 2);
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('zm-script-images', 'zm-script-images', false, 5242880, array['image/png','image/jpeg','image/webp'])
+on conflict (id) do nothing;

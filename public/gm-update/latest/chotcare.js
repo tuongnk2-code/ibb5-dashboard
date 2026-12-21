@@ -89,7 +89,8 @@ function _ccCreateFromTemplate(templateId, name, phones) {
 
 // Kho kịch bản IBB5: nội dung lấy từ kho; tài khoản gửi, khung giờ, giãn cách lấy từ kịch bản "CẤU HÌNH" của nhân viên
 // trên Chốt Care (tên có chữ "cấu hình"), không có thì từ kịch bản tin chữ mới nhất có tài khoản gửi. Không chép ảnh/album.
-function _ccCreateFromContent(contents, name, phones) {
+// images: [{name, url}] – ảnh trong Kho (URL ký tạm thời) → tải về rồi đưa lên Chốt Care qua /api/upload/file (tối đa 2 ảnh)
+function _ccCreateFromContent(contents, name, phones, images) {
   return (async () => {
     try {
       const tok = (JSON.parse(localStorage.getItem('access') || 'null') || {}).value;
@@ -104,8 +105,19 @@ function _ccCreateFromContent(contents, name, phones) {
         if (d && d.id && (d.accounts || []).length && d.type !== 'album' && d.type !== 'video') { t = d; break; }
       }
       if (!t) return { __error: 'Chưa có kịch bản nào trên Chốt Care để lấy cài đặt gửi. Tạo 1 kịch bản tên "CẤU HÌNH" trên Chốt Care (chọn tài khoản Zalo gửi, khung giờ, thời gian chờ), rồi gõ lại lệnh.' };
+      const files = [];
+      for (const im of (images || []).slice(0, 2)) {
+        const src = await fetch(im.url);
+        if (!src.ok) return { __error: 'Không tải được ảnh "' + im.name + '" từ Kho kịch bản (link hết hạn?). Gõ lại lệnh /gui.' };
+        const fd = new FormData();
+        fd.append('file', await src.blob(), im.name || 'anh.jpg');
+        const up = await fetch('/api/upload/file', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd });
+        const uj = up.ok ? await up.json().catch(() => null) : null;
+        if (!uj || !uj.file) return { __error: 'Chốt Care không nhận ảnh "' + im.name + '" (HTTP ' + up.status + '). Chưa tạo chiến dịch.' };
+        files.push(uj.file);
+      }
       const body = {
-        id_category: null, name, phone_numbers: phones, contents: contents, images: [],
+        id_category: null, name, phone_numbers: phones, contents: contents, images: files,
         type: t.type, delay_time: t.delay_time, number_count: t.number_count, divide: !!t.divide,
         split_attachment: !!t.split_attachment, id_accounts: t.accounts || [], from_time: t.from_time, to_time: t.to_time,
       };
@@ -114,7 +126,7 @@ function _ccCreateFromContent(contents, name, phones) {
       const after = await (await fetch('/api/message/phone-number/category', { headers: H })).json();
       const made = after.filter(c => c.name === name).sort((a, b) => b.id - a.id)[0];
       if (!made) return { __error: 'Đã gửi lệnh tạo nhưng không tìm thấy kịch bản "' + name + '" trên Chốt Care.' };
-      return { id: made.id, count: made.phone_numbers_count, accounts: (t.accounts || []).length, from: t.from_time, to: t.to_time, base: t.name };
+      return { id: made.id, count: made.phone_numbers_count, accounts: (t.accounts || []).length, from: t.from_time, to: t.to_time, base: t.name, images: files.length };
     } catch (e) { return { __error: 'Lỗi tạo kịch bản Chốt Care: ' + e.message }; }
   })();
 }
@@ -207,7 +219,7 @@ export const cc = {
   listScripts: () => inCc(_ccListScripts),
   accounts: () => inCc(_ccAccounts),
   createFromTemplate: (templateId, name, phones) => inCc(_ccCreateFromTemplate, [templateId, name, phones]),
-  createFromContent: (contents, name, phones) => inCc(_ccCreateFromContent, [contents, name, phones]),
+  createFromContent: (contents, name, phones, images = []) => inCc(_ccCreateFromContent, [contents, name, phones, images]),
   start: (ids) => inCc(_ccStartStop, [ids, true]),
   stop: (ids) => inCc(_ccStartStop, [ids, false]),
   stats: (id) => inCc(_ccStats, [id]),
