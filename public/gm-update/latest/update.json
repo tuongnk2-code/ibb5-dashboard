@@ -1,8 +1,8 @@
 {
- "version": "3.9.0",
+ "version": "3.9.1",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "3.9.0: gửi Zalo bằng data trang tính của nhân viên (/gui tt khtn <mã>)",
- "publishedAt": "2026-12-21T09:29:05.720Z",
+ "notes": "3.9.1: mỗi chiến dịch mặc định tối đa 3000 số (trước 300)",
+ "publishedAt": "2026-12-21T09:56:40.110Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "47259af05732a54a91e5bd13d4081b458872522bb6beed1d551c4a552b136ccd"
+   "sha256": "00e3668cf05043bbe1a9e68444e8615fe0abba28beab9f536416c5fb24a9cef3"
   },
   {
    "path": "outreach.js",
-   "size": 32780,
-   "sha256": "0fdc529b2948a5619c3ede7effa32865619c232dc3e7e75331eae61915170356"
+   "size": 32853,
+   "sha256": "add10340ef02b1deee050128ef9aeecbfb703fc177c48ef86b9e6a5a1c3e156b"
   },
   {
    "path": "remote-ui.js",
