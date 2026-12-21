@@ -8,7 +8,7 @@ const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').
 const fold = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 const phoneOf = v => { let d = String(v ?? '').replace(/\D/g, ''); if (d.startsWith('84') && d.length === 11) d = '0' + d.slice(2); if (d.length === 9 && /^[35789]/.test(d)) d = '0' + d; return /^0[35789]\d{8}$/.test(d) ? d : ''; };
 
-export const MAX_SHEETS = 5, MAX_ROWS = 3000, MAX_BYTES = 5 * 1024 * 1024;
+export const MAX_SHEETS = 5, MAX_ROWS = 4000, MAX_BYTES = 5 * 1024 * 1024;
 // Mẫu trang tính chung IBB5 (anh Tường chốt 21/12/2026) – tải trên dashboard → 📚 Kho Kịch Bản → "⬇ Mẫu chung"
 export const TEMPLATE_URL = 'https://ibb5-dashboard.vercel.app/downloads/IBB5-Mau-data-khach-hang.xlsx';
 export const SEGMENTS = { customer: 'KHTN', partner: 'Đối tác', old: 'KH cũ' };

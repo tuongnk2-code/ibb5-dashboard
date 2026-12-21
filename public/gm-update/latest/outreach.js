@@ -72,7 +72,7 @@ export async function planOutreach(text, recentJobs, kho = null, sheet = null) {
   const n = num(/^\s*(\d+)/) || 1;
   const partnerTpl = num(/doi\s*tac\s*:?\s*(\d+)/);
   const customerTpl = num(/khtn\s*:?\s*(\d+)/);
-  const max = num(/toi\s*da\s*:?\s*(\d+)/) || 3000;   // anh Tường nâng 300 → 3000 số / chiến dịch (21/12/2026)
+  const max = num(/toi\s*da\s*:?\s*(\d+)/) || 4000;   // anh Tường nâng 300 → 4000 số / chiến dịch (21/12/2026)
   const includeOutside = /ngoai\s*dia\s*ban/.test(t);
   const tool = device.tool === 'top_zalo' ? 'top_zalo' : 'chot_care';
   const wantPartner = /doi\s*tac/.test(t), wantCustomer = /khtn/.test(t);
