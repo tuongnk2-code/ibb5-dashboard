@@ -11,9 +11,8 @@ export function createWarehouseHandler(authenticate=requireManager){return async
  try{
   // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự dùng được, dữ liệu lọc theo người trong từng hàm.
   // CTV chỉ XEM Nhân sự số: GET văn phòng/thống kê/địa bàn và trạng thái kênh; không thao tác, không danh sách khách.
-  const ctvView=req.method==='GET'&&((mode==='zm'&&[undefined,'','stats','map'].includes(req.query.view))||(mode==='growth'&&req.query.view==='pipeline'));
-  if(mode==='growth'){const a=await requireProfile(req,{allowCtv:ctvView});if(a.error)return fail(a.status,a.error);return await growthUser(req,res,a.admin,a.caller);}
-  if(mode==='zm'||mode==='outreach'){const a=await requireProfile(req,{allowCtv:ctvView});if(a.error)return fail(a.status,a.error);return await(mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
+  // Nhân Sự Số (VP Digital Worker, Kênh khai thác): chỉ Trưởng phòng (anh Tường chốt 21/12/2026). Máy GM Scanner và Telegram dùng mode riêng, không bị ảnh hưởng.
+  if(mode==='growth'||mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);if(a.caller.role!=='manager')return fail(403,'Mục Nhân Sự Số chỉ dành cho Trưởng phòng.');return await(mode==='growth'?growthUser:mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
   const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');
   if(req.method==='GET'){
    const q=req.query||{};if(q.id){if(!uuid(q.id))return fail(400,'Mã hồ sơ không hợp lệ.');const record=checked(await admin.from('lead_warehouse').select('*').eq('id',q.id).maybeSingle());if(!record)return fail(404,'Không tìm thấy hồ sơ.');const history=checked(await admin.from('lead_warehouse_history').select('revision,action,actor_id,created_at').eq('lead_id',q.id).order('revision',{ascending:false}).limit(30));return res.status(200).json({record,history});}

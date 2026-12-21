@@ -339,6 +339,8 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 
 // ---- Original script 5 id="single-page-navigation-script" ----
 (function(){
+// Nhóm Nhân Sự Số (VP Digital Worker, Kênh khai thác): chỉ Trưởng phòng thấy (21/12/2026)
+if(window.IBB5_CURRENT_PROFILE?.role!=='manager'){document.querySelector('[data-nav-group="care"]')?.remove();['digitalWorker','channels'].forEach(id=>document.getElementById(id)?.remove());}
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');
@@ -1270,9 +1272,9 @@ installDashboardAssistant({getData:()=>dashboardData().map(row=>row.type==='Truy
 
 installRemainingSchedule({after:document.getElementById('pendRows').closest('.pending-box'),getData:dashboardData,getNotes:()=>IBB_CALC.notes(),canView:()=>!!window.IBB5_CURRENT_PROFILE});
 
-renderDigitalWorker(document.getElementById('digitalWorker'),window.IBB5_CURRENT_PROFILE||{});
+if(document.getElementById('digitalWorker'))renderDigitalWorker(document.getElementById('digitalWorker'),window.IBB5_CURRENT_PROFILE||{});
 
-renderGrowth(document.getElementById('channels'),window.IBB5_CURRENT_PROFILE||{});
+if(document.getElementById('channels'))renderGrowth(document.getElementById('channels'),window.IBB5_CURRENT_PROFILE||{});
 
 renderProspects(document.getElementById('prospects'),window.IBB5_CURRENT_PROFILE||{});
 
