@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.0.3'
+$VERSION = '1.1.0'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -186,6 +186,41 @@ function Close-Dialogs([int]$tries = 4) {
   }
   return $msgs
 }
+# Dem so dong chua gui (cot "Trang thai" trong). Top Zalo gui lan luot cac dong nay, khong theo dau tick.
+function Get-Pending($uc) {
+  $g = Find-Id $uc 'Phone_SendMessage_dvg'
+  if (-not $g) { return -1 }
+  try {
+    $gp = $g.GetCurrentPattern([System.Windows.Automation.GridPattern]::Pattern)
+    $rows = $gp.Current.RowCount; $cols = $gp.Current.ColumnCount
+    $col = -1
+    try {
+      $hs = $g.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern).Current.GetColumnHeaders()
+      for ($k = 0; $k -lt $hs.Count; $k++) { if ((Fold $hs[$k].Current.Name) -eq 'trang thai') { $col = $k; break } }
+    } catch {}
+    if ($col -lt 0) {   # du phong: tim tieu de o hang dau
+      for ($k = 0; $k -lt [Math]::Min($cols, 6); $k++) { $c = $gp.GetItem(0, $k); if ($c -and (Fold $c.Current.Name) -match '^trang thai') { $col = $k; break } }
+    }
+    if ($col -lt 0) { return -1 }
+    $n = 0
+    for ($r = 0; $r -lt $rows; $r++) {
+      $c = $gp.GetItem($r, $col); if (-not $c) { continue }
+      $v = ''; try { $v = [string]$c.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { $v = [string]$c.Current.Name }
+      if ($v -match '(?i)null|^\s*$') { $n++ }
+    }
+    return $n
+  } catch { return -1 }
+}
+function Save-Backup($uc) {
+  # Luu noi dung + anh dang co tren Top Zalo truoc khi dien de (de khoi phuc neu can)
+  $bk = Join-Path $DIR 'saoluu'; New-Item -ItemType Directory -Force -Path $bk | Out-Null
+  Get-ChildItem $bk -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item -Force -ErrorAction SilentlyContinue
+  $c = Find-Id $uc 'phone_Content_richbox'; $i = Find-Id $uc 'phone_FilePath_richbx'
+  $txt = "NOI DUNG:`r`n" + $(if ($c) { Get-Text $c } else { '' }) + "`r`n`r`nANH:`r`n" + $(if ($i) { Get-Text $i } else { '' })
+  $f = Join-Path $bk ('noidung-truoc-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
+  [IO.File]::WriteAllText($f, $txt, (New-Object Text.UTF8Encoding($true)))
+  return $f
+}
 function Get-Grid($uc) {
   $g = Find-Id $uc 'Phone_SendMessage_dvg'
   if (-not $g) { return -1 }
@@ -230,9 +265,11 @@ function Do-Fill($job) {
   if (-not $start.Current.IsEnabled) { return @($false, 'Top Zalo DANG CHAY mot chien dich khac - tro ly khong dien de tranh ghi de. Doi chay xong hoac /dungtz roi gui lai.') }
   $phones = @($job.phones | ForEach-Object { [string]$_ })
   $before = Get-Grid $uc
-  # 1) Bo tick cac dong cu de khong gui lai
-  $un = Find-Id $uc 'btnImportSendMessage_UnCheckAll'
-  if ($un -and $before -gt 0) { Click $un; [void](Close-Dialogs) }
+  # 1) Con dong chua gui -> khong dien (Top Zalo se gui tiep cac dong do truoc, bang noi dung moi)
+  $pend = Get-Pending $uc
+  if ($pend -gt 0) { return @($false, "Top Zalo còn $pend số CHƯA GỬI trong danh sách cũ. Trợ lý không điền để tránh gửi nội dung mới cho danh sách cũ.`nChạy hết danh sách cũ, hoặc tự xoá các dòng chưa gửi trên Top Zalo, rồi /xacnhan lại.") }
+  if ($pend -lt 0) { return @($false, 'Không đọc được cột Trạng thái của bảng Top Zalo - trợ lý không điền để an toàn. Báo Trưởng phòng kiểm tra.') }
+  $backup = Save-Backup $uc
   # 2) Danh sach so: dan vao o, bam Them
   $box = Need $uc 'tbxImportSendMessage_PhoneNumber'
   Set-Text $box ($phones -join "`n")
@@ -255,7 +292,7 @@ function Do-Fill($job) {
     "• Danh sách: $($phones.Count) số" + $(if ($added -ge 0) { " (bảng thêm $added dòng, tổng $after)" } else { '' }),
     "• Nội dung: " + $(if ($content) { 'kịch bản ' + $(if ($job.scriptCode) { $job.scriptCode } else { '' }) + ' (' + $content.Length + ' ký tự)' } else { 'giữ nguyên' }),
     "• Ảnh: " + $(if ($paths.Count) { "$($paths.Count) ảnh" } else { 'không có' }))
-  if ($before -gt 0) { $lines += "• Đã bỏ tick $before dòng cũ (không gửi lại)." }
+  $lines += "• Nội dung + ảnh cũ đã lưu: $backup"
   if ($msgs.Count) { $lines += '• Top Zalo báo: ' + ($msgs -join ' | ') }
   if ($added -ge 0 -and $added -lt $phones.Count) { $lines += "⚠️ Bảng chỉ thêm $added/$($phones.Count) số (Top Zalo tự lọc trùng hoặc số không hợp lệ) - kiểm tra lại trước khi chạy." }
   if ($note.Count) { $lines += '• Lưu ý: ' + ($note -join '; ') }
@@ -319,6 +356,7 @@ if ($SelfTest) {
     $t4 = Find-Id $m 'tabControl4'; $sw = [Diagnostics.Stopwatch]::StartNew()
     $ok = 0; foreach ($id in $ids) { $e = if ($id -in 'Tp1', 'tabControl4' -or -not $t4) { Find-Id $m $id } else { Find-Id $t4 $id }; if ($e) { $ok++; $v = ''; try { $v = [string]$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.IsReadOnly } catch {}; 'OK   ' + $id + ' en=' + $e.Current.IsEnabled + ' h=' + ($e.Current.NativeWindowHandle -ne 0) + ' ro=' + $v } else { 'THIEU ' + $id } }
     'TIM THAY ' + $ok + '/' + $ids.Count + ' trong ' + [int]$sw.Elapsed.TotalSeconds + ' giay'
+    if ($t4) { $sw.Restart(); $g = Get-Grid $t4; $pd = Get-Pending $t4; "BANG: $g dong, CHUA GUI: $pd (doc trong $([int]$sw.Elapsed.TotalSeconds) giay)" }
   }
   if ($Drill) {      # chay thu tren cua so gia lap (khong dung tren Top Zalo that)
     $r = Do-Fill @{ label = 'KHTN'; scriptCode = 3; phones = @('0905000001', '0905000002', '0905000003'); content = "Xin chao @name`nDong 2"; images = @() }
