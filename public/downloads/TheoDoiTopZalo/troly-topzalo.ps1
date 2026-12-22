@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.1.0'
+$VERSION = '1.1.1'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -191,23 +191,24 @@ function Get-Pending($uc) {
   $g = Find-Id $uc 'Phone_SendMessage_dvg'
   if (-not $g) { return -1 }
   try {
-    $gp = $g.GetCurrentPattern([System.Windows.Automation.GridPattern]::Pattern)
-    $rows = $gp.Current.RowCount; $cols = $gp.Current.ColumnCount
     $col = -1
-    try {
-      $hs = $g.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern).Current.GetColumnHeaders()
-      for ($k = 0; $k -lt $hs.Count; $k++) { if ((Fold $hs[$k].Current.Name) -eq 'trang thai') { $col = $k; break } }
-    } catch {}
-    if ($col -lt 0) {   # du phong: tim tieu de o hang dau
-      for ($k = 0; $k -lt [Math]::Min($cols, 6); $k++) { $c = $gp.GetItem(0, $k); if ($c -and (Fold $c.Current.Name) -match '^trang thai') { $col = $k; break } }
-    }
+    $hs = $g.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern).Current.GetColumnHeaders()
+    for ($k = 0; $k -lt $hs.Count; $k++) { if ((Fold $hs[$k].Current.Name) -eq 'trang thai') { $col = $k; break } }
     if ($col -lt 0) { return -1 }
-    $n = 0
-    for ($r = 0; $r -lt $rows; $r++) {
-      $c = $gp.GetItem($r, $col); if (-not $c) { continue }
-      $v = ''; try { $v = [string]$c.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { $v = [string]$c.Current.Name }
-      if ($v -match '(?i)null|^\s*$') { $n++ }
+    # GetItem cua bang Top Zalo bi loi -> duyet tung dong "Row N", lay o thu $col
+    $wk = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    $n = 0; $rows = 0
+    $r = $wk.GetFirstChild($g)
+    while ($r) {
+      if ($r.Current.Name -match '^Row \d+') {
+        $rows++
+        $c = $wk.GetFirstChild($r); for ($k = 0; $c -and $k -lt $col; $k++) { $c = $wk.GetNextSibling($c) }
+        $v = ''; if ($c) { try { $v = [string]$c.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { $v = '' } }
+        if ($v -match '^\s*(\(null\))?\s*$') { $n++ }
+      }
+      $r = $wk.GetNextSibling($r)
     }
+    if ($rows -eq 0 -and (Get-Grid $uc) -gt 0) { return -1 }
     return $n
   } catch { return -1 }
 }
