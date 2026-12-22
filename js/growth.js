@@ -64,7 +64,7 @@ export function renderGrowth(section, profile) {
   }).join('')}</select>`;
   const statusSelect = (val, attr) => `<select ${attr}>${Object.entries(ITEM_STATUS).map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 
-  // Zalo - Maps: bảng chiến dịch + phản hồi (nền sáng, không dùng kiểu .gr nền tối của các kênh khác)
+  // AI Zalo: bảng chiến dịch + phản hồi (nền sáng, không dùng kiểu .gr nền tối của các kênh khác)
   let zalo = null;
   function showZalo(on) {
     section.classList.toggle('gr', !on);
@@ -73,7 +73,7 @@ export function renderGrowth(section, profile) {
     if (!on) return;
     if (zalo) return zalo.panel.reload();
     const box = document.createElement('div'); section.append(box);
-    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 Zalo - Maps') };
+    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 AI Zalo') };
   }
   async function show(t) {
     showZalo(t === 'zalo');
