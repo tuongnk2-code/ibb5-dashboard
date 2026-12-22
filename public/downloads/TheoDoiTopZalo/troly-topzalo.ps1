@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.0.2'
+$VERSION = '1.0.3'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -60,8 +60,22 @@ function Get-Main {
   }
   return $alt
 }
+# O RichEdit (noi dung, anh) co the bao ma so thay vi ten: tim theo nut dung canh trong cung khung
+$SIB = @{ phone_Content_richbox = 'btnImportSendMessage_CaNhanHoaImPort'; phone_FilePath_richbx = 'btnImportSendMessage_BrowseFile' }
 function Find-Id($root, [string]$id) {
   if (-not $root) { return $null }
+  if ($SIB.ContainsKey($id)) {
+    $b = Find-Id $root $SIB[$id]
+    if ($b) {
+      $wk0 = [System.Windows.Automation.TreeWalker]::RawViewWalker
+      $par = $wk0.GetParent($b)
+      $c = if ($par) { $wk0.GetFirstChild($par) } else { $null }
+      while ($c) {
+        if ($c.Current.ControlType -eq [System.Windows.Automation.ControlType]::Document -or $c.Current.ClassName -match 'RICHEDIT') { return $c }
+        $c = $wk0.GetNextSibling($c)
+      }
+    }
+  }
   $e = $root.FindFirst($TS::Descendants, ([System.Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $id)))
   if ($e) { return $e }
   # Du phong: duyet cay "raw" (mot so o cua Top Zalo - khung UserControl, o RichEdit - khong nam trong cay thuong)
