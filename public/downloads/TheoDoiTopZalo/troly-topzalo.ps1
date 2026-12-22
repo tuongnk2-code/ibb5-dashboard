@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.0.1'
+$VERSION = '1.0.2'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -69,7 +69,14 @@ function Find-Id($root, [string]$id) {
   $q = New-Object System.Collections.Queue; $q.Enqueue($root); $n = 0
   while ($q.Count -and $n -lt 20000) {
     $c = $wk.GetFirstChild($q.Dequeue())
-    while ($c) { $n++; if ($c.Current.AutomationId -eq $id) { return $c }; $q.Enqueue($c); $c = $wk.GetNextSibling($c) }
+    while ($c) {
+      $n++
+      if ($c.Current.AutomationId -eq $id) { return $c }
+      # bo qua bang danh sach so (hang nghin o) cho nhanh
+      $ct = $c.Current.ControlType
+      if ($ct -ne [System.Windows.Automation.ControlType]::DataGrid -and $ct -ne [System.Windows.Automation.ControlType]::Table -and $c.Current.ClassName -notmatch 'DataGridView') { $q.Enqueue($c) }
+      $c = $wk.GetNextSibling($c)
+    }
   }
   return $null
 }
@@ -91,11 +98,12 @@ function Select-Tab($tabControl, [string]$fold, $page) {
 function Open-SendPage($main) {
   # Tp1 = hang the tren cung (tai khoan, Ban Zalo, ..., Danh sach so dien thoai); tabControl4 = 2 the con
   Select-Tab (Find-Id $main 'Tp1') 'danh sach so dien thoai' (Find-Id $main 'sendMessagePhoneNumber_tp')
-  $uc = Find-Id $main 'PhoneNumberUc'
-  if (-not $uc) { $uc = Find-Id $main 'sendMessagePhoneNumber_tp' }
-  if (-not $uc) { throw 'Khong mo duoc man hinh Danh sach so dien thoai' }
-  Select-Tab (Find-Id $uc 'tabControl4') 'danh sach gui tin nhan tu file' (Find-Id $uc 'tabPage6')
-  return $uc
+  $t4 = Find-Id $main 'tabControl4'
+  if (-not $t4) { throw 'Khong mo duoc man hinh Danh sach so dien thoai' }
+  Select-Tab $t4 'danh sach gui tin nhan tu file' (Find-Id $t4 'tabPage6')
+  $p6 = Find-Id $t4 'tabPage6'
+  if ($p6) { return $p6 }
+  return $t4
 }
 function Get-Account($main) {
   $tp1 = Find-Id $main 'Tp1'
@@ -173,8 +181,7 @@ function Get-State {
   $main = Get-Main
   if (-not $main) { return @{ found = $false } }
   $st = @{ found = $true; account = (Get-Account $main) }
-  $uc = Find-Id $main 'PhoneNumberUc'
-  if (-not $uc) { $uc = Find-Id $main 'sendMessagePhoneNumber_tp' }
+  $uc = Find-Id $main 'tabControl4'
   if ($uc) {
     $start = Find-Id $uc 'Phone_SendMessage_Start_btn'
     if ($start) { $st.running = -not $start.Current.IsEnabled }
@@ -294,9 +301,10 @@ if ($SelfTest) {
   $s | ConvertTo-Json -Compress
   $m = Get-Main
   if ($m) {   # chi doc: khong chon the, khong bam
-    $ids = 'Tp1','PhoneNumberUc','tabControl4','tbxImportSendMessage_PhoneNumber','btnImportSendMessage_ThemVaoDanhSachChoGui','btnImportSendMessage_UnCheckAll','Phone_SendMessage_dvg','phone_Content_richbox','phone_FilePath_richbx','Phone_SendMessage_Start_btn','Phone_SendMessage_Stop_btn','phone_totalLimit_lbl'
-    $ok = 0; foreach ($id in $ids) { $e = Find-Id $m $id; if ($e) { $ok++; $v = ''; try { $v = [string]$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.IsReadOnly } catch {}; 'OK   ' + $id + ' en=' + $e.Current.IsEnabled + ' h=' + ($e.Current.NativeWindowHandle -ne 0) + ' ro=' + $v } else { 'THIEU ' + $id } }
-    'TIM THAY ' + $ok + '/' + $ids.Count
+    $ids = 'Tp1','tabControl4','tbxImportSendMessage_PhoneNumber','btnImportSendMessage_ThemVaoDanhSachChoGui','btnImportSendMessage_UnCheckAll','Phone_SendMessage_dvg','phone_Content_richbox','phone_FilePath_richbx','Phone_SendMessage_Start_btn','Phone_SendMessage_Stop_btn','phone_totalLimit_lbl'
+    $t4 = Find-Id $m 'tabControl4'; $sw = [Diagnostics.Stopwatch]::StartNew()
+    $ok = 0; foreach ($id in $ids) { $e = if ($id -in 'Tp1', 'tabControl4' -or -not $t4) { Find-Id $m $id } else { Find-Id $t4 $id }; if ($e) { $ok++; $v = ''; try { $v = [string]$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.IsReadOnly } catch {}; 'OK   ' + $id + ' en=' + $e.Current.IsEnabled + ' h=' + ($e.Current.NativeWindowHandle -ne 0) + ' ro=' + $v } else { 'THIEU ' + $id } }
+    'TIM THAY ' + $ok + '/' + $ids.Count + ' trong ' + [int]$sw.Elapsed.TotalSeconds + ' giay'
   }
   if ($Drill) {      # chay thu tren cua so gia lap (khong dung tren Top Zalo that)
     $r = Do-Fill @{ label = 'KHTN'; scriptCode = 3; phones = @('0905000001', '0905000002', '0905000003'); content = "Xin chao @name`nDong 2"; images = @() }
