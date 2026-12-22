@@ -1,8 +1,8 @@
 {
- "version": "3.9.2",
+ "version": "3.9.3",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "3.9.2: mỗi chiến dịch mặc định tối đa 4000 số",
- "publishedAt": "2026-12-21T10:04:33.439Z",
+ "notes": "Top Zalo: sau /xacnhan, Trợ lý Top Zalo (máy có cài) tự điền danh sách số + nội dung + ảnh; /chaytz để chạy",
+ "publishedAt": "2026-12-22T03:34:35.852Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "c8ca9eb54c3d7b9e9d39061e65238e937171d566d82ce0faa8ca480106f8449f"
+   "sha256": "87c929545edfaef7a2451c4748259cb3373653c6cfc542e059d785c87cdeaabb"
   },
   {
    "path": "outreach.js",
-   "size": 32853,
-   "sha256": "c19b70f93632d8e8855effb0e2a946c81a4034160bb5b80a88052518d11c5852"
+   "size": 34019,
+   "sha256": "0621709d679783c6fc97d0fa96c2cd5f79ef607a7c5d63ce78eeba8ff7c4f04c"
   },
   {
    "path": "remote-ui.js",

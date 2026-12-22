@@ -8,6 +8,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
+import { tzJob, tzBotCommand, tzBotOf, tzBotLine } from './_zaloMapsTzBot.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
 import { listSheets, fetchSheet, sheetCommand, guiSheetNo, parseSheetFilters, filterSheet, deviceText, checkText, SHARE_HELP, MAX_ROWS, TEMPLATE_URL } from './_zaloMapsSheets.js';
 import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, MISSING_HELP } from './_zaloMapsScripts.js';
@@ -80,7 +81,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt', '/trangtinh'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt', '/trangtinh', '/chaytz', '/dungtz'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -110,6 +111,8 @@ export const HELP = [
   '/sdt 0905xxxxxx [tên xưng] — SĐT liên hệ điền vào kịch bản',
   '/gui <số phiên> doitac <mã> khtn <mã> → /xacnhan',
   '   vd: /gui 1 khtn 3 (Chốt Care chạy luôn; Top Zalo nhận file + nội dung)',
+  '🤖 Trợ lý Top Zalo (máy có cài): /xacnhan là tự điền danh sách + nội dung + ảnh vào Top Zalo',
+  '/chaytz — bấm Chạy gửi · /dungtz — bấm Dừng gửi',
   '📗 Data từ trang tính của bạn (thay cho phiên quét Maps)',
   '/trangtinh — xem / thêm trang tính · /trangtinh <link> [tên]',
   '/gui tt khtn 3 — gửi data trang tính 1 bằng kịch bản 3 (tt2 = trang tính 2)',
@@ -196,12 +199,14 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/sdt') { await reply(await saleCommand(admin, pid, args)); return ok(); }
     if (cmd === '/trangtinh') { await reply(await sheetCommand(admin, pid, args)); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
+    if (cmd === '/chaytz' || cmd === '/dungtz') { await reply(await tzBotCommand(admin, pid, chatId, cmd, { checked })); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
     if (cmd === '/congcu') { await reply(await setTool(admin, pid, dev, args)); return ok(); }
     if (cmd === '/trangthai') {
       await reply(dev ? `${online(dev) ? '🟢 GM Scanner đang kết nối' : '🔴 GM Scanner mất kết nối'} (lần cuối ${ago(dev.last_seen)})\nCông cụ gửi: ${TOOLS[dev.tool]}${dev.version ? ' · bản ' + dev.version : ''}`
         : 'Chưa có máy GM Scanner nào. Vào dashboard → AI Zalo Maps → "Kết nối GM Scanner" để lấy mã.');
+      if (dev?.tool === 'top_zalo') await reply(tzBotLine(await tzBotOf(admin, checked, pid)));
       return ok();
     }
     // Kho kịch bản IBB5 (chung cả phòng, cả hai kênh): trả lời ngay từ máy chủ, không cần máy GM Scanner
@@ -535,6 +540,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
         checked(await admin.from('zm_scans').upsert({ ...row, profile_id: pid }, { onConflict: 'profile_id,job_id' }));
         return res.status(200).json({ ok: true });
       }
+      case 'tzjob': return res.status(200).json(await tzJob(admin, dev, b, { checked, chatOf }));
       case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS }));
       case 'ingest': return ingest(req, res, admin, pid);
       case 'lookup': return res.status(200).json(await growthLookup(admin, pid, b));

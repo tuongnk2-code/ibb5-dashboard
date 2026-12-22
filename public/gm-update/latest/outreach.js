@@ -224,7 +224,7 @@ export async function confirmOutreach() {
 async function confirmTopZalo(p, st) {
   const lines = ['🟦 Đã chuẩn bị danh sách cho Top Zalo:'];
   const lic = await getLicense().catch(() => null);
-  let i = 0;
+  let i = 0, bot = null;
   for (const g of p.groups) {
     if (!g.list.length) continue;
     const id = Date.now() + (i++);
@@ -256,6 +256,12 @@ async function confirmTopZalo(p, st) {
       if (rec) { rec.outreach = { tool: 'top_zalo', id, segment: g.segment, at: Date.now(), status: 'Đã xuất cho Top Zalo' }; await db.put('places', rec); }
     }
     lines.push(`• ${g.label}: ${fmtN(list.length)} số – file ${file}${r.blocked ? ` (bỏ ${fmtN(r.blocked)} số người khác vừa giữ)` : ''}`);
+    // Trợ lý Top Zalo (chương trình trên máy có Top Zalo): tự điền danh sách + nội dung + ảnh – mỗi lần một nhóm, KHÔNG tự chạy
+    if (!bot) {
+      bot = await device.api('tzjob', { campaignId: 'tz-' + id, name, label: g.label, scriptCode: g.script ? g.script.code : null, phones: list.map(x => x.phone),
+        content: g.script ? g.script.contents[0] || '' : '', images: g.script ? (g.script.images || []).map(im => ({ name: im.name, url: im.url })) : [] }, 30000).catch(e => ({ ok: false, error: e.message }));
+      bot.label = g.label;
+    } else if (bot.queued) lines.push(`  (Trợ lý Top Zalo chỉ điền một nhóm mỗi lần – nhóm này nạp file bằng tay, hoặc gửi riêng sau.)`);
     if (g.script) {
       lines.push(`  📄 Nội dung – kịch bản ${g.script.code} "${g.script.name}" (Kho IBB5):`);
       g.script.contents.forEach((c, k) => lines.push(g.script.contents.length > 1 ? `  — Bản ${k + 1} —` : '', c));
@@ -264,7 +270,9 @@ async function confirmTopZalo(p, st) {
   }
   await setState(st);
   syncDashboard().catch(() => {});
-  lines.push('', 'Nạp file vào Top Zalo, dán nội dung kịch bản rồi chạy. Khách trả lời → máy Theo dõi Top Zalo tự ghi nhận (hoặc /phanhoi <SĐT> <nội dung>).');
+  if (bot && bot.queued) lines.push('', `🤖 Trợ lý Top Zalo đang tự điền nhóm ${bot.label} (danh sách, nội dung, ảnh) vào Top Zalo – sẽ báo lại khi xong.`, 'Kiểm tra trên Top Zalo rồi gõ /chaytz để bấm Chạy gửi (/dungtz để dừng).');
+  else lines.push('', 'Nạp file vào Top Zalo, dán nội dung kịch bản rồi chạy.' + (bot && bot.reason ? ` (${bot.reason} – cài "Theo dõi + Trợ lý Top Zalo" để tự điền.)` : ''));
+  lines.push('Khách trả lời → máy Theo dõi Top Zalo tự ghi nhận (hoặc /phanhoi <SĐT> <nội dung>).');
   return { ok: true, text: lines.join('\n') };
 }
 

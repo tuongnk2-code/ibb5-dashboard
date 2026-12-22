@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tzFillArgs, botOnline, tzBotLine, tzJob, tzBotCommand, TZ_MAX_PHONES } from '../api/_zaloMapsTzBot.js';
+import { parseCommand, HELP } from '../api/_zaloMaps.js';
+
+const IMG = 'https://qqmhcjoqubimhmggbtme.supabase.co/storage/v1/object/sign/zm-script-images/a/b.jpg?token=x';
+
+test('tzFillArgs: chuẩn hoá số, bỏ trùng, giới hạn', () => {
+  const { args } = tzFillArgs({ phones: ['0905 111 222', '+84905111222', '84912345678', '123', null], content: 'Xin chào\r\nDòng 2', images: [{ name: 'a/b.jpg', url: IMG }, { name: 'x', url: 'https://evil.com/x.jpg' }], label: 'KHTN', scriptCode: '3', campaignId: 'tz-1' });
+  assert.deepEqual(args.phones, ['0905111222', '0912345678']);
+  assert.equal(args.content, 'Xin chào\nDòng 2');
+  assert.deepEqual(args.images, [{ name: 'a_b.jpg', url: IMG }]);
+  assert.equal(args.scriptCode, 3);
+  assert.equal(tzFillArgs({ phones: ['abc'] }).error, 'Không có số điện thoại hợp lệ.');
+  const many = Array.from({ length: TZ_MAX_PHONES + 50 }, (_, i) => '09' + String(10000000 + i));
+  assert.equal(tzFillArgs({ phones: many }).args.phones.length, TZ_MAX_PHONES);
+});
+
+test('botOnline / tzBotLine', () => {
+  const now = new Date().toISOString();
+  assert.equal(botOnline({ bot_seen: now }), true);
+  assert.equal(botOnline({ bot_seen: new Date(Date.now() - 5 * 60e3).toISOString() }), false);
+  assert.match(tzBotLine(null), /chưa cài/);
+  assert.match(tzBotLine({ bot_seen: now, bot_version: '1.0.0', bot_status: { found: true, running: true, sent: 'Đã gửi: 5' } }), /đang kết nối.*bản 1\.0\.0.*đang chạy gửi \(Đã gửi: 5\)/);
+  assert.match(tzBotLine({ bot_seen: now, bot_status: { found: false } }), /không thấy cửa sổ Top Zalo/);
+});
+
+// Supabase giả: ghi lại lệnh được chèn
+function fakeAdmin(bot) {
+  const inserted = [];
+  const q = (rows) => { const o = { select: () => o, eq: () => o, is: () => o, like: () => o, not: () => o, order: () => o, limit: () => Promise.resolve({ data: rows, error: null }), insert: (r) => { inserted.push(r); return Promise.resolve({ data: null, error: null }); } }; return o; };
+  return { inserted, from: () => q(bot ? [bot] : []) };
+}
+const checked = r => { if (r.error) throw r.error; return r.data; };
+
+test('tzJob: chỉ xếp lệnh khi trợ lý đang kết nối', async () => {
+  const off = fakeAdmin(null);
+  assert.deepEqual(await tzJob(off, { profile_id: 'p' }, { phones: ['0905111222'] }, { checked, chatOf: async () => 1 }), { ok: true, queued: false, reason: 'Chưa cài Trợ lý Top Zalo' });
+  const on = fakeAdmin({ id: 'd', bot_seen: new Date().toISOString() });
+  const r = await tzJob(on, { profile_id: 'p' }, { phones: ['0905111222'], content: 'hi' }, { checked, chatOf: async () => 77 });
+  assert.deepEqual(r, { ok: true, queued: true });
+  assert.equal(on.inserted[0].type, 'tz_fill');
+  assert.equal(on.inserted[0].chat_id, 77);
+  assert.deepEqual(on.inserted[0].args.phones, ['0905111222']);
+});
+
+test('tzBotCommand: /chaytz, /dungtz', async () => {
+  const on = fakeAdmin({ id: 'd', bot_seen: new Date().toISOString() });
+  assert.match(await tzBotCommand(on, 'p', 5, '/chaytz', { checked }), /Chạy gửi/);
+  assert.match(await tzBotCommand(on, 'p', 5, '/dungtz', { checked }), /Dừng gửi/);
+  assert.deepEqual(on.inserted.map(r => r.type), ['tz_run', 'tz_stop']);
+  const off = fakeAdmin(null);
+  assert.match(await tzBotCommand(off, 'p', 5, '/chaytz', { checked }), /chưa cài/);
+  assert.equal(off.inserted.length, 0);
+});
+
+test('lệnh Telegram /chaytz, /dungtz được nhận', () => {
+  assert.equal(parseCommand('/chaytz').known, true);
+  assert.equal(parseCommand('/dungtz').known, true);
+  assert.match(HELP, /\/chaytz/);
+});
