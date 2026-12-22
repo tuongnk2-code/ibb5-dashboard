@@ -282,7 +282,11 @@ if ($SelfTest) {
   $s = Get-State
   $s | ConvertTo-Json -Compress
   $m = Get-Main
-  if ($m) { foreach ($id in @('Tp1', 'PhoneNumberUc')) { "{0}: {1}" -f $id, [bool](Find-Id $m $id) } }
+  if ($m) {   # chi doc: khong chon the, khong bam
+    $ids = 'Tp1','PhoneNumberUc','tabControl4','tbxImportSendMessage_PhoneNumber','btnImportSendMessage_ThemVaoDanhSachChoGui','btnImportSendMessage_UnCheckAll','Phone_SendMessage_dvg','phone_Content_richbox','phone_FilePath_richbx','Phone_SendMessage_Start_btn','Phone_SendMessage_Stop_btn','phone_totalLimit_lbl'
+    $ok = 0; foreach ($id in $ids) { $e = Find-Id $m $id; if ($e) { $ok++; $v = ''; try { $v = [string]$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.IsReadOnly } catch {}; 'OK   ' + $id + ' en=' + $e.Current.IsEnabled + ' h=' + ($e.Current.NativeWindowHandle -ne 0) + ' ro=' + $v } else { 'THIEU ' + $id } }
+    'TIM THAY ' + $ok + '/' + $ids.Count
+  }
   if ($Drill) {      # chay thu tren cua so gia lap (khong dung tren Top Zalo that)
     $r = Do-Fill @{ label = 'KHTN'; scriptCode = 3; phones = @('0905000001', '0905000002', '0905000003'); content = "Xin chao @name`nDong 2"; images = @() }
     "FILL: $($r[0])"; $r[1]
