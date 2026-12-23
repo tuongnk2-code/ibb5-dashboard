@@ -1,6 +1,6 @@
 # AI Zalo – Cài đặt cho máy nhân viên
 
-Cập nhật 23/12/2026 · GM Scanner 3.9.6 · Trợ lý Top Zalo 1.2.1. Làm **một lần cho mỗi nhân viên**.
+Cập nhật 23/12/2026 · GM Scanner 3.9.7 · Trợ lý Top Zalo 1.2.1. Làm **một lần cho mỗi nhân viên**.
 
 ## Chọn đúng phần cần cài
 
@@ -20,11 +20,12 @@ Cập nhật 23/12/2026 · GM Scanner 3.9.6 · Trợ lý Top Zalo 1.2.1. Làm **
 1. Trên máy tính, đăng nhập dashboard → **Nhân Sự Số → AI Zalo** → bấm **⬇ GM Scanner**.
 2. Giải nén vào ổ C, được thư mục `C:\GMScanner`. **Không xóa, không đổi chỗ** thư mục này về sau.
 3. Chrome mở `chrome://extensions` → bật **Chế độ dành cho nhà phát triển** → **Tải tiện ích đã giải nén** → chọn thư mục `GMScanner`.
-4. Mở GM Scanner, đăng nhập bằng tài khoản Trưởng phòng cấp.
-5. Trên dashboard bấm **Liên kết Telegram** → nhắn mã cho bot: `/lienket <mã 6 số>` (hết hạn sau 10 phút).
-6. Trên dashboard bấm **＋ Kết nối GM Scanner** → **Sao chép** mã. Trong GM Scanner bấm **📱 Telegram** → dán mã → bật **Điều khiển từ xa** → **Lưu**.
-7. Khai số liên hệ của mình trên Telegram: `/sdt 0900000000 Tên xưng`. Số này điền vào chỗ `{sdt_sale}` trong kịch bản.
-8. Chọn công cụ gửi: `/congcu chotcare` hoặc `/congcu topzalo`.
+4. Trong thư mục `GMScanner`, bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) **một lần** để bật tự tải bản mới. Thấy "XONG" là được.
+5. Mở GM Scanner, đăng nhập bằng tài khoản Trưởng phòng cấp.
+6. Trên dashboard bấm **Liên kết Telegram** → nhắn mã cho bot: `/lienket <mã 6 số>` (hết hạn sau 10 phút).
+7. Trên dashboard bấm **＋ Kết nối GM Scanner** → **Sao chép** mã. Trong GM Scanner bấm **📱 Telegram** → dán mã → bật **Điều khiển từ xa** → **Lưu**.
+8. Khai số liên hệ của mình trên Telegram: `/sdt 0900000000 Tên xưng`. Số này điền vào chỗ `{sdt_sale}` trong kịch bản.
+9. Chọn công cụ gửi: `/congcu chotcare` hoặc `/congcu topzalo`.
 
 ## 2. Chốt Care
 
@@ -78,12 +79,17 @@ Gõ `/trangthai`. Phải thấy: 🟢 GM Scanner đang kết nối, đúng công
 
 ## 7. Cập nhật GM Scanner
 
-Telegram báo "⬆ GM Scanner có bản mới" thì làm **trên máy tính**:
+**Khi có bản mới, nhân viên chỉ cần bấm nút "⟳ Nâng cấp" màu cam trong GM Scanner.** Bấm ⟳ ở `chrome://extensions` cũng được. Máy tự tải bản mới (kiểm tra mỗi 30 phút) và Telegram báo khi đã sẵn sàng. Đăng nhập, mã kết nối và dữ liệu quét được giữ nguyên. Đang quét thì đợi quét xong rồi bấm.
 
-- **Windows:** mở thư mục GMScanner → bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) → thấy "XONG" → vào `chrome://extensions` bấm **⟳** ở GM Scanner.
-- **Mac:** mở Terminal, gõ `bash ` rồi kéo file **CAP-NHAT-GM-SCANNER.command** vào → Enter → bấm **⟳**.
+Cần **bật một lần** trên mỗi máy:
 
-Đăng nhập, mã kết nối và dữ liệu quét được giữ nguyên. Máy đang dùng bản **cũ hơn 3.3.1** (chưa có file CAP-NHAT-GM-SCANNER): tải lại bộ cài, chép **đè các file bên trong** `GMScanner` vào đúng thư mục đang cài, rồi bấm **⟳**.
+- **Máy mới:** đã làm ở bước 4, phần 1.
+- **Máy đang dùng 3.3.1 đến 3.9.6:** bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) **hai lần**: lần đầu lên bản mới, lần sau bật tự tải. Rồi bấm ⟳ ở `chrome://extensions`.
+- **Máy cũ hơn 3.3.1:** tải lại bộ cài, chép **đè các file bên trong** `GMScanner` vào đúng thư mục đang cài, bấm đúp **CAP-NHAT-GM-SCANNER**, rồi bấm ⟳ ở `chrome://extensions`.
+
+Nút ghi "⬆ Có bản …" nghĩa là máy chưa tải xong: đợi tối đa 30 phút, hoặc bấm đúp CAP-NHAT-GM-SCANNER để có ngay. Chuyển thư mục GMScanner sang chỗ khác thì phải bật lại.
+
+**Mac** chưa có tự tải: mở Terminal, gõ `bash ` rồi kéo file **CAP-NHAT-GM-SCANNER.command** vào → Enter → bấm ⟳.
 
 ## 8. Khi gặp lỗi
 

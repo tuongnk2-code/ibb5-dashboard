@@ -84,3 +84,15 @@ test('Bộ cài tải từ dashboard cùng phiên bản và đủ file như gói
   assert.equal(JSON.parse(await zip.file('GMScanner/manifest.json').async('string')).version, info.version);
   assert.deepEqual(Object.values(zip.files).filter(f => !f.dir).map(f => f.name).sort(), info.files.map(f => 'GMScanner/' + f.path).sort());
 });
+
+test('Nút ⟳ Nâng cấp chỉ hiện khi bản mới đã nằm sẵn trong thư mục cài', async () => {
+  const { checkUpdate } = await import(new URL('update.js', DIR));
+  const old = globalThis.fetch;
+  chrome.runtime = { getManifest: () => ({ version: '3.9.7' }), getURL: p => 'chrome-extension://x/' + p };
+  const at = async (disk, web) => { globalThis.fetch = async u => json({ version: String(u).startsWith('chrome-extension') ? disk : web }); const u = await checkUpdate(); return [u.available, u.ready, u.disk]; };
+  try {
+    assert.deepEqual(await at('3.9.7', '3.9.7'), [false, false, '3.9.7']);
+    assert.deepEqual(await at('3.9.7', '3.9.10'), [true, false, '3.9.7']);    // web có, máy chưa tải
+    assert.deepEqual(await at('3.9.10', '3.9.10'), [true, true, '3.9.10']);   // máy đã tải: chỉ còn bấm ⟳
+  } finally { globalThis.fetch = old; }
+});

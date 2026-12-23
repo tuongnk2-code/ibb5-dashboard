@@ -19,7 +19,10 @@ export async function checkUpdate() {
   if (!r.ok) throw new Error('Không tải được thông tin bản mới.');
   const info = await r.json();
   const current = chrome.runtime.getManifest().version;
-  return { current, latest: info.version, notes: info.notes || '', available: newer(info.version, current), info };
+  // ready: chương trình tự cập nhật trên máy đã tải bản mới vào thư mục cài → chỉ còn bấm ⟳
+  let disk = current;
+  try { disk = (await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json()).version || current; } catch { /* giữ bản đang chạy */ }
+  return { current, disk, ready: newer(disk, current), latest: info.version, notes: info.notes || '', available: newer(info.version, current), info };
 }
 
 // ---- nhớ thư mục cài (FileSystemDirectoryHandle lưu trong IndexedDB riêng) ----

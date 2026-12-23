@@ -9,7 +9,7 @@ import './remote-ui.js'; // nút 📱 Telegram (điều khiển từ xa)
 import { checkUpdate } from './update.js';
 
 // ================= CẬP NHẬT BẢN MỚI (1 nút) =================
-let updMsgTimer = null;
+let updMsgTimer = null, updReady = false;
 function updMsg(text, err) {
   let el = document.querySelector('.gm-upd-msg');
   if (!el) { el = document.createElement('div'); el.className = 'gm-upd-msg'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -22,16 +22,23 @@ async function refreshUpdate() {
   try {
     const u = await checkUpdate();
     btn.classList.toggle('hidden', !u.available);
-    btn.textContent = '⬆ Cập nhật ' + u.latest;
+    updReady = u.ready;
+    btn.textContent = u.ready ? '⟳ Nâng cấp ' + u.disk : '⬆ Có bản ' + u.latest;
     btn.title = 'Đang dùng ' + u.current + '. Bấm để cập nhật lên ' + u.latest + (u.notes ? ': ' + u.notes : '');
   } catch (e) { /* mất mạng – thử lại lần sau */ }
 }
 // Chrome trên một số máy không cho trang tiện ích ghi vào thư mục cài → cập nhật bằng file bấm đúp
-document.getElementById('gmUpdate')?.addEventListener('click', () => {
-  updMsg('Để cập nhật: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER (Mac: mở Terminal, gõ "bash " rồi kéo file CAP-NHAT-GM-SCANNER.command vào, Enter) → xong thì vào chrome://extensions bấm ⟳ ở GM Scanner.', true);
+document.getElementById('gmUpdate')?.addEventListener('click', async () => {
+  await refreshUpdate();
+  if (updReady) {
+    if (STATE?.job?.status === 'running' || STATE?.verify?.running) return updMsg('Đang quét dở. Đợi quét xong (hoặc bấm Tạm dừng) rồi bấm ⟳ Nâng cấp.', true);
+    updMsg('Đang nâng cấp… GM Scanner sẽ khởi động lại, mở lại từ biểu tượng trên Chrome.');
+    return setTimeout(() => chrome.runtime.reload(), 900);
+  }
+  updMsg('Bản mới chưa tải về máy (máy tự tải trong 30 phút nếu đã bật tự cập nhật). Muốn có ngay: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER (Mac: mở Terminal, gõ "bash " rồi kéo file CAP-NHAT-GM-SCANNER.command vào, Enter) → xong thì bấm lại nút này.', true);
 });
 refreshUpdate();
-setInterval(refreshUpdate, 3 * 3600e3);
+setInterval(refreshUpdate, 10 * 60e3);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

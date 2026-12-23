@@ -15,15 +15,18 @@ async function updateBadge() {
     await chrome.action.setBadgeText({ text: u.available ? 'MỚI' : '' });
     if (u.available) {
       await chrome.action.setBadgeBackgroundColor({ color: '#f47a20' });
-      const { updNotified } = await chrome.storage.local.get('updNotified');
-      if (updNotified !== u.latest) {
-        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\nTrên máy tính: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER → xong vào chrome://extensions bấm ⟳ ở GM Scanner.`, log: 'Có bản GM Scanner ' + u.latest })
+      const { updNotified, updSeen } = await chrome.storage.local.get(['updNotified', 'updSeen']);
+      const seen = updSeen && updSeen.v === u.latest ? updSeen : { v: u.latest, at: Date.now() };
+      if (seen !== updSeen) await chrome.storage.local.set({ updSeen: seen });
+      // Đã tải sẵn: báo bấm ⟳. Quá 2 giờ vẫn chưa có trong thư mục cài: máy chưa bật tự cập nhật.
+      if (updNotified !== u.latest && (u.ready || Date.now() - seen.at > 2 * 3600e3)) {
+        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\n` + (u.ready ? 'Bản mới đã tải sẵn về máy. Bấm nút "⟳ Nâng cấp" trong GM Scanner là xong.' : 'Máy này chưa bật tự cập nhật. Trên máy tính: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER → bấm nút "⟳ Nâng cấp" trong GM Scanner. Từ lần sau chỉ cần bấm ⟳.'), log: 'Có bản GM Scanner ' + u.latest })
           .then(() => chrome.storage.local.set({ updNotified: u.latest })).catch(() => {});
       }
     }
   } catch (e) { /* mất mạng */ }
 }
-chrome.alarms.get('gm-update').then(x => { if (!x) chrome.alarms.create('gm-update', { periodInMinutes: 180, delayInMinutes: 1 }); });
+chrome.alarms.get('gm-update').then(x => { if (!x || x.periodInMinutes !== 30) chrome.alarms.create('gm-update', { periodInMinutes: 30, delayInMinutes: 1 }); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'gm-update') updateBadge(); });
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
