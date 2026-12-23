@@ -74,3 +74,20 @@ test('Mã chiến dịch tự đồng bộ đúng định dạng bảng', () => 
   assert.match(id, /^tz-[0-9]{1,15}$/);
   assert.ok(id.startsWith('tz-20261218'));
 });
+
+test('Khách chỉ đồng ý kết bạn không phải là phản hồi; tin thật vẫn được ghi', () => {
+  const head = 'Khách Mẫu-0900000000', p = (...r) => parseTzRow([head, ...r]);
+  const contact = [{ id: 7, phone: '0900000000', reply_text: null, last_reply_at: null }];
+  for (const r of [['3 giờ', head + ' đã đồng ý kết bạn'], ['3', 'giờ', head + ' đã đồng'], [head + ' đã', '1'], [head + ' đã đồng ý...']]) {
+    assert.equal(p(...r).system, true, r.join('|'));
+    const plan = planTz([p(...r)], contact);
+    assert.deepEqual([plan.replies.length, plan.handled.length, plan.missing.length], [0, 0, 0]);
+    assert.equal(planTz([p(...r)], []).missing.length, 1);                    // khách mới vẫn được đồng bộ
+  }
+  assert.equal(parseTzRow([head + ' đã đồng ý kết bạn']).system, true);       // máy theo dõi đọc riêng dòng thông báo
+  for (const msg of ['đã nhận được em nhé', 'đã đồng ý kết bạn', 'ok em', 'Lan-0900000000 đã', head + ' đã lắp mạng rồi', 'gọi chị số 0900000000']) {
+    const it = p('5 phút', msg);
+    assert.equal(it.system, undefined, msg);
+    assert.equal(planTz([it], contact).replies.length, 1, msg);
+  }
+});

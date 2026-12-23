@@ -20,6 +20,7 @@ export function planTz(items, contacts, now = Date.now()) {
   for (const it of items) {
     const c = byPhone.get(it.phone);
     if (!c) { out.missing.push(it); continue; }
+    if (it.system) continue;                                                        // khách chỉ đồng ý kết bạn: không phải phản hồi, không tính giờ
     if (!it.own) {
       if (c.last_reply_at && sameText(c.reply_text, it.preview)) continue;           // đã ghi nhận tin này
       const est = now - Math.max(0, Math.min(it.mins ?? 0, 7 * 1440)) * 60000;

@@ -27,6 +27,10 @@ const UNIT = /^(giây|phút|giờ|ngày|tuần|tháng|năm)( trước)?$|^trư�
 const ICONS = /[\ue000-\uf8ff]/g;   // ký hiệu icon của phông chữ (đã gửi, đã xem…), không phải nội dung tin
 const OWN = /^bạn\s*:/i;
 const EMPTY = /^(chưa có tin nhắn|đã gửi lời mời|bắt đầu trò chuyện)/i;
+// Thông báo của Zalo "<Tên>-<SĐT> đã đồng ý kết bạn" (có khi bị cắt còn "… đã đồng", "… đã"): không phải tin khách nhắn.
+// Phải có đúng tên + SĐT của chính khách đứng trước, để không bỏ sót tin thật như "đã nhận được em nhé".
+const ACCEPTED = 'đã đồng ý kết bạn';
+const isAccepted = s => { const x = String(s || '').replace(/(\.\.\.|…)$/, '').replace(/\s+/g, ' ').trim().toLowerCase(); return x.startsWith('đã') && (ACCEPTED.startsWith(x) || x.startsWith(ACCEPTED)); };
 const normPhone = s => { let d = String(s).replace(/\D/g, ''); if (d.startsWith('84')) d = '0' + d.slice(2); return /^0[35789]\d{8}$/.test(d) ? d : ''; };
 export function minutesOf(t, now = new Date()) {
   const s = String(t || '').toLowerCase().trim();
@@ -57,7 +61,7 @@ export function parseTzRow(row, now = new Date()) {
     if (!UNIT.test(p)) parts.push(p);
     else if (/^\d{1,3}$/.test(parts.at(-1) || '')) parts.push(parts.pop() + ' ' + p);
   }
-  let preview = '', mins = null, unread = 0, own = false;
+  let preview = '', mins = null, unread = 0, own = false, system = isAccepted(rest);
   for (const p of parts) {
     if (PHONE.test(p) && normPhone((p.match(PHONE) || [])[1]) !== phone) break;   // sang dòng khách khác
     if (TIME.test(p)) { if (mins == null) mins = minutesOf(p, now); continue; }
@@ -70,7 +74,9 @@ export function parseTzRow(row, now = new Date()) {
     }
   }
   if (!preview || EMPTY.test(preview)) return null;
-  return { phone, name: name.slice(0, 80), preview: preview.replace(/^bạn\s*:\s*/i, '').slice(0, 1000), own, mins, unread };
+  const lm = preview.match(PHONE);
+  if (lm && normPhone(lm[1]) === phone && preview.slice(0, lm.index).replace(/[\s\-–:|]+$/, '').trim().toLowerCase() === name.toLowerCase() && isAccepted(preview.slice(lm.index + lm[1].length))) system = true;
+  return { ...(system && !own ? { system: true } : {}), phone, name: name.slice(0, 80), preview: preview.replace(/^bạn\s*:\s*/i, '').slice(0, 1000), own, mins, unread };
 }
 // hai nội dung coi là một tin (bản xem trước có thể bị cắt "...")
 export function sameText(a, b) {
