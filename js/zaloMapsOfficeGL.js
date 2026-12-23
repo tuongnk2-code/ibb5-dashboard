@@ -278,14 +278,12 @@ export function createOfficeGL(host, { onDesk } = {}) {
     return g;
   }
 
-  function update(desks, stateOf, kpi = [], ch = null) {
+  function update(desks, stateOf, ch = null) {
     const L = layout(desks, !!ch);
     const shape = `${L.W}x${L.D}`;
     if (shape !== key) { buildRoom(L); key = shape; }
     lay = L;
     disposeGroup(dyn); dyn = new THREE.Group(); scene.add(dyn); anim = []; movers = [];
-    // bảng KPI nổi phía sau
-    dyn.add(label(kpi.slice(0, 5).map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join(''), 'zm-gl-kpi', new THREE.Vector3(0, 6.6, -L.D / 2 - 0.2)));
     // thảm màu từng bầy (không ghi chữ cho gọn)
     for (const z of L.zones) {
       const c = TEAM_COLOR[z.team], geo = new THREE.PlaneGeometry(z.w, z.depth);
@@ -407,7 +405,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
   loop();
 
   return {
-    update(desks, stateOf, kpi, ch) { update(desks, stateOf, kpi, ch); if (!raf) loop(); },
+    update(desks, stateOf, ch) { update(desks, stateOf, ch); if (!raf) loop(); },
     wake() { resize(); if (!raf) loop(); },
     dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); disposeGroup(dyn); disposeGroup(room); renderer.dispose(); controls.dispose(); host.innerHTML = ''; },
   };

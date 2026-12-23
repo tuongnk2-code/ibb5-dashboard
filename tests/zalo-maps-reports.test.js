@@ -29,7 +29,7 @@ test('office3d draws one desk per person with acc labels, boss desk and alarms',
     { id: 'b', acc: 'DNG.HoaNTB6', name: 'Hòa', role: 'lead', today: {}, waiting: 2 },
     { id: 'm', acc: 'TP', name: 'Trưởng phòng', role: 'manager', today: {} },
   ];
-  const svg = office3d(desks, d => ({ cls: d.id === 'a' ? 'scan' : 'idle', label: 'x' }), [['1/3', 'máy']]);
+  const svg = office3d(desks, d => ({ cls: d.id === 'a' ? 'scan' : 'idle', label: 'x' }));
   assert.equal((svg.match(/role="button"/g) || []).length, 3);
   assert.match(svg, /DNG\.BachND7/);
   assert.match(svg, /zm3-alarm/);

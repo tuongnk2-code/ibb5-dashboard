@@ -169,8 +169,8 @@ export function uSeats(staff) {
   return { seats, zones, armX: armX + COL / 2, zBack, front: FRONT };
 }
 
-// desks: dữ liệu officeData.desks · stateOf: deskState · kpi: [[giá trị, nhãn]] lên bảng tường
-export function office3d(desks, stateOf, kpi = [], chan = null) {
+// desks: dữ liệu officeData.desks · stateOf: deskState
+export function office3d(desks, stateOf, chan = null) {
   const work = workOf(desks, chan);
   const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
   const U = uSeats(staff), K = 1.3, SIDE = 7, x0 = SIDE + 0.6, y0 = 2.6;
@@ -205,18 +205,6 @@ export function office3d(desks, stateOf, kpi = [], chan = null) {
     out += poly([[0.02, y1, 1.4], [0.02, y2, 1.4], [0.02, y2, 3.6], [0.02, y1, 3.6]], '#0b1a2e', 'stroke="#4b6a92" stroke-width="2"');
     out += poly([[0.03, y1 + 0.3, 3.0], [0.03, y1 + 1.4, 3.4], [0.03, y1 + 1.4, 3.2], [0.03, y1 + 0.3, 2.8]], '#8ec5ff2e');
   }
-  // bảng KPI trên tường sau
-  const bw = Math.min(8, inW * 0.8), bx = x0 + (inW - bw) / 2;
-  out += poly([[bx - 0.1, 0.01, 1.9], [bx + bw + 0.1, 0.01, 1.9], [bx + bw + 0.1, 0.01, 4.0], [bx - 0.1, 0.01, 4.0]], '#22d3ee', 'opacity=".25" filter="url(#zm3-glow)"');
-  out += poly([[bx, 0.02, 2.0], [bx + bw, 0.02, 2.0], [bx + bw, 0.02, 3.9], [bx, 0.02, 3.9]], '#0f1826', 'stroke="#3b4f6b" stroke-width="2"');
-  const colors = ['#f472b6', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa'];
-  kpi.slice(0, 5).forEach(([v, l], i) => {
-    const cw = bw / 5, k0 = bx + i * cw + 0.12;
-    out += poly([[k0, 0.03, 3.52], [k0 + cw - 0.24, 0.03, 3.52], [k0 + cw - 0.24, 0.03, 3.76], [k0, 0.03, 3.76]], colors[i]);
-    const [tx, ty] = P(k0 + (cw - 0.24) / 2, 0.03, 2.95), [lx2, ly2] = P(k0 + (cw - 0.24) / 2, 0.03, 2.45);
-    out += `<text x="${tx}" y="${ty}" text-anchor="middle" font-size="18" font-weight="800" fill="#fff" transform="skewY(30 ${tx} ${ty})">${esc(v)}</text>
-      <text x="${lx2}" y="${ly2}" text-anchor="middle" font-size="8.5" fill="#bcd2f2" transform="skewY(30 ${lx2} ${ly2})">${esc(l)}</text>`;
-  });
   const [nx, ny] = P(x0, 0.02, 4.15);
   out += `<text x="${nx}" y="${ny}" font-size="16" font-weight="900" fill="#8ec5ff" filter="url(#zm3-glow)" transform="skewY(30 ${nx} ${ny})">AI ZALO MAPS · IBB5</text>`;
   // cây xanh 2 góc

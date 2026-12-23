@@ -112,14 +112,13 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" ${viewOnly && (i === 1 || i === 4) ? 'disabled' : 'title="Bấm để xem danh sách"'}><b>${v}</b><span>${l}</span></button>`).join('');
     if (!viewOnly) drawMe();
-    const kpi = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']];
-    draw3d(desks, kpi);
+    draw3d(desks);
     if (pop) showPop(pop);
     $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(e.acc || short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';
   }
   // Văn phòng 3D: WebGL (xoay/zoom) nếu máy hỗ trợ, không thì bản SVG
   let gl = null, glTried = false;
-  async function draw3d(desks, kpi) {
+  async function draw3d(desks) {
     const box = $('[data-zm-3d]');
     if (!glTried) {
       glTried = true;
@@ -130,8 +129,8 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     }
     if (chan) chan.states = channelStates(chan.off, data, chan, busyOf(desks));   // một nguồn cho cả thanh công cụ và trạm 3D
     drawChannels();
-    if (gl) gl.update(desks, deskState, kpi, chan);
-    else box.innerHTML = office3d(desks, deskState, kpi, chan);
+    if (gl) gl.update(desks, deskState, chan);
+    else box.innerHTML = office3d(desks, deskState, chan);
   }
   function showPop(id) {
     const d = (data?.desks || []).find(x => x.id === id), box = $('[data-zm-pop]');
