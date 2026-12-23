@@ -7,6 +7,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { HUBS, GATE, gateView, gateLinks, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
+import { avoid, overlaps, blink } from './zaloMapsLabelAvoid.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STATE_COL = { scan: 0x34d399, idle: 0x5fb4ff, warn: 0xff6b6b, off: 0x56637a, none: 0x3a4558 };
@@ -80,6 +81,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 120 });
   scene.add(sun);
 
+  let bosses = [], tags = [], tagTick = 0;   // robot Trưởng phòng (vùng không được đè) · mọi nhãn chữ đang hiện
   let room = null, dyn = null, lay = null, anim = [], movers = [], firstFit = true, key = '';
   const disposeGroup = g => { if (!g) return; g.traverse(o => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m?.dispose?.()); if (o.isCSS2DObject) o.element.remove(); }); scene.remove(g); };
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: hex(c), roughness: 0.6, metalness: 0.1, ...o });
@@ -163,7 +165,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     const head = new THREE.Group(); head.position.y = 1.42; g.add(head);
     add(new THREE.SphereGeometry(0.36, 32, 24), white, 0, 0, 0, head).scale.set(1.12, 1, 1);
     add(new THREE.SphereGeometry(0.31, 32, 24), dark, 0, -0.01, 0.17, head).scale.set(1.0, 0.74, 0.72);
-    for (const sx of [-0.1, 0.1]) add(new THREE.CapsuleGeometry(0.032, 0.05, 4, 8), eyeM, sx, 0.035, 0.405, head);
+    const eyes = [-0.1, 0.1].map(sx => add(new THREE.CapsuleGeometry(0.032, 0.05, 4, 8), eyeM, sx, 0.035, 0.405, head));
     const smile = add(new THREE.TorusGeometry(0.065, 0.014, 6, 20, Math.PI), eyeM, 0, -0.065, 0.395, head); smile.rotation.z = Math.PI;
     // tai nghe + mic
     for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 22), blue, sx * 0.41, 0, 0, head).rotation.z = Math.PI / 2;
@@ -202,7 +204,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), glow(sc, { opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.025; g.add(pool);
     }
     g.scale.setScalar(scale);
-    g.userData = { lit: !!lit, state, head, arm: arms[1], chest, chestRing, ph: Math.random() * 6 };
+    g.userData = { lit: !!lit, state, head, eyes: boss ? eyes : null, arm: arms[1], chest, chestRing, ph: Math.random() * 6 };
     if (!idleOff) arms[1].rotation.z = 2.5;   // máy đang trực tuyến: giơ tay vẫy
     return g;
   }
@@ -216,7 +218,8 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       const p2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.14, 64), mat(0xf5b301, { metalness: 0.85, roughness: 0.25, emissive: hex(0xffb020), emissiveIntensity: 0.25 })); p2.position.y = 0.25; p2.receiveShadow = true; g.add(p2);
       const gl2 = new THREE.PointLight(0xffd166, 2.2, 6); gl2.position.set(0, 3.2, 1.2); g.add(gl2);
     }
-    const bot = robot(state, k, it.lit, it.big); bot.rotation.y = it.rot || 0; if (lift) { bot.position.y = lift; bot.userData.y = lift; } g.add(bot); anim.push(bot);
+    if (it.big) g.userData.boss = it.d.id;
+    const bot = robot(state, k, it.lit, it.big); if (it.big) g.userData.bot = bot; bot.rotation.y = it.rot || 0; if (lift) { bot.position.y = lift; bot.userData.y = lift; } g.add(bot); anim.push(bot);
     if (state === 'scan' || state === 'warn') { const pl = new THREE.PointLight(sc, 1.4, 3.5); pl.position.set(0, 1.2, 0.6); g.add(pl); }
     if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.86, 64), glow(0xffd166, { opacity: 0.85, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
@@ -357,6 +360,23 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
     if (ch) pipeline(L, ch);
+    // robot Trưởng phòng nằm thêm ở lớp 1: vẽ lại sau cùng nên đường nối, hạt chạy, robot khác không che được
+    dyn.updateMatrixWorld(true); bosses = []; tags = []; tagTick = 0;
+    dyn.children.forEach(g => {
+      if (!g.userData.boss) return;
+      const box = new THREE.Box3();
+      g.traverse(o => {
+        if (!o.isMesh || o.material.blending === THREE.AdditiveBlending || /Ring|Circle/.test(o.geometry.type)) return;
+        box.expandByObject(o);
+      });
+      g.userData.bot.traverse(o => { if (o.isMesh && o.material.blending !== THREE.AdditiveBlending && !/Ring|Circle/.test(o.geometry.type)) o.layers.enable(1); });
+      box.expandByScalar(0.12);       // chừa chỗ cho tay vẫy
+      bosses.push({ id: g.userData.boss, box });
+    });
+    scene.traverse(o => {
+      if (o.isLight) o.layers.enable(1);
+      if (o.isCSS2DObject) { const el = o.element.firstElementChild; tags.push({ o, el, boss: el.classList.contains('boss') ? o.element.dataset.zmDesk : '', bottom: el.classList.contains('zm-gl-tag'), limit: el.classList.contains('zm-gl-hub') ? Infinity : 40, side: '' }); }
+    });
     if (firstFit) { home(); firstFit = false; }
   }
 
@@ -409,6 +429,60 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     if (hit?.object.userData.gate) onGate?.(); else if (hit && onDesk) onDesk(hit.object.userData.deskId);
   });
 
+  // Dời hoặc ẩn nhãn chạm vào robot Trưởng phòng; nhãn tên Trưởng phòng luôn nằm trên đỉnh vương miện
+  const v3 = new THREE.Vector3();
+  function clearBoss(scale) {
+    if (!bosses.length) return;
+    const W = view.clientWidth, H = view.clientHeight, P = 5;
+    const measure = tagTick++ % 30 === 0;      // đo lại cỡ chữ 2 lần/giây là đủ, đỡ nặng máy
+    const zone = bosses.map(b => {
+      const r = { id: b.id, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      for (let i = 0; i < 8; i++) {
+        v3.set(i & 1 ? b.box.max.x : b.box.min.x, i & 2 ? b.box.max.y : b.box.min.y, i & 4 ? b.box.max.z : b.box.min.z).project(camera);
+        const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H;
+        r.x0 = Math.min(r.x0, x - P); r.x1 = Math.max(r.x1, x + P); r.y0 = Math.min(r.y0, y - P); r.y1 = Math.max(r.y1, y + P);
+      }
+      return r;
+    });
+    const at = t => {
+      if (measure || !t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; }
+      t.o.getWorldPosition(v3).project(camera);
+      const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H, w = t.w * scale / 2, h = t.h * scale, y1 = t.bottom ? y + t.h / 2 : y + h / 2;
+      return { x0: x - w, x1: x + w, y0: y1 - h, y1 };
+    };
+    const put = (t, dx, dy, hide) => {
+      const key = hide ? 'x' : Math.round(dx * 2) / 2 + 'px ' + Math.round(dy * 2) / 2 + 'px';
+      if (t.key === key) return;
+      t.key = key; t.el.style.visibility = hide ? 'hidden' : ''; if (!hide) t.el.style.translate = dx || dy ? key : '';
+    };
+    for (const t of tags) if (t.boss) {
+      const z = zone.find(r => r.id === t.boss), b = at(t); if (!z) continue;
+      const dy = z.y0 - b.y1; put(t, 0, dy, false);
+      z.tag = { x0: b.x0 - 3, x1: b.x1 + 3, y0: b.y0 + dy - 3, y1: z.y0 };
+    }
+    clearBoss.zone = zone;
+    const keep = zone.flatMap(z => (z.tag ? [z, z.tag] : [z]));
+    const shift = (b, m) => ({ x0: b.x0 + m.dx, x1: b.x1 + m.dx, y0: b.y0 + m.dy, y1: b.y1 + m.dy });
+    // dời nhãn ra khỏi các vùng cấm; trả về null nếu thử 4 lần vẫn còn chạm
+    const settle = (t, b, zones) => {
+      let dx = 0, dy = 0, side = t.side;
+      for (let n = 0; n < 5; n++) {
+        const m = zones.map(r => avoid(b, r, side, t.limit)).find(Boolean);
+        if (!m) return { dx, dy, side };
+        if (m.hide || n === 4) return null;
+        side = m.side; dx += m.dx; dy += m.dy; b = shift(b, m);
+      }
+    };
+    const rest = tags.filter(t => !t.boss && t.o.element.style.display !== 'none').map(t => ({ t, b: at(t) }));
+    const hit = ({ b }) => keep.some(r => overlaps(b, r));
+    const hubs = rest.filter(x => x.t.limit === Infinity && !hit(x)).map(x => x.b);     // trạm đứng yên: nhãn bị dời không được chồng lên
+    for (const x of rest) {
+      if (!hit(x)) { x.t.side = ''; put(x.t, 0, 0, false); continue; }
+      const p = (x.t.limit === Infinity && settle(x.t, x.b, [...keep, ...hubs])) || settle(x.t, x.b, keep);
+      if (p) { x.t.side = p.side; put(x.t, p.dx, p.dy, false); if (x.t.limit === Infinity) hubs.push(shift(x.b, p)); } else put(x.t, 0, 0, true);
+    }
+  }
+
   // ---- kích thước & vòng vẽ (chỉ chạy khi đang nhìn thấy) ----
   function resize() {
     const w = view.clientWidth || 800, h = view.clientHeight || 560;
@@ -432,6 +506,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
         else if (o.userData.pulse) o.material.opacity = 0.35 + Math.abs(Math.sin(t * 4)) * 0.6;
         else if (o.userData.state) {
           const s = o.userData.state, u = o.userData, ph = u.ph;
+          if (u.eyes) { const b = blink(t); for (const e of u.eyes) e.scale.y = b; }   // mắt Trưởng phòng nháy mỗi 3 giây
           if (s === 'off' || s === 'none') { if (u.lit) u.head.rotation.y = Math.sin(t * 0.8 + ph) * 0.18; continue; }
           // vẫy tay liên tục; đang quét thì vẫy nhanh, nhún và ngó quanh
           const fast = s === 'scan';
@@ -447,7 +522,13 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     // chữ nhãn co giãn theo khoảng cách: nhìn xa thì nhỏ lại, đỡ chồng chéo
     const dist = camera.position.distanceTo(controls.target), s = THREE.MathUtils.clamp(34 / dist, 0.55, 1.25);
     if (Math.abs(s - (loop.s || 0)) > 0.01) { labels.domElement.style.setProperty('--zs', s.toFixed(2)); loop.s = s; }
-    renderer.render(scene, camera); labels.render(scene, camera);
+    renderer.autoClear = true; renderer.shadowMap.autoUpdate = true; camera.layers.set(0);
+    renderer.render(scene, camera);
+    if (bosses.length) {
+      renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; camera.layers.set(1);
+      renderer.clearDepth(); renderer.render(scene, camera); camera.layers.set(0);
+    }
+    labels.render(scene, camera); clearBoss(loop.s || s);
     raf = requestAnimationFrame(loop);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !raf) loop(); });
@@ -455,6 +536,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
 
   return {
     update(desks, stateOf, ch, gate) { update(desks, stateOf, ch, gate); if (!raf) loop(); },
+    bossZone: () => clearBoss.zone || [],
     wake() { resize(); if (!raf) loop(); },
     dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); disposeGroup(dyn); disposeGroup(room); renderer.dispose(); controls.dispose(); host.innerHTML = ''; },
   };
