@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.2.0'
+$VERSION = '1.2.1'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -192,12 +192,18 @@ function Get-Pending($uc) {
   $g = Find-Id $uc 'Phone_SendMessage_dvg'
   if (-not $g) { return -1 }
   try {
+    $wk = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    # Bang trong: Top Zalo bo TablePattern -> bang bao 0 dong VA khong co "Row N" nao thi la 0 so cho gui
+    if ((Get-Grid $uc) -eq 0) {
+      $r = $wk.GetFirstChild($g); $co = $false
+      while ($r) { if ($r.Current.Name -match '^Row \d+') { $co = $true; break }; $r = $wk.GetNextSibling($r) }
+      if (-not $co) { return 0 }
+    }
     $col = -1
     $hs = $g.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern).Current.GetColumnHeaders()
     for ($k = 0; $k -lt $hs.Count; $k++) { if ((Fold $hs[$k].Current.Name) -eq 'trang thai') { $col = $k; break } }
     if ($col -lt 0) { return -1 }
     # GetItem cua bang Top Zalo bi loi -> duyet tung dong "Row N", lay o thu $col
-    $wk = [System.Windows.Automation.TreeWalker]::RawViewWalker
     $n = 0; $rows = 0
     $r = $wk.GetFirstChild($g)
     while ($r) {
@@ -269,7 +275,7 @@ function Do-Fill($job) {
   $before = Get-Grid $uc
   # 1) Con dong chua gui -> khong dien (Top Zalo se gui tiep cac dong do truoc, bang noi dung moi)
   $pend = Get-Pending $uc
-  if ($pend -gt 0) { return @($false, "Top Zalo còn $pend số CHƯA GỬI trong danh sách cũ. Trợ lý không điền để tránh gửi nội dung mới cho danh sách cũ.`nChạy hết danh sách cũ, hoặc tự xoá các dòng chưa gửi trên Top Zalo, rồi /xacnhan lại.") }
+  if ($pend -gt 0) { return @($false, "Top Zalo còn $pend số CHƯA GỬI trong danh sách cũ. Trợ lý không điền để tránh gửi nội dung mới cho danh sách cũ.`nChạy hết danh sách cũ, hoặc tự xoá các dòng chưa gửi trên Top Zalo, rồi gõ /dientz để điền lại (trong 30 phút).") }
   if ($pend -lt 0) { return @($false, 'Không đọc được cột Trạng thái của bảng Top Zalo - trợ lý không điền để an toàn. Báo Trưởng phòng kiểm tra.') }
   $backup = Save-Backup $uc
   # 2) Danh sach so: dan vao o, bam Them

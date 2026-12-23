@@ -77,3 +77,27 @@ test('máy mới giữ công cụ gửi của máy GM Scanner dùng gần nhất
   assert.equal(await lastTool(admin, 'q'), 'chot_care');   // không tính máy theo dõi
   assert.equal(await lastTool(admin, 'moi'), 'chot_care'); // chưa có máy nào
 });
+
+test('/dientz chỉ điền lại danh sách chưa điền được, còn mới, đã qua danh sách chặn', async () => {
+  const run = async (last, gate) => {
+    const inserted = [], bot = { id: 'd', bot_seen: new Date().toISOString() };
+    const admin = { from: t => { const o = { insert: r => { inserted.push(r); return Promise.resolve({ data: null, error: null }); }, limit: () => Promise.resolve({ data: t === 'zm_devices' ? [bot] : last ? [last] : [], error: null }) };
+      for (const k of ['select', 'eq', 'is', 'like', 'not', 'order']) o[k] = () => o; return o; } };
+    const text = await tzBotCommand(admin, 'p', 1, '/dientz', { checked: r => r.data, gate });
+    return { text, inserted };
+  };
+  const now = new Date().toISOString(), args = { phones: ['0905000001', '0905000002'], content: 'x', images: [] };
+  const okGate = async () => ({ phones: new Set(['0905000002']) });
+  const r = await run({ status: 'done', result: { ok: false }, args: { ...args }, created_at: now }, okGate);
+  assert.deepEqual(r.inserted.map(x => [x.type, x.args.phones]), [['tz_fill', ['0905000001']]]);
+  for (const [last, re] of [
+    [null, /Chưa có danh sách/],
+    [{ status: 'claimed', args, created_at: now }, /đang xử lý/],
+    [{ status: 'done', result: { ok: true }, args, created_at: now }, /đã điền xong/],
+    [{ status: 'done', result: { ok: false }, args: {}, created_at: now }, /quá 30 phút/],
+    [{ status: 'done', result: { ok: false }, args, created_at: new Date(Date.now() - 31 * 60_000).toISOString() }, /quá 30 phút/]
+  ]) { const x = await run(last, okGate); assert.match(x.text, re); assert.equal(x.inserted.length, 0); }
+  const bad = await run({ status: 'done', result: { ok: false }, args: { ...args }, created_at: now }, async () => ({ error: 'lỗi', phones: new Set() }));
+  assert.equal(bad.inserted.length, 0);
+  assert.equal(parseCommand('/dientz').known, true);
+});

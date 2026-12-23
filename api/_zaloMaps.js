@@ -86,7 +86,7 @@ export const DEVICE_COMMANDS = {
   '/lichsu': () => ({ type: 'history' }), '/xuat': a => ({ type: 'export', args: { n: a } }), '/cuaso': () => ({ type: 'focus' }),
   '/kichban': () => ({ type: 'templates' }), '/gui': a => ({ type: 'outreach', args: { text: a } }),
 };
-const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt', '/trangtinh', '/chaytz', '/dungtz'];
+const SERVER_COMMANDS = ['/trogiup', '/start', '/help', '/lienket', '/trangthai', '/phanhoi', '/xong', '/nap', '/congcu', '/tongquan', '/sdt', '/trangtinh', '/chaytz', '/dungtz', '/dientz'];
 const KNOWN = [...Object.keys(DEVICE_COMMANDS), ...SERVER_COMMANDS];
 
 export function parseCommand(raw) {
@@ -117,7 +117,7 @@ export const HELP = [
   '/gui <số phiên> doitac <mã> khtn <mã> → /xacnhan',
   '   vd: /gui 1 khtn 3 (Chốt Care chạy luôn; Top Zalo nhận file + nội dung)',
   '🤖 Trợ lý Top Zalo (máy có cài): /xacnhan là tự điền danh sách + nội dung + ảnh vào Top Zalo',
-  '/chaytz — bấm Chạy gửi · /dungtz — bấm Dừng gửi',
+  '/chaytz — bấm Chạy gửi · /dungtz — bấm Dừng gửi · /dientz — điền lại nếu lần trước chưa điền được',
   '📗 Data từ trang tính của bạn (thay cho phiên quét Maps)',
   '/trangtinh — xem / thêm trang tính · /trangtinh <link> [tên]',
   '/gui tt khtn 3 — gửi data trang tính 1 bằng kịch bản 3 (tt2 = trang tính 2)',
@@ -209,7 +209,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/sdt') { await reply(await saleCommand(admin, pid, args)); return ok(); }
     if (cmd === '/trangtinh') { await reply(await sheetCommand(admin, pid, args)); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
-    if (cmd === '/chaytz' || cmd === '/dungtz') { await reply(await tzBotCommand(admin, pid, chatId, cmd, { checked, gate: (n) => gateBlocklist(admin, pid, { stage: 'run', tool: 'top_zalo', total: n }, gateDeps) })); return ok(); }
+    if (cmd === '/chaytz' || cmd === '/dungtz' || cmd === '/dientz') { await reply(await tzBotCommand(admin, pid, chatId, cmd, { checked, gate: (n) => gateBlocklist(admin, pid, { stage: 'run', tool: 'top_zalo', total: n }, gateDeps) })); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
     if (cmd === '/congcu') { await reply(await setTool(admin, pid, dev, args)); return ok(); }

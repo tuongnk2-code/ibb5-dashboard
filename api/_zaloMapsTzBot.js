@@ -50,10 +50,31 @@ export async function tzJob(admin, dev, b, { checked, chatOf, gate }) {
   return { ok: true, queued: true };
 }
 
-// /chaytz, /dungtz trên Telegram
+// /dientz: điền lại danh sách gần nhất mà trợ lý CHƯA điền được (số đã giữ chỗ trong sổ liên hệ nên /gui lại sẽ bị loại).
+// Danh sách trong lệnh chỉ được giữ 30 phút (zm_cleanup), link ảnh sống 60 phút.
+export const REFILL_MS = 30 * 60_000;
+async function tzRefill(admin, pid, chatId, { checked, gate }) {
+  const last = checked(await admin.from('zm_commands').select('id,status,result,args,created_at').eq('profile_id', pid).eq('type', 'tz_fill').order('id', { ascending: false }).limit(1))[0];
+  if (!last) return 'Chưa có danh sách nào để điền lại. Gõ /gui … rồi /xacnhan trước.';
+  if (last.status === 'queued' || last.status === 'claimed') return '⏳ Trợ lý Top Zalo đang xử lý danh sách này, đợi báo kết quả.';
+  if (last.result?.ok) return 'Danh sách gần nhất đã điền xong rồi. Kiểm tra trên Top Zalo rồi gõ /chaytz.';
+  const args = last.args || {};
+  if (!args.phones?.length || Date.now() - Date.parse(last.created_at) > REFILL_MS) return 'Danh sách đã quá 30 phút nên không điền lại tự động được. Dùng file Excel bot đã gửi để nạp vào Top Zalo.';
+  if (gate) {
+    const list = await gate(args.phones.length);
+    if (list.error) return `🛡 FTQ AI: CHƯA ĐẠT – ${list.error}.`;
+    args.phones = args.phones.filter(p => !list.phones.has(p));
+    if (!args.phones.length) return '🛡 FTQ AI: mọi số đều nằm trong danh sách chặn, không điền.';
+  }
+  checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type: 'tz_fill', args }));
+  return `⏳ Đang điền lại ${args.phones.length} số vào Top Zalo (chưa gửi)…`;
+}
+
+// /chaytz, /dungtz, /dientz trên Telegram
 export async function tzBotCommand(admin, pid, chatId, cmd, { checked, gate }) {
   const bot = await tzBotOf(admin, checked, pid);
   if (!botOnline(bot)) return tzBotLine(bot) + '\nKiểm tra máy có Top Zalo: đã bật, đã cài "Theo dõi + Trợ lý Top Zalo".';
+  if (cmd === '/dientz') return tzRefill(admin, pid, chatId, { checked, gate });
   const type = cmd === '/chaytz' ? 'tz_run' : 'tz_stop';
   if (type === 'tz_run' && gate) {   // danh sách trợ lý vừa điền có số mới bị đưa vào trang tính chặn không?
     const last = checked(await admin.from('zm_commands').select('args').eq('profile_id', pid).eq('type', 'tz_fill').order('id', { ascending: false }).limit(1))[0];
