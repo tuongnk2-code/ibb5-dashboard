@@ -134,11 +134,12 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   }
   function gateCard() {
     const g = data?.gate || {}, v = gateView(g), acc = id => { const d = (data?.desks || []).find(x => x.id === id); return d ? d.acc || short(d.name) : ''; };
-    const RES = { pass: 'Đạt', return: 'Trả về', alert: 'Cảnh báo' };
+    const RES = { pass: 'Đạt', redo: 'Quét lại', return: 'Trả về', alert: 'Cảnh báo' }, sc = g.scans || {};
     return `<div class="zm-gate"><b>🛡 Bot Kiểm duyệt</b><small>${n(g.count)} số chặn tuyệt đối${g.at ? ' · đọc ' + ago(g.at) : ''}${g.odd ? ` · ⚠ ${n(g.odd)} ô SĐT ghi sai` : ''}</small>
       ${v.steps.length ? `<ol>${v.steps.map(s => `<li class="${s.s}"><span>${esc(s.l)}</span><b>${esc(s.v)}</b></li>`).join('')}</ol>` : '<p>Hôm nay chưa có lượt soát nào.</p>'}
       <small>Hôm nay: ${n(g.checks)} lượt · loại ${n(g.removed)} số chặn · trả về ${n(g.returned)}${g.alerts ? ` · cảnh báo ${n(g.alerts)}` : ''}</small>
-      ${(g.recent || []).slice(0, 5).map(r => `<div class="r ${esc(r.result)}"><time>${hhmm(r.created_at)}</time> ${esc(acc(r.profile_id))}<i>${RES[r.result] || ''}${r.stage === 'plan' ? ' (xem trước)' : ''} · ${n(r.passed)}/${n(r.total)}</i></div>`).join('')}</div>`;
+      ${sc.pass || sc.redo || sc.back ? `<small>Soát data quét: đạt ${n(sc.pass)} · cho quét lại ${n(sc.redo)} · giữ lại ${n(sc.back)}</small>` : ''}
+      ${(g.recent || []).slice(0, 5).map(r => `<div class="r ${esc(r.result)}"><time>${hhmm(r.created_at)}</time> ${esc(acc(r.profile_id))}<i>${RES[r.result] || ''}${r.stage === 'plan' ? ' (xem trước)' : r.stage === 'scan' ? ' · data quét' : ''} · ${n(r.passed)}/${n(r.total)}</i></div>`).join('')}</div>`;
   }
   function showPop(id) {
     if (id === 'gate') { const box = $('[data-zm-pop]'); pop = 'gate'; box.hidden = false; box.innerHTML = '<button type="button" class="x" data-zm="pop-close" aria-label="Đóng">✕</button>' + gateCard(); return; }

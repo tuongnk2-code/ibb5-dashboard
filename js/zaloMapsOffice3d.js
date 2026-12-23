@@ -79,9 +79,22 @@ export const HUBS = {
 export const GATE = { icon: '🛡', name: 'Bot Kiểm duyệt', color: '#38bdf8' };
 const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 10 * 60e3;
 const nf = v => Number(v || 0).toLocaleString('vi-VN');
+// Lượt soát ngay sau khi quét data: đủ chưa, đúng địa bàn không
+function scanView(r, live, rest) {
+  const u = r.auto ? 'tỉnh' : 'lượt tìm', area = /sai địa bàn/.test(r.reason || ''), ok = r.result === 'pass', redo = r.result === 'redo';
+  const steps = [
+    { l: 'Quét data', s: 'ok', v: nf(r.total) + ' ' + u },
+    { l: 'Quét đủ', s: r.blocked ? 'bad' : 'ok', v: r.blocked ? 'thiếu ' + nf(r.blocked) : 'đủ ' + nf(r.passed) },
+    { l: 'Đúng địa bàn', s: area ? 'bad' : 'ok', v: area ? 'sai' : r.others ? (r.auto ? 'chuyển đúng tỉnh ' : 'loại ') + nf(r.others) : 'đúng' },
+    { l: ok ? 'Đạt, đi tiếp' : redo ? 'Tự quét lại' : r.result === 'alert' ? 'Nhắc nhân sự' : 'Giữ lại', s: ok ? 'ok' : 'bad', v: redo ? `lần ${r.over}/2` : ok ? (r.over ? `sau ${r.over} lần quét lại` : 'đạt ngay') : 'đã báo' },
+  ];
+  const extra = ok ? `✓ Data quét đạt · đủ ${nf(r.passed)}/${nf(r.total)} ${u}` : redo ? `↻ Thiếu ${nf(r.blocked)}/${nf(r.total)} ${u} · đang quét lại lần ${r.over}/2` : `✕ Data quét chưa đạt · ${area ? 'sai địa bàn' : `thiếu ${nf(r.blocked)}/${nf(r.total)} ${u}`}`;
+  return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
+}
 // gate = officeData.gate → trạng thái trạm + 4 bước của lượt soát gần nhất (dữ liệu thật)
 export function gateView(gate, now = Date.now()) {
   const g = gate || {}, r = (g.recent || [])[0], live = !!r && now - Date.parse(r.created_at) < GATE_LIVE;
+  if (r?.stage === 'scan') return scanView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
   const noList = r?.result === 'return' && !r.block_total;
   const steps = r ? [
     { l: r.source === 'import' ? 'Nạp data' : 'Quét data', s: 'ok', v: nf(r.total) + ' số' },
@@ -103,6 +116,7 @@ export function gateLinks(gate, now = Date.now()) {
     if (now - Date.parse(r.created_at) >= GATE_LIVE || r.stage === 'manual') continue;
     const src = r.source === 'import' ? 'import' : 'maps', tool = r.tool === 'top_zalo' ? 'topzalo' : 'chotcare', put = (from, to, color, late) => out.set(from + to, out.get(from + to) || { from, to, color, late });
     put(src, 'gate', GATE.color, false);
+    if (r.stage === 'scan') { if (['redo', 'return'].includes(r.result)) put('gate', src, GATE_BACK, true); continue; }   // data chưa đạt: trả về trạm quét
     if (r.result === 'pass') { if (r.stage !== 'plan') put('gate', tool, GATE_PASS, false); } else put('gate', src, GATE_BACK, true);
   }
   return [...out.values()];

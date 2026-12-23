@@ -10,6 +10,7 @@ import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMap
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { tzJob, tzBotCommand, tzBotOf, tzBotLine } from './_zaloMapsTzBot.js';
 import { gateCheck, gateManual, gateSummary, gateOffice, gateBlocklist } from './_zaloMapsGate.js';
+import { scanCheck, scanHold, rescanResult } from './_zaloMapsGateScan.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
 import { listSheets, fetchSheet, sheetCommand, guiSheetNo, parseSheetFilters, filterSheet, deviceText, checkText, SHARE_HELP, MAX_ROWS, TEMPLATE_URL } from './_zaloMapsSheets.js';
 import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, guiPairs, MISSING_HELP } from './_zaloMapsScripts.js';
@@ -232,6 +233,8 @@ export async function telegramWebhook(req, res, adminOverride) {
       const isTest = /^\s*th[uử]/i.test(args.normalize('NFC')), codes = guiCodes(args);
       // Bot Kiểm duyệt – kịch bản: phải có trong Kho, đang bật, đúng công cụ, đúng nhóm khách (gửi thử thì không xét)
       if (!isTest) {
+        const hold = await scanHold(admin, pid, dev, args);          // phiên quét gần nhất chưa đủ / sai địa bàn thì chưa cho gửi
+        if (hold) { await reply(hold); return ok(); }
         const bad = codes.filter(n => !active.some(s => s.code === n && s.channels.includes(tool)));
         if (bad.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – kịch bản ${bad.join(', ')} không có trong Kho kịch bản IBB5, đang tắt hoặc không dùng cho ${TOOLS[tool]}.\nGõ /kichban để lấy mã đúng rồi gửi lại lệnh.`); return ok(); }
         const wrong = guiPairs(args).filter(([seg, n]) => (active.find(s => s.code === n)?.audience === 'partner') !== (seg === 'partner'));
@@ -504,7 +507,7 @@ export async function zaloMapsUser(req, res, admin, caller) {
 export async function deviceAuth(req, admin) {
   const key = String(req.headers['x-device-key'] || '');
   if (key.length < 32 || key.length > 200) return null;
-  const d = checked(await admin.from('zm_devices').select('id,profile_id,tool,name').eq('key_hash', sha(key)).is('revoked_at', null).maybeSingle());
+  const d = checked(await admin.from('zm_devices').select('id,profile_id,tool,name,version,status').eq('key_hash', sha(key)).is('revoked_at', null).maybeSingle());
   return d || null;
 }
 
@@ -535,13 +538,19 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
           const line = await gateSummary(admin, pid, c.claimed_at, c.type === 'outreach' ? 'plan' : 'send');
           if (line) text += '\n\n' + line;
         }
+        if (c?.type === 'rescan') text = await rescanResult(admin, pid, c, b.result, gateDeps);
         if (c && text && !(c.type === 'lookup' && c.args?.auto && b.result?.ok)) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
         if (c && ['plan', 'confirm', 'outreach'].includes(c.type) && b.result?.ok) await logEvent(admin, pid, c.type, str(text.split('\n')[0], 200));
         return res.status(200).json({ ok: !!c });
       }
       case 'event': {               // thông báo cho chính nhân viên (xong phiên quét, khách phản hồi…)
         await logEvent(admin, pid, b.kind || 'event', str(b.log || String(b.text || '').split('\n')[0], 300));
-        const sent = b.text ? await notifyProfile(admin, pid, str(b.text, 12000)) : false;
+        let text = str(b.text, 12000);
+        if (['done', 'stopped'].includes(b.kind)) {              // Bot Kiểm duyệt soát phiên vừa quét
+          const line = await scanCheck(admin, pid, dev, b, gateDeps).catch(e => { console.error('gate scan:', e.code || e.message); return ''; });
+          if (line) text = (/CHƯA ĐẠT/.test(line) ? text.replace(/\n→ Gõ \/xuat.*/, '') : text) + '\n\n' + line;
+        }
+        const sent = text ? await notifyProfile(admin, pid, text) : false;
         return res.status(200).json({ ok: true, sent });
       }
       case 'file': {

@@ -218,3 +218,21 @@ test('Tra Maps: cao ốc nhiều công ty chung số nhà → không lấy SĐT 
   assert.equal(mapsMatch(it, { name: 'Bitexco Financial Tower', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'none');
   assert.equal(mapsMatch(it, { name: 'DDT Global', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'high');
 });
+
+test('Bot Kiểm duyệt: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {
+  const { growthTick, recoverLookups } = await import('../api/_growth.js');
+  const { provincesOfSlot } = await import('../js/growthProvinces.js');
+  const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T08:05:00+07:00'), slugs = provincesOfSlot('08').map(p => p.slug);
+  const found = Object.fromEntries(slugs.map(s => [s, 0])); found.Hue = -1;
+  const db = memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_devices: [], zm_commands: [], growth_items: [], growth_settings: [{ key: 'growth_daily', value: { date: day, slots: { '08': { queue: [], found, tries: { Hue: 8 }, started: new Date(now).toISOString() } } } }] });
+  const fetcher = async () => ({ status: 200, text: async () => '' });
+  assert.match((await growthTick(db, { now, fetcher })).steps[0], /quét lại 1 tỉnh/);
+  const slot = () => db.tables.growth_settings.find(r => r.key === 'growth_daily').value.slots['08'];
+  assert.deepEqual(slot().queue, ['Hue']); assert.equal(slot().crawled, undefined);
+  assert.deepEqual(db.tables.zm_gate_checks.map(r => [r.result, r.blocked]), [['redo', 1]]);
+  const old = new Date(Date.now() - 30 * 60e3).toISOString();
+  const d2 = memDb({ zm_commands: [{ id: 1, type: 'lookup', status: 'claimed', profile_id: 'p', created_at: old, args: { items: [{ id: 1 }, { id: 2 }] } }, { id: 2, type: 'lookup', status: 'claimed', profile_id: 'tp', created_at: old, args: { auto: true, items: [{ id: 2 }] } }], growth_items: [{ id: 1, info: { maps: {} } }, { id: 2, info: {} }] });
+  assert.equal(await recoverLookups(d2), 2);
+  assert.deepEqual(d2.tables.zm_commands.map(c => c.status), ['expired', 'expired', undefined]);
+  assert.deepEqual(d2.tables.zm_commands[2].args, { items: [{ id: 2 }], redo: 1 });
+});

@@ -168,6 +168,11 @@ async function run(type, args) {
     case 'history': return { ok: true, text: await historyText() };
     case 'export': return exportToTelegram(args.n);
     case 'lookup': return lookup(args.items || []);
+    case 'rescan': {                       // Bot Kiểm duyệt: quét lại phần thiếu của phiên vừa xong
+      const r = await H.rescan(String(args.jobId || ''));
+      if (r.ok) await forgetSent(args.jobId);   // quét xong gửi lại bản đồ nhiệt với số liệu mới
+      return { ok: !!r.ok, skip: !!r.skip, complete: !!r.complete, text: r.text || '' };
+    }
     case 'focus':
       await H.focus();
       return { ok: true, text: 'Đã đưa các cửa sổ quét lên trước trên máy tính.' };
@@ -461,7 +466,21 @@ export async function remoteOnJob(job) {
   else if (job.status === 'paused' && prev === 'running') text = '⏸ Phiên quét đã tạm dừng.\n\n' + statusText();
   else if (job.status === 'stopped') text = '⏹ Phiên quét đã dừng.';
   if (!text) return;
-  call('/gm/event', { kind: job.status, text, log: job.status === 'done' ? `Quét xong ${fmtN(job.places)} địa điểm` : undefined }, 15000).catch(() => {});
+  const scan = ['done', 'stopped'].includes(job.status) ? await scanFacts(job).catch(() => undefined) : undefined;
+  call('/gm/event', { kind: job.status, text, scan, log: job.status === 'done' ? `Quét xong ${fmtN(job.places)} địa điểm` : undefined }, 15000).catch(() => {});
+}
+
+// Số liệu phiên cho Bot Kiểm duyệt trên dashboard (không có tên / SĐT địa điểm)
+async function scanFacts(job) {
+  const places = await loadJobPlaces(job.id);
+  return { jobId: String(job.id), done: job.done || 0, total: job.total || 0, errors: job.errors || 0, incomplete: job.incomplete || 0, places: job.places || 0,
+    outside: places.filter(p => p.inArea === false).length, inside: places.filter(p => p.inArea !== false).length,
+    area: areaText(job.config || {}), source: (job.config && job.config.source) || 'app' };
+}
+async function forgetSent(jobId) {
+  const { scansSent = {} } = await chrome.storage.local.get('scansSent');
+  for (const k of Object.keys(scansSent)) scansSent[k] = scansSent[k].filter(x => x !== String(jobId));
+  await chrome.storage.local.set({ scansSent });
 }
 
 async function shortHash(s) {

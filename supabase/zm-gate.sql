@@ -21,3 +21,11 @@ create index if not exists zm_gate_checks_day on public.zm_gate_checks (created_
 create index if not exists zm_gate_checks_owner on public.zm_gate_checks (profile_id, created_at desc);
 alter table public.zm_gate_checks enable row level security;
 revoke all on public.zm_gate_checks from anon, authenticated;
+
+-- Chốt 1 – soát sau khi quét data (23/12/2026). stage 'scan': total = số lượt tìm (hoặc số tỉnh của ca tự động), passed = đã đủ, blocked = còn thiếu,
+-- others = địa điểm ngoài địa bàn, over = lần quét lại thứ mấy; result 'redo' = bot đang cho quét lại phần thiếu.
+alter table public.zm_gate_checks add column if not exists job_id text not null default '' check (char_length(job_id) <= 60);
+alter table public.zm_gate_checks drop constraint if exists zm_gate_checks_stage_check;
+alter table public.zm_gate_checks add constraint zm_gate_checks_stage_check check (stage in ('scan','plan','send','file','run','test','manual'));
+alter table public.zm_gate_checks drop constraint if exists zm_gate_checks_result_check;
+alter table public.zm_gate_checks add constraint zm_gate_checks_result_check check (result in ('pass','redo','return','alert'));

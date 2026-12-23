@@ -236,6 +236,37 @@ async function resume() {
   launch();
 }
 
+// Bot Kiểm duyệt (dashboard) yêu cầu quét lại: chỉ chạy lại các lượt tìm lỗi / danh sách tải không hết của phiên vừa xong,
+// địa điểm đã có giữ nguyên. Phiên không thu được địa điểm nào thì chạy lại toàn bộ lượt tìm.
+async function rescan(jobId) {
+  await loadJob();
+  if (!JOB || String(JOB.id) !== String(jobId)) return { skip: true, text: 'Máy đã chuyển sang phiên quét khác.' };
+  if (JOB.status === 'running') return { ok: true, n: 0 };
+  if (JOB.status !== 'done') return { skip: true, text: 'Phiên quét đã được dừng.' };
+  if (Object.keys(S.alive).length) throw new Error('Các tab cũ đang dừng lại, chưa quét lại được.');
+  await requireLicense(true);
+  const all = await db.getAll('tasks');
+  const bad = JOB.places ? all.filter(t => t.status !== 'done' || t.incomplete) : all;
+  if (!bad.length) return { ok: true, complete: true, n: 0 };
+  for (const t of bad) { t.status = 'pending'; t.tries = 0; t.incomplete = false; t.capped = false; delete t.err; }
+  await db.putMany('tasks', bad);
+  const rest = all.filter(t => t.status === 'done');
+  JOB.done = rest.length;
+  JOB.errors = 0;
+  JOB.incomplete = 0;
+  JOB.capped = rest.filter(t => t.capped).length;
+  JOB.rescans = (JOB.rescans || 0) + 1;
+  delete JOB.finishedAt;
+  S.queue = bad.sort((a, b) => a.id - b.id);
+  S.detail = [];
+  JOB.status = 'running';
+  JOB.runSince = Date.now();
+  saveJob(true);
+  log(`🛡 Bot Kiểm duyệt: quét lại ${bad.length} lượt tìm còn thiếu.`);
+  launch();
+  return { ok: true, n: bad.length };
+}
+
 function accumulateRunTime() {
   if (JOB && JOB.runSince) { JOB.runMs = (JOB.runMs || 0) + (Date.now() - JOB.runSince); JOB.runSince = null; }
 }
@@ -1007,7 +1038,7 @@ async function lookupPlaces(items, onBatch) {
 }
 
 // ---------- Điều khiển từ xa qua Telegram (remote.js) ----------
-initRemote({ getJob: () => JOB, loadJob, snapshot, startJob, pause, resume, stop, focus: focusWindows, lookup: lookupPlaces });
+initRemote({ getJob: () => JOB, loadJob, snapshot, startJob, pause, resume, stop, rescan, focus: focusWindows, lookup: lookupPlaces });
 
 // ---------- Tự phục hồi ----------
 chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });

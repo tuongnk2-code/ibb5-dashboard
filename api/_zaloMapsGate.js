@@ -65,7 +65,7 @@ export async function gateBlocklist(admin, pid, base, deps, opts = {}) {
   catch (e) {
     const reason = failText(e.message);
     let told = [];
-    try { told = checked(await admin.from('zm_gate_checks').select('id').eq('result', 'return').eq('block_total', 0).gte('created_at', new Date(Date.now() - 30 * 60e3).toISOString()).limit(1)); } catch { /* chỉ để tránh báo dồn */ }
+    try { told = checked(await admin.from('zm_gate_checks').select('id').eq('result', 'return').neq('stage', 'scan').eq('block_total', 0).gte('created_at', new Date(Date.now() - 30 * 60e3).toISOString()).limit(1)); } catch { /* chỉ để tránh báo dồn */ }
     await record(admin, { profile_id: pid, stage: 'send', tool: 'chot_care', source: 'maps', ...base, result: 'return', blocked: 0, passed: 0, block_total: 0, reason });
     await deps.logEvent?.(admin, pid, 'gate', `Bot Kiểm duyệt trả về: ${reason}`);
     if (!told.length) await deps.notifyManagers?.(admin, null, `🛡 Bot Kiểm duyệt đang CHẶN mọi chiến dịch\n${reason}.\nMở lại trang tính là tự chạy lại bình thường.`);
@@ -121,10 +121,13 @@ export async function gateSummary(admin, pid, since, stage) {
 // Số liệu cho văn phòng 3D (không có SĐT)
 export async function gateOffice(admin, since) {
   const [rows, cfg] = await Promise.all([
-    admin.from('zm_gate_checks').select('profile_id,stage,tool,source,result,total,blocked,others,over,passed,block_total,reason,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(300).then(checked),
+    admin.from('zm_gate_checks').select('profile_id,stage,tool,source,result,total,blocked,others,over,passed,block_total,reason,job_id,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(300).then(checked),
     admin.from('growth_settings').select('value').eq('key', BLOCK_KEY).maybeSingle().then(checked),
   ]);
-  const real = rows.filter(r => r.stage !== 'plan');           // /gui rồi /xacnhan là một chiến dịch: chỉ đếm lượt chốt
+  const scans = rows.filter(r => r.stage === 'scan');
+  const real = rows.filter(r => !['plan', 'scan'].includes(r.stage));           // /gui rồi /xacnhan là một chiến dịch: chỉ đếm lượt chốt
   return { count: cfg?.value?.count || 0, odd: cfg?.value?.odd || 0, at: cfg?.value?.at || null, checks: real.length, removed: real.filter(r => r.stage !== 'manual').reduce((s, r) => s + r.blocked, 0),
-    returned: real.filter(r => r.result === 'return').length, alerts: real.filter(r => r.result === 'alert').length, recent: rows.slice(0, 12), rows: real };
+    returned: real.filter(r => r.result === 'return').length, alerts: real.filter(r => r.result === 'alert').length, 
+    scans: { pass: scans.filter(r => r.result === 'pass').length, redo: scans.filter(r => r.result === 'redo').length, back: scans.filter(r => r.result === 'return').length },
+    recent: rows.slice(0, 12).map(({ job_id, ...r }) => ({ ...r, auto: /^auto-/.test(job_id || '') })), rows: real };
 }

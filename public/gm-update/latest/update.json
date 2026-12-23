@@ -1,8 +1,8 @@
 {
- "version": "3.9.3",
+ "version": "3.9.4",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Top Zalo: sau /xacnhan, Trợ lý Top Zalo (máy có cài) tự điền danh sách số + nội dung + ảnh; /chaytz để chạy",
- "publishedAt": "2026-12-22T03:34:35.852Z",
+ "notes": "Bot Kiểm duyệt: quét thiếu thì máy tự quét lại đúng phần thiếu (tối đa 2 lần)",
+ "publishedAt": "2026-12-23T03:49:33.713Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -41,8 +41,8 @@
   },
   {
    "path": "background.js",
-   "size": 48587,
-   "sha256": "28ed542c877fbf9efb629ce1a46ea071fc3d92b9aa2574d8413655c1d1545df0"
+   "size": 50208,
+   "sha256": "f0fb89ea98c9d5793085c76c8b4b8656c078c61a922e4cd4e79e60e7274c0767"
   },
   {
    "path": "chotcare.js",
@@ -287,7 +287,7 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "87c929545edfaef7a2451c4748259cb3373653c6cfc542e059d785c87cdeaabb"
+   "sha256": "3441e02118772429f1b17e5a9de5163afda082e604f85ea6eda833398b810847"
   },
   {
    "path": "outreach.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 29496,
-   "sha256": "bb64a969c18b549e26c91651305553f39dc5dbbf42541da5ff40d89adb406503"
+   "size": 30819,
+   "sha256": "4265783f99e27d992ce30216d95bc2e79bcdfe7f90c7aa95f494e6cc71ed98f9"
   },
   {
    "path": "scraper.js",

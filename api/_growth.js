@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { teamOf } from '../js/dailyReportModel.js';
 import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
+import { redoSlot, wrongProvince, recordScan, MAX_REDO } from './_zaloMapsGateScan.js';
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, newsPlace, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
   PARTNER_KIND, ITEM_STATUS, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
@@ -126,6 +127,21 @@ async function autoLookup(admin, slugs) {
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, type: 'lookup', args: { items: todo.map(lookupArg), auto: true } }));
   return { queued: todo.length };
 }
+// Bot Kiểm duyệt: lượt tra Maps do nhân sự bấm mà máy nhận rồi im quá 20 phút → gửi lại phần chưa tra, tối đa 2 lần (lượt của ca tự động thì autoLookup tự gửi lại)
+export async function recoverLookups(admin, now = Date.now()) {
+  const stuck = checked(await admin.from('zm_commands').select('id,profile_id,chat_id,args,created_at').eq('type', 'lookup').eq('status', 'claimed').gte('created_at', new Date(now - 12 * 3600e3).toISOString()))
+    .filter(c => now - Date.parse(c.created_at) > 20 * 60e3);
+  for (const c of stuck) {
+    checked(await admin.from('zm_commands').update({ status: 'expired' }).eq('id', c.id));
+    if (c.args?.auto) continue;
+    const ids = (c.args?.items || []).map(i => i.id), n = c.args?.redo || 0;
+    const left = ids.length ? checked(await admin.from('growth_items').select('id,info').in('id', ids)).filter(i => !i.info?.maps).map(i => i.id) : [];
+    if (!left.length) continue;
+    if (n < MAX_REDO) checked(await admin.from('zm_commands').insert({ profile_id: c.profile_id, chat_id: c.chat_id || null, type: 'lookup', args: { items: c.args.items.filter(i => left.includes(i.id)), redo: n + 1 } }));
+    else await notifyProfile(admin, c.profile_id, `🛡 Bot Kiểm duyệt: còn ${left.length} doanh nghiệp chưa tra được Google Maps sau ${n} lần gửi lại. Kiểm tra máy đang mở GM Scanner rồi bấm tra lại trên dashboard.`).catch(() => false);
+  }
+  return stuck.length;
+}
 export async function growthTick(admin, { now = Date.now(), fetcher = fetch, budget = 50000, force = '' } = {}) {
   if ((await channelsOff(admin)).includes('business')) return { skip: 'off' };
   const today = vnShift(now).toISOString().slice(0, 10), hour = vnShift(now).getUTCHours();
@@ -134,7 +150,9 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
   if (st.lock && now - Date.parse(st.lock) < 150e3) return { skip: 'busy' };
   st.lock = new Date(now).toISOString(); await setSetting(admin, 'growth_daily', st);
   const t0 = Date.now(), out = [];
+  const bot = async r => { const m = checked(await admin.from('profiles').select('id').eq('role', 'manager'))[0]; if (m) await recordScan(admin, { profile_id: m.id, stage: 'scan', tool: 'chot_care', source: 'maps', block_total: 0, ...r }); };
   try {
+    await recoverLookups(admin, now).catch(e => console.error('gate lookup:', e.message));
     for (const s of SLOTS_DAILY) {
       if (hour < s.hour && force !== s.key) continue;
       const slugs = provincesOfSlot(s.key).map(p => p.slug);
@@ -151,6 +169,21 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         await setSetting(admin, 'growth_daily', st);
       }
       if (x.queue.length) { out.push(s.key + ': đang quét nguồn'); break; }
+      if (!x.crawled) {                                        // Bot Kiểm duyệt: đủ tỉnh chưa? tỉnh nào lỗi thì tự đọc lại
+        const bad = slugs.filter(g => x.found[g] === -1), base = { job_id: `auto-${s.key}-${today}`, total: slugs.length, blocked: bad.length, passed: slugs.length - bad.length, others: 0 };
+        const names = bad.map(provinceName).join(', ');
+        if (redoSlot(x)) {
+          await setSetting(admin, 'growth_daily', st);
+          await bot({ ...base, result: 'redo', over: x.redo, reason: `thiếu ${bad.length}/${slugs.length} tỉnh: ${names}`.slice(0, 300) });
+          out.push(s.key + ': Bot Kiểm duyệt cho quét lại ' + bad.length + ' tỉnh'); break;
+        }
+        // đúng địa bàn: địa chỉ ghi tỉnh khác thì chuyển về đúng tỉnh
+        const fresh = checked(await admin.from('growth_items').select('id,place,province').eq('kind', 'business').in('province', slugs).gte('created_at', x.started));
+        let moved = 0;
+        for (const it of fresh) { const to = wrongProvince(it); if (to) { checked(await admin.from('growth_items').update({ province: to }).eq('id', it.id)); moved++; } }
+        x.moved = moved; x.missing = bad;
+        await bot({ ...base, others: moved, result: bad.length ? 'return' : 'pass', over: x.redo || 0, reason: bad.length ? `thiếu ${bad.length}/${slugs.length} tỉnh sau ${x.redo || 0} lần quét lại: ${names}`.slice(0, 300) : '' });
+      }
       x.crawled ||= new Date().toISOString();
       if (!x.detail) {
         const ok = await fillIndustry(admin, slugs, fetcher, t0 + budget).catch(e => { console.error('growth detail:', e.message); return false; });
@@ -166,7 +199,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         const items = checked(await admin.from('growth_items').select('info').eq('kind', 'business').in('province', slugs).gte('created_at', x.started));
         x.total = items.length; x.phones = items.filter(i => i.info?.maps?.phone).length;
         const mgr = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
-        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").`).catch(() => false);
+        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").\n🛡 Bot Kiểm duyệt: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
       }
       out.push(s.key + ': ' + (r.done ? 'xong' : r.wait === 'device' ? 'đợi máy TP mở GM Scanner' : r.wait === 'captcha' ? 'Google hỏi captcha, nghỉ 1 giờ' : r.wait ? 'máy đang tra' : 'đã gửi ' + r.queued + ' DN sang GM Scanner'));
     }
