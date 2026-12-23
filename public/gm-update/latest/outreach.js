@@ -50,6 +50,8 @@ async function registry(phones, commit, campaignId, tool) {
   const r = await device.api('reserve', { phones, commit, campaignId, tool }, 60000);
   return { allowed: r.allowed || [], blocked: r.blocked || 0, byOwner: r.byOwner || {} };
 }
+// Data trang tính không có trong kho địa điểm: giữ tên + địa chỉ theo chiến dịch để dashboard hiện đúng khách
+export const sheetInfo = (list) => Object.fromEntries(list.filter(x => x.info).map(x => [x.phone, { name: String(x.info.name || '').slice(0, 80), address: String(x.info.address || '').slice(0, 150), ward: String(x.info.ward || '').slice(0, 80) }]));
 const ownerNote = (byOwner) => Object.entries(byOwner).map(([n, c]) => `${n}: ${c}`).join(', ');
 
 // ---------- /kichban ----------
@@ -134,7 +136,7 @@ async function finishPlan(n, job, groups, max, tool, sheet = null) {
     g.skipped.others = r.blocked; g.skipped.byOwner = r.byOwner;
   }
   const area = (job.config.area || []).map(p => p.s).join(', ');
-  pending = { at: Date.now(), jobId: job.id, area, keywords: (job.config.keywords || []).map(k => k.label).join(', '), groups, tool };
+  pending = { at: Date.now(), jobId: job.id, area, keywords: (job.config.keywords || []).map(k => k.label).join(', '), groups, tool, source: sheet ? 'import' : 'maps' };
   const lines = [sheet ? `📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – data trang tính ${n}: ${sheet.name} (${fmtN(sheet.rows.length)} số di động${sheet.noPhone ? `, bỏ ${fmtN(sheet.noPhone)} dòng không có số di động` : ''})`
     : `📨 Chuẩn bị gửi Zalo qua ${TOOL_TEXT[tool]} – phiên ${n}: ${pending.keywords} · ${area}`];
   for (const g of groups) {
@@ -159,7 +161,7 @@ async function planTest(t, kho) {
   const phones = [...new Set((t.match(/(?:\+?84|0)\d{9}/g) || []).map(phoneOf).filter(Boolean))];
   const rest = t.replace(/(?:\+?84|0)\d{9}/g, ' ');
   const tm = rest.match(/\b(\d{1,7})\b/);
-  if (!tm || !phones.length) return { ok: false, text: 'Cách gõ gửi thử: /gui thu <mã kịch bản> <số điện thoại>\nvd: /gui thu 3 0905642245' };
+  if (!tm || !phones.length) return { ok: false, text: 'Cách gõ gửi thử: /gui thu <mã kịch bản> <số điện thoại>\nvd: /gui thu 3 0905123456' };
   if (device.tool === 'top_zalo') return { ok: false, text: 'Gửi thử chỉ dùng cho Chốt Care. Với Top Zalo: /kichban <mã> để lấy nội dung, gửi thử ngay trên Top Zalo.' };
   const template = parseInt(tm[1], 10);
   const script = (kho || []).find(s => s.code === template) || null;
@@ -197,7 +199,7 @@ export async function confirmOutreach() {
       : await cc.createFromTemplate(g.template, name, g.list.map(x => x.phone));
     await cc.start([r.id]);
     const lic = await getLicense().catch(() => null);
-    const camp = { ccId: r.id, tool: 'chot_care', name, segment: g.segment, jobId: p.jobId, template: g.template, templateName: g.templateName, scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
+    const camp = { ccId: r.id, tool: 'chot_care', source: p.source || 'maps', info: sheetInfo(g.list), name, segment: g.segment, jobId: p.jobId, template: g.template, templateName: g.templateName, scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
       createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(),
       lastCheck: Date.now() - 60000, phones: Object.fromEntries(g.list.map(x => [x.phone, x.key])), replies: 0, active: true };
     st.campaigns.push(camp);
@@ -245,7 +247,7 @@ async function confirmTopZalo(p, st) {
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = ''; for (let j = 0; j < buf.length; j += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(j, j + 0x8000));
     await device.api('file', { name: file, base64: btoa(s), caption: `${name}\n${fmtN(list.length)} số – nhập file này vào Top Zalo để gửi.` }, 90000);
-    const camp = { ccId: id, tool: 'top_zalo', name, segment: g.segment, jobId: p.jobId, template: null, templateName: g.script ? g.script.name : '', scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
+    const camp = { ccId: id, tool: 'top_zalo', source: p.source || 'maps', info: sheetInfo(list), name, segment: g.segment, jobId: p.jobId, template: null, templateName: g.script ? g.script.name : '', scriptCode: g.script ? g.script.code : null, keywords: p.keywords, area: p.area,
       createdBy: lic ? lic.username : '', ver: 1, startedAt: Date.now(), lastCheck: Date.now(),
       phones: Object.fromEntries(list.map(x => [x.phone, x.key])), replies: 0, active: false };
     st.campaigns.push(camp);
@@ -421,11 +423,12 @@ export async function syncDashboard(force = false) {
       const contacts = [];
       for (const [phone, key] of Object.entries(c.phones)) {
         const rec = key ? await db.get('places', key).catch(() => null) : null;
+        const inf = (!rec && c.info && c.info[phone]) || {};
         const rp = st.replied[phone] && st.replied[phone].ccId === c.ccId ? st.replied[phone] : null;
         const k = rec && !rec.segment ? { ...rec, ...classifyPlace(rec) } : rec;
-        contacts.push({ ccId: c.ccId, tool: c.tool || 'chot_care', phone, placeId: rec ? rec.id : null, name: rec ? rec.name : (rp && rp.name) || '', category: rec ? rec.category : '',
-          model: k ? k.model : '', offer: k ? k.offer : '', address: rec ? rec.address : '',
-          ward: rec ? rec.realWard || rec.ward : '', province: rec ? rec.realProvince || rec.province : '', mapsUrl: rec ? rec.link : '',
+        contacts.push({ ccId: c.ccId, tool: c.tool || 'chot_care', phone, placeId: rec ? rec.id : null, name: rec ? rec.name : inf.name || (rp && rp.name) || '', category: rec ? rec.category : '',
+          model: k ? k.model : '', offer: k ? k.offer : '', address: rec ? rec.address : inf.address || '',
+          ward: rec ? rec.realWard || rec.ward : inf.ward || '', province: rec ? rec.realProvince || rec.province : '', mapsUrl: rec ? rec.link : '',
           firstReplyAt: rp ? rp.firstTs : null, lastReplyAt: rp ? rp.lastTs : null, replyText: rp ? rp.text : '', replyCount: rp ? rp.count || 1 : 0, zaloAccount: rp ? rp.account || '' : '' });
       }
       const campaign = { ccId: c.ccId, tool: c.tool || 'chot_care', source: c.source || 'maps', name: c.name, segment: c.segment, test: !!c.test, template: c.template, templateName: c.templateName || '', scriptCode: c.scriptCode || null,

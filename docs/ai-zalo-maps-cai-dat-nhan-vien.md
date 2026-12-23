@@ -1,89 +1,101 @@
-# AI Zalo Maps – Cài đặt cho máy nhân viên
+# AI Zalo – Cài đặt cho máy nhân viên
 
-Áp dụng cho mọi nhân viên kinh doanh IBB5. Làm **một lần cho mỗi nhân viên**, mất khoảng 15 phút.
-Nhân viên đầu tiên: **Nguyễn Đình Bách – DNG.BachND7**.
+Cập nhật 23/12/2026 · GM Scanner 3.9.6 · Trợ lý Top Zalo 1.2.1. Làm **một lần cho mỗi nhân viên**.
 
-## A. Trưởng phòng chuẩn bị (trên máy TP)
+## Chọn đúng phần cần cài
 
-1. **Cấp tài khoản GM Scanner** cho nhân viên: mở GM Scanner → mục **Cấp tài khoản** → tạo tài khoản (vd `bachnd7`) và mật khẩu. Mỗi tài khoản chỉ dùng trên 1 máy.
-2. **Gửi bộ cài**: file `QuetGoogleMaps-v3.3.1.zip` (bản mới nhất trong thư mục Downloads của máy TP).
-3. Kiểm tra nhân viên đã có:
-   - Tài khoản dashboard IBB5 (vd `DNG.BachND7`).
-   - **Tài khoản Chốt Care riêng** (nếu chạy Chốt Care) hoặc phần mềm Top Zalo.
-   - Telegram trên điện thoại.
+| Nhân viên gửi bằng | Cần cài |
+|---|---|
+| Chốt Care | Phần 1 + 2 |
+| Top Zalo | Phần 1 + 3 |
 
-## B. Trên máy nhân viên
+## 0. Chuẩn bị
 
-1. **Giải nén** file zip vào một thư mục cố định, vd `C:\GMScanner`. Không xóa thư mục này về sau.
-2. **Cài GM Scanner vào Chrome**: mở `chrome://extensions` → bật **Chế độ dành cho nhà phát triển** (góc phải) → bấm **Tải tiện ích đã giải nén** → chọn thư mục `C:\GMScanner`.
-3. **Đăng nhập GM Scanner** bằng tài khoản TP cấp ở bước A1.
-4. **Đăng nhập Chốt Care** (care.chotnhanh.vn) bằng tài khoản Chốt Care của chính nhân viên. Để tab Chốt Care mở.
-5. **Đăng nhập dashboard** bằng tài khoản của nhân viên → **CSKH & Tự động → Nhân sự số** → khung **AI Zalo Maps**:
-   1. Bấm **Liên kết Telegram** → hiện mã 6 số → trên Telegram của nhân viên, nhắn cho bot **@Ibb5_tongdai_bot**: `/lienket <mã 6 số>` (mã hết hạn sau 10 phút).
-   2. Bấm **＋ Kết nối GM Scanner** → bấm **Sao chép** mã `zm_…` (mã chỉ hiện 1 lần).
-   3. Ở dòng máy vừa tạo, chọn công cụ gửi: **Chốt Care** hoặc **Top Zalo**.
-6. **Dán mã vào GM Scanner**: trong GM Scanner bấm nút **📱 Telegram** → dán mã → tick **Bật điều khiển từ xa** → **Lưu**. Dòng trạng thái phải báo: *Đã kết nối AI Zalo Maps – <tên nhân viên>*.
-7. **Kiểm tra**: trên Telegram gõ `/trangthai` → bot báo máy đang kết nối. Gõ `/trogiup` để xem các lệnh.
+- Tài khoản dashboard IBB5 của nhân viên, Telegram trên điện thoại.
+- Tài khoản **GM Scanner** do Trưởng phòng cấp (GM Scanner → **Cấp tài khoản**). Mỗi tài khoản dùng trên 1 máy.
+- Chốt Care: **tài khoản riêng của nhân viên**. Top Zalo: phần mềm đã cài và đăng nhập được.
 
-## C. Chạy thử (Chốt Care – nhân viên tự nạp data)
+## 1. Cài GM Scanner (ai cũng làm)
 
-1. Trên Chốt Care, tạo kịch bản như mọi khi, **nạp 1 số điện thoại** (số của TP để TP trả lời thử), bấm **Chạy**.
-2. Trong vòng **5 phút**, Telegram của nhân viên nhận: *📥 Đã nhận chiến dịch Chốt Care bạn tự chạy…*
-3. Người nhận trả lời trên Zalo → trong khoảng **2 phút**, Telegram của nhân viên báo phản hồi.
-4. Thử nhắc xử lý: **không** gõ `/xong` → 5 phút nhắc lần 1, 10 phút nhắc lần 2, **15 phút TP nhận tin 🚨**.
-5. Nhân viên gõ `/xong <SĐT>` → dừng nhắc.
-6. TP mở dashboard → **Nhân sự số → AI Zalo Maps**: bàn của nhân viên hiện dây chuyền **📥 Nạp data → 📨 Gửi tin → 💬 Phản hồi**; khung **Tiếp cận Zalo** có chiến dịch gắn nhãn *Nạp data*.
+1. Trên máy tính, đăng nhập dashboard → **Nhân Sự Số → AI Zalo** → bấm **⬇ GM Scanner**.
+2. Giải nén vào ổ C, được thư mục `C:\GMScanner`. **Không xóa, không đổi chỗ** thư mục này về sau.
+3. Chrome mở `chrome://extensions` → bật **Chế độ dành cho nhà phát triển** → **Tải tiện ích đã giải nén** → chọn thư mục `GMScanner`.
+4. Mở GM Scanner, đăng nhập bằng tài khoản Trưởng phòng cấp.
+5. Trên dashboard bấm **Liên kết Telegram** → nhắn mã cho bot: `/lienket <mã 6 số>` (hết hạn sau 10 phút).
+6. Trên dashboard bấm **＋ Kết nối GM Scanner** → **Sao chép** mã. Trong GM Scanner bấm **📱 Telegram** → dán mã → bật **Điều khiển từ xa** → **Lưu**.
+7. Khai số liên hệ của mình trên Telegram: `/sdt 0900000000 Tên xưng`. Số này điền vào chỗ `{sdt_sale}` trong kịch bản.
+8. Chọn công cụ gửi: `/congcu chotcare` hoặc `/congcu topzalo`.
 
-## C2. Chạy thử (Top Zalo)
+## 2. Chốt Care
 
-Top Zalo là phần mềm trên máy tính, hệ thống **không điều khiển trực tiếp** được. Nhân viên đi qua bot để lọc số và báo kết quả:
+1. Đăng nhập care.chotnhanh.vn trên **cùng Chrome** có GM Scanner.
+2. Tạo một kịch bản "Nhắn tin đến số điện thoại" tên **CẤU HÌNH**: chọn tài khoản Zalo gửi, khung giờ, thời gian chờ. **Không bấm chạy.** Hệ thống lấy cài đặt gửi từ kịch bản này, còn nội dung lấy từ Kho kịch bản IBB5.
 
-1. Dashboard → AI Zalo Maps: dòng máy của nhân viên chọn công cụ **Top Zalo**.
-2. **Gửi data**: kéo file Excel/CSV danh sách số vào chat với bot (chú thích tùy ý, vd tên chiến dịch).
-   Bot trả lại file `…_da-loc.xlsx` đã bỏ số trùng trong phòng 60 ngày, số bàn. **Nạp file đó** vào Top Zalo rồi chạy.
-   *(Hoặc lấy data từ Maps: `/quet …` → `/xacnhan` → `/gui 1 khtn` → bot gửi file để nạp Top Zalo.)*
-3. **Báo khách trả lời**:
-   - Ít khách: `/phanhoi 0905xxxxxx Khách hỏi giá gói 300M`.
-   - Nhiều khách: trong Top Zalo xuất danh sách khách đã trả lời ra Excel (có cột SĐT, nên có cột Nội dung) → gửi vào bot với chú thích **phanhoi** → bot ghi nhận cả danh sách.
-4. Trả lời khách xong: `/xong 0905xxxxxx`. Kết quả (đồng ý tư vấn, ký HĐ…) cập nhật trên dashboard.
-5. Kiểm tra: dashboard → Văn phòng ảo, bàn nhân viên hiện **📥 Nạp data → 📨 Gửi tin → 💬 Phản hồi**.
+> Không có kịch bản tên CẤU HÌNH thì hệ thống lấy cài đặt của kịch bản mới nhất, dễ gửi sai tài khoản hoặc sai giờ.
 
-> Lưu ý Top Zalo: bot không tự biết khách trả lời, nên nhắc 5/10/15 phút chỉ chạy với phản hồi **đã báo bằng /phanhoi**. File "phanhoi" được tính là đã xử lý (không nhắc).
+## 3. Top Zalo
 
-## D. Cách làm việc hằng ngày
+1. Trên dashboard bấm **⬇ AI đồng bộ** → giải nén → bấm đúp **CAI-DAT.bat**.
+2. Trên dashboard bấm **＋ Kết nối Top Zalo** → sao chép mã → dán vào cửa sổ cài đặt.
+   **Đây là mã khác với mã GM Scanner**, không dán lẫn nhau.
+3. Trợ lý tự chạy mỗi khi mở máy và tự cập nhật. Khi gửi phải **mở sẵn Top Zalo và vào tài khoản gửi**.
 
-| Việc | Chốt Care | Top Zalo |
+## 4. Kiểm tra sau khi cài
+
+Gõ `/trangthai`. Phải thấy: 🟢 GM Scanner đang kết nối, đúng công cụ gửi. Dùng Top Zalo thì thêm dòng 🟢 Trợ lý Top Zalo đang kết nối.
+
+## 5. Bốn cách chạy chiến dịch
+
+**Lấy data**
+
+| Nguồn | Lệnh |
+|---|---|
+| Quét Google Maps | `/quet quán cà phê, Thanh Khê, Đà Nẵng` → `/xacnhan` → đợi quét xong |
+| Trang tính của mình | `/trangtinh <link>` (làm 1 lần). Lấy mẫu bằng `/trangtinh mau` |
+
+**Gửi** – `/kichban` để xem mã kịch bản, ví dụ mã 1:
+
+| | Data từ Maps | Data từ trang tính |
 |---|---|---|
-| Có data sẵn | Nạp và chạy kịch bản trên Chốt Care như thường – hệ thống tự nhận | **Trước khi nạp Top Zalo**, gửi file Excel/CSV vào bot → nạp file bot trả về (đã lọc trùng) |
-| Lấy data từ Google Maps | `/quet …` → `/xacnhan` → `/gui …` → `/xacnhan` | `/quet …` → `/xacnhan` → `/gui 1 khtn` → nạp file bot gửi |
-| Khách trả lời | Bot tự báo | `/phanhoi <SĐT> <nội dung>`, nhiều khách gửi file Excel chú thích **phanhoi** |
-| Đã trả lời khách | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard | `/xong <SĐT>` hoặc đổi trạng thái trên dashboard |
+| Lên danh sách | `/gui 1 khtn 1` (số 1 đầu là phiên quét mới nhất) | `/gui tt khtn 1` |
 
-## E. Cập nhật GM Scanner lên bản mới (từ bản 3.3.1)
+Đọc kỹ bot trả lời: **đúng công cụ, đúng số lượng, đúng kịch bản** rồi mới gõ `/xacnhan`. Sai thì `/huy`.
 
-Khi có bản mới: biểu tượng GM Scanner hiện chữ **MỚI**, Telegram báo "⬆ GM Scanner có bản mới…", trang GM Scanner có nút cam **Cập nhật** (bấm để xem hướng dẫn).
+- **Chốt Care: `/xacnhan` là gửi thật ngay.**
+- **Top Zalo: `/xacnhan` chỉ điền** danh sách, nội dung, ảnh. Xem lại trên Top Zalo rồi gõ **`/chaytz` để gửi**, `/dungtz` để dừng.
+- Top Zalo chỉ điền **một nhóm mỗi lần** (khtn hoặc doitac) và dùng **Bản 1** của kịch bản.
+- Bảng Top Zalo còn số chưa gửi thì trợ lý từ chối điền. Gửi hết hoặc tự xóa các số đó, rồi gõ `/dientz` trong 30 phút.
+- Gửi thử qua Chốt Care: `/gui thu <mã kịch bản> <SĐT>` → `/xacnhan`.
 
-**Windows**
-1. Mở thư mục đang cài GM Scanner → **bấm đúp** file **CAP-NHAT-GM-SCANNER** (file .bat).
-2. Cửa sổ đen hiện "XONG: đã cập nhật … lên bản …" → nhấn Enter để đóng.
-3. Vào `chrome://extensions` → bấm **⟳** ở GM Scanner.
+**Lần đầu luôn thử với 1 số của người trong phòng.**
 
-**Mac**
-1. Mở **Terminal**, gõ `bash ` (có dấu cách), kéo file **CAP-NHAT-GM-SCANNER.command** trong thư mục cài vào cửa sổ Terminal → Enter.
-2. Thấy "XONG…" → vào `chrome://extensions` → bấm **⟳**.
+## 6. Hằng ngày
 
-Chỉ tải phần thay đổi, kiểm tra mã từng file; lỗi giữa chừng thì máy vẫn giữ bản cũ – chạy lại sau ít phút. Đăng nhập, mã kết nối, dữ liệu quét giữ nguyên.
+- Giữ Chrome mở trong giờ làm. Dùng Top Zalo thì mở thêm Top Zalo.
+- Khách trả lời, bot tự báo cho cả hai công cụ: 5 phút nhắc lần 1, 10 phút nhắc lần 2, **15 phút báo Trưởng phòng**.
+- Trả lời khách xong: Top Zalo tự nhận biết. Chốt Care gõ `/xong <SĐT>`.
+- Số đã có người trong phòng nhắn trong **60 ngày**, hoặc nằm trong danh sách chặn, sẽ tự bị loại.
 
-**Đưa bản mới lên** (người phát triển): `node scripts/publish-gm-update.mjs <thư mục GM Scanner> "ghi chú"` → commit, push.
+## 7. Cập nhật GM Scanner
 
-**Máy đang dùng bản cũ hơn 3.3.1** phải cài tay 1 lần cuối: giải nén `QuetGoogleMaps-v3.3.1.zip`, chép **đè** vào đúng thư mục đang cài → `chrome://extensions` bấm **⟳**.
-Lỡ cài sang thư mục mới (báo *"Tài khoản đã được dùng trên máy khác"*): TP **Cấp tài khoản → Reset máy**; nhân viên đăng nhập lại; dashboard **Gỡ** máy cũ → **＋ Kết nối GM Scanner** → dán mã mới vào nút **📱 Telegram**.
+Telegram báo "⬆ GM Scanner có bản mới" thì làm **trên máy tính**:
 
-## F. Lưu ý
+- **Windows:** mở thư mục GMScanner → bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) → thấy "XONG" → vào `chrome://extensions` bấm **⟳** ở GM Scanner.
+- **Mac:** mở Terminal, gõ `bash ` rồi kéo file **CAP-NHAT-GM-SCANNER.command** vào → Enter → bấm **⟳**.
 
-- **Mỗi nhân viên một tài khoản Chốt Care riêng** (TP chốt 17/12/2026). Hai máy cùng đăng nhập một tài khoản Chốt Care thì chiến dịch chỉ ghi cho máy nhận trước; TP có thể chuyển chủ, máy kia tự ngừng theo dõi.
-- **Giữ Chrome mở** trong giờ làm việc. Máy tắt thì phản hồi được báo khi mở lại, và hệ thống tính giờ chờ từ lúc phát hiện (không phạt nhân viên vì máy tắt).
-- Số đã có người khác trong phòng nhắn trong **60 ngày**: kịch bản quét Maps và file Top Zalo tự bỏ; chiến dịch Chốt Care tự nạp thì bot báo để biết.
-- **Mất mã kết nối / đổi máy**: trên dashboard bấm **Gỡ** máy cũ → **＋ Kết nối GM Scanner** lấy mã mới. Mỗi người tối đa 3 máy.
-- **Nhân viên nghỉ việc**: TP khóa tài khoản GM Scanner; trong khung AI Zalo Maps của nhân viên đó bấm **Gỡ** máy và **Hủy liên kết** Telegram.
-- Quyền xem: nhân viên chỉ thấy dữ liệu của mình; TP thấy toàn phòng.
+Đăng nhập, mã kết nối và dữ liệu quét được giữ nguyên. Máy đang dùng bản **cũ hơn 3.3.1** (chưa có file CAP-NHAT-GM-SCANNER): tải lại bộ cài, chép **đè các file bên trong** `GMScanner` vào đúng thư mục đang cài, rồi bấm **⟳**.
+
+## 8. Khi gặp lỗi
+
+| Bot báo | Cách xử lý |
+|---|---|
+| Gửi qua Chốt Care nhưng muốn Top Zalo | `/huy` → `/congcu topzalo` → `/gui` lại |
+| Chốt Care chưa đăng nhập trên Chrome này | Mở care.chotnhanh.vn, đăng nhập, gõ lại `/gui` |
+| Không thấy cửa sổ Top Zalo | Mở Top Zalo, vào tài khoản gửi, gõ `/dientz` |
+| Tài khoản đã được dùng trên máy khác | Trưởng phòng: **Cấp tài khoản → Reset máy** |
+| Tối đa 3 máy | Dashboard: bấm **Gỡ** máy cũ, rồi kết nối lại |
+
+**Nhân viên nghỉ việc:** Trưởng phòng khóa tài khoản GM Scanner, bấm **Gỡ** máy và **Hủy liên kết** Telegram.
+
+---
+**Người phát triển:** `node scripts/publish-gm-update.mjs <thư mục GM Scanner> "ghi chú"` tạo cùng lúc gói cập nhật và bộ cài zip. Bài kiểm tra `tests/gm-scanner-flows.test.js` báo lỗi nếu hai bản lệch nhau.

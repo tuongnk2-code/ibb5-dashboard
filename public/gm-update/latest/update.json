@@ -1,8 +1,8 @@
 {
- "version": "3.9.5",
+ "version": "3.9.6",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Bot Kiểm duyệt tự đồng bộ lại số liệu chiến dịch khi lệch danh sách, không gửi lại tin",
- "publishedAt": "2026-12-23T04:02:22.357Z",
+ "notes": "Data trang tính: hiện đúng tên khách và ghi đúng nguồn Nạp data trên dashboard",
+ "publishedAt": "2026-12-23T14:18:53.001Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "fb9c07f0f7f49cb294d035c7094f97abfc1620fa2c9401aed9a5d40ea5c384db"
+   "sha256": "4e5fc947b80cdc67e5e9e4e6d16c4be79539d1e953316a26a184334d7579aa99"
   },
   {
    "path": "outreach.js",
-   "size": 35838,
-   "sha256": "feeb5b8ffa35a5bb56e65b8daa778ff110f1b4841cbe13c254451c0f2d1b7622"
+   "size": 36467,
+   "sha256": "8b40a5f8e86a987ab31b8645e5a3ad7c570e2f74a05162be109762152f2ff0c0"
   },
   {
    "path": "remote-ui.js",
