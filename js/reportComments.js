@@ -64,7 +64,7 @@ export function installReportNotifications({getContractContext=()=>null,onOpenCo
  const alertsRoot=document.createElement('section');alertsRoot.className='rc-contract-alerts';list.before(alertsRoot);
  const messagesHeading=document.createElement('h4');messagesHeading.textContent='Bình luận & phản hồi';list.before(messagesHeading);
  const tabs=document.createElement('nav');tabs.className='rc-inbox-tabs';tabs.setAttribute('aria-label','Trạng thái thông báo');tabs.innerHTML='<button type="button" data-inbox-view="unread" aria-pressed="true">Chưa xem</button><button type="button" data-inbox-view="read" aria-pressed="false">Đã xem</button>';alertsRoot.before(tabs);
- const tasks=installStaffTasks({tabs,before:alertsRoot,onChange:()=>updateBadge()});
+ const tasks=installStaffTasks({tabs,before:alertsRoot,onChange:()=>updateBadge(),getContracts:getContractContext});
  // Bản tin sáng của Trợ lý IBB5: hiện trên chuông tới khi được mở xem.
  const briefRoot=document.createElement('section');briefRoot.className='rc-morning-brief';briefRoot.hidden=true;alertsRoot.before(briefRoot);
  // Vật phẩm: phiếu ứng cần mình duyệt (Trưởng bầy/TP) và kết quả duyệt phiếu ứng của mình.

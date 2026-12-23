@@ -66,6 +66,7 @@ test('phone push: new tasks trigger a summary at any hour and count in badge wit
 test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
   const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [], reactions = [], patched = [], ccUser = null;
+  let taskPatch = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -73,6 +74,7 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     if (url.pathname === '/rest/v1/profiles') { const id = url.searchParams.get('id'); return json(id?.startsWith('eq.') ? people.find(p => p.id === id.slice(3)) : people); }
     if (missing) return json({ code: '42P01', message: 'missing' }, 404);
     if (url.pathname === '/rest/v1/rpc/create_staff_task') { rpcBody = JSON.parse(init.body); return json(randomUUID()); }
+    if (url.pathname === '/rest/v1/staff_tasks' && init.method === 'PATCH') { taskPatch = JSON.parse(init.body); return json([]); }
     if (url.pathname === '/rest/v1/staff_task_ccs' && url.searchParams.get('task_id')) return json(url.searchParams.get('user_id') === 'eq.' + ccUser ? { task_id: taskRow.id } : null);
     if (url.pathname === '/rest/v1/staff_tasks' && url.searchParams.get('id')) return json(taskRow);
     if (url.pathname === '/rest/v1/staff_task_assignees' && (init.method || 'GET') === 'GET' && url.searchParams.get('task_id') && url.searchParams.get('assignee_id')?.startsWith('eq.')) return json(taskRow && [tien.id, nam.id].includes(url.searchParams.get('assignee_id').slice(3)) ? { task_id: taskRow.id } : null);
@@ -95,6 +97,12 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
   try {
     let r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'Gọi khách', scope: 'team', team: 1, cc_ids: [vy.id] });
     assert.equal(r.status, 201); assert.equal(r.payload.assigned, 2); assert.deepEqual(rpcBody.p_assignees, [tien.id, nam.id]); assert.equal(rpcBody.p_team, 2); assert.deepEqual(rpcBody.p_ccs, [vy.id]); assert.equal(r.payload.cc, 1); assert.equal(rpcBody.p_creator, lead2.id);
+    // Kế hoạch theo kỳ: hạn = ngày cuối kỳ, số riêng chỉ cho người nhận; Trưởng Bầy vẫn chỉ giao trong bầy.
+    const { reportDay } = await import('../js/dailyReportModel.js'), { planPeriod } = await import('../js/staffPlanModel.js'), period = planPeriod('3', reportDay());
+    r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'Kế hoạch 3 ngày', scope: 'team', plan: { ...period, targets: [{ kind: 'sold', channel: '', n: 3, by: { [tien.id]: 5 } }] } });
+    assert.equal(r.status, 201); assert.equal(rpcBody.p_due, period.end); assert.deepEqual(taskPatch.plan, { ...period, targets: [{ kind: 'sold', channel: '', n: 3, by: { [tien.id]: 5 } }] });
+    r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'team', plan: { ...period, targets: [{ kind: 'sold', n: 3, by: { [vy.id]: 5 } }] } }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'team', plan: { ...period, targets: [] } }); assert.equal(r.status, 400);
     caller = tien; r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'all' }); assert.equal(r.status, 403);
     r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 200); assert.equal(r.payload.canAssign, false); assert.deepEqual(r.payload.people, []);
     // Reply threads: only the assignee, the person who assigned it, or Trưởng phòng.

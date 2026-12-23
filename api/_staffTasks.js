@@ -1,12 +1,13 @@
 import { teamOf, reportDay } from '../js/dailyReportModel.js';
 import { randomUUID } from 'node:crypto';
 import { canAssignTasks, assignableProfiles, validateTask, resolveAssignees, ccProfiles, resolveCcs, validateTaskFile, normalizeLink, isTaskImage, TASK_FILE_BUCKET, TASK_FILE_LIMIT, TASK_ATTACHMENT_MAX } from '../js/staffTaskModel.js';
+import { validatePlan, ownPlan } from '../js/staffPlanModel.js';
 import { DOCUMENT_TYPES, matchesDocumentHeader } from '../js/channelDocumentModel.js';
 
 const check = result => { if (result.error) throw result.error; return result.data; };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
-const TASK_FIELDS = 'id,title,body,due_date,due_time,scope,target_team,created_by,created_at,cancelled_at,attachments';
+const TASK_FIELDS = 'id,title,body,due_date,due_time,scope,target_team,created_by,created_at,cancelled_at,attachments,plan';
 export const REACTION_KINDS = ['like', 'love', 'haha', 'wow', 'sad', 'angry'];
 const reactionSummary = (list, me, people) => ({
   counts: Object.fromEntries(REACTION_KINDS.map(k => [k, list.filter(x => x.kind === k).length]).filter(([, n]) => n)),
@@ -58,12 +59,16 @@ export async function handleStaffTasks(req, res, { admin, caller }) {
     if (input.action === 'task-create') {
       if (!canAssignTasks(caller)) return fail(res, 403, 'Chỉ Trưởng phòng và Trưởng Bầy được giao việc.');
       if (!uuid(input.request_id)) return fail(res, 400, 'Yêu cầu giao việc không hợp lệ.');
-      let task, target, ccs;
-      try { task = validateTask(input); const profiles = await loadProfiles(admin); target = resolveAssignees(caller, profiles, input); ccs = resolveCcs(caller, profiles, input, target.ids); }
+      let task, target, ccs, plan = null;
+      try {
+        task = validateTask(input.plan ? { ...input, due_date: input.plan.end, due_time: null } : input); const profiles = await loadProfiles(admin);
+        target = resolveAssignees(caller, profiles, input); ccs = resolveCcs(caller, profiles, input, target.ids);
+        if (input.plan) plan = validatePlan(input.plan, task.body, reportDay(), target.ids);
+      }
       catch (error) { if (error.code) throw error; return fail(res, 400, error.message); }
       const attachments = await readAttachments(admin, caller, input.attachments);
       const id = check(await admin.rpc('create_staff_task', { p_title: task.title, p_body: task.body, p_due: task.due_date, p_scope: task.scope, p_team: target.team, p_creator: caller.id, p_request: input.request_id, p_assignees: target.ids, p_ccs: ccs }));
-      const extra = { ...(attachments.length ? { attachments } : {}), ...(task.due_time ? { due_time: task.due_time } : {}) };
+      const extra = { ...(attachments.length ? { attachments } : {}), ...(task.due_time ? { due_time: task.due_time } : {}), ...(plan ? { plan } : {}) };
       if (Object.keys(extra).length) check(await admin.from('staff_tasks').update(extra).eq('id', id).eq('created_by', caller.id));
       return res.status(201).json({ id, assigned: target.ids.length, cc: ccs.length });
     }
@@ -204,10 +209,10 @@ async function readTasks(admin, caller) {
   const ccNames = list => (list || []).map(c => ({ name: name(c.user_id), seen_at: c.seen_at })).sort((a, b) => a.name.localeCompare(b.name));
   const byTeam = (a, b) => (a.team || 9) - (b.team || 9) || a.name.localeCompare(b.name);
   const cc = ccRows.map(({ seen_at, task }) => ({ ...task, seen_at, attachments: publicAttachments(task.attachments), from: name(task.created_by), ccs: ccNames(task.ccs),
-    assignees: task.assignees.map(a => ({ ...a, name: name(a.assignee_id), team: teamOf(byId.get(a.assignee_id) || {}), reply_count: ccMessages.filter(m => m.task_id === task.id && m.assignee_id === a.assignee_id).length })).sort(byTeam) }));
+    assignees: task.assignees.map(a => ({ ...a, name: name(a.assignee_id), acc: byId.get(a.assignee_id)?.acc || '', team: teamOf(byId.get(a.assignee_id) || {}), reply_count: ccMessages.filter(m => m.task_id === task.id && m.assignee_id === a.assignee_id).length })).sort(byTeam) }));
   const assigned = mine.filter(row => !row.done_at || Date.now() - Date.parse(row.done_at) < 30 * 86400000).map(row => {
     const thread = myMessages.filter(m => m.task_id === row.task_id);
-    return { ...row.task, ccs: ccNames(row.task.ccs), attachments: publicAttachments(row.task.attachments), seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
+    return { ...row.task, plan: ownPlan(row.task.plan, caller.id), ccs: ccNames(row.task.ccs), attachments: publicAttachments(row.task.attachments), seen_at: row.seen_at, done_at: row.done_at, done_note: row.done_note, from: name(row.task.created_by), reply_count: thread.length, unread_replies: thread.filter(m => m.author_id !== caller.id && after(m.created_at, row.assignee_read_at)).length };
   });
   const repliesInbox = [];
   const createdOut = created.map(task => ({ ...task, ccs: ccNames(task.ccs), attachments: publicAttachments(task.attachments), from: name(task.created_by), own: task.created_by === caller.id, assignees: task.assignees.map(a => {
@@ -215,11 +220,11 @@ async function readTasks(admin, caller) {
     const unread = task.created_by === caller.id ? thread.filter(m => m.author_id === a.assignee_id && after(m.created_at, a.creator_read_at)) : [];
     if (unread.length) repliesInbox.push({ task_id: task.id, title: task.title, assignee_id: a.assignee_id, name: name(a.assignee_id), unread: unread.length, last_body: unread.at(-1).body.slice(0, 200) || 'Đã gửi đính kèm', last_at: unread.at(-1).created_at });
     const { creator_read_at, ...rest } = a;
-    return { ...rest, name: name(a.assignee_id), team: teamOf(byId.get(a.assignee_id) || {}), reply_count: thread.length, unread: unread.length };
+    return { ...rest, name: name(a.assignee_id), acc: byId.get(a.assignee_id)?.acc || '', team: teamOf(byId.get(a.assignee_id) || {}), reply_count: thread.length, unread: unread.length };
   }).sort(byTeam) }));
   const person = p => ({ id: p.id, acc: p.acc, full_name: p.full_name, team: teamOf(p) }), byAcc = (a, b) => a.team - b.team || a.acc.localeCompare(b.acc);
   return {
-    ready: true, today: reportDay(), canAssign, isManager: caller.role === 'manager', myTeam: teamOf(caller),
+    ready: true, today: reportDay(), canAssign, isManager: caller.role === 'manager', myTeam: teamOf(caller), myAcc: caller.acc || '',
     assigned, cc, repliesInbox: repliesInbox.sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at)),
     created: createdOut,
     people: canAssign ? assignableProfiles(caller, profiles).map(person).sort(byAcc) : [],

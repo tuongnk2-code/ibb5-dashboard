@@ -130,3 +130,36 @@
 .st-task.st-cc-task{border-left-color:#8a6fe0}
 .st-cc-tag{padding:3px 9px;border-radius:14px;background:#f3f0ff;color:#5a3fb0;font-size:12px;font-weight:700;white-space:nowrap}
 @media (max-width:560px){.st-cc-task header{flex-wrap:wrap;gap:4px 10px}.st-task.st-cc-task header>strong{flex-basis:100%}}
+
+/* Kế hoạch theo kỳ: chọn kiểu, thời gian, chỉ tiêu và thanh tiến độ */
+.st-plan[hidden],.st-form .st-due-row[hidden]{display:none!important}
+.st-kind{display:flex;flex-wrap:wrap;gap:6px}
+.st-form .st-kind label{display:block;cursor:pointer}
+.st-kind input{position:absolute;opacity:0;width:1px;height:1px}
+.st-kind span{display:block;padding:7px 14px;border:1px solid #bed2ec;border-radius:999px;background:#fff;color:#2b4a6f;font-size:14px;font-weight:700}
+.st-kind input:checked+span{background:#1f6fd1;border-color:#1f6fd1;color:#fff}
+.st-kind input:focus-visible+span{outline:2px solid #f47a20;outline-offset:2px}
+.st-plan{display:grid;gap:10px;padding:10px;background:#fff;border:1px solid #d8e6f5;border-radius:10px;font-size:13px}
+.st-plan b small{font-weight:500;color:#6a84a3}
+.st-plan-period,.st-plan-goals{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.st-plan-period{gap:6px}.st-form .st-plan-dates input{width:128px;padding:5px 7px}
+.rc-dialog .st-root .st-plan-period button{padding:5px 12px;border-radius:999px;background:#f5f9ff;border:1px solid #bed2ec;color:#2b4a6f;font-weight:700}
+.rc-dialog .st-root .st-plan-period button[aria-pressed="true"]{background:#fff3e0;border-color:#f47a20;color:#b54410}
+.st-plan-dates{display:inline-flex;align-items:center;gap:6px}
+.st-form .st-plan-goals label{display:inline-flex;align-items:center;gap:6px}
+.st-form .st-plan input[type=number]{width:84px}
+.st-plan-channels{display:grid;gap:6px;justify-items:start}
+[data-channels]{display:grid;gap:6px}
+.st-plan-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rc-dialog .st-root .st-plan-row button{padding:3px 10px;background:#fff;color:#c8202d;border-color:#f1b9bd;font-size:16px}
+.st-plan-own summary{cursor:pointer;color:#0b63c4;font-weight:700}
+.st-own-grid{display:grid;justify-content:start;grid-template-columns:minmax(80px,auto) repeat(var(--n),minmax(64px,110px));gap:5px 8px;align-items:center;margin-top:8px}
+.st-own-grid small{color:#5b7697;font-weight:700}
+.st-form .st-plan .st-own-grid input{width:100%;padding:4px 7px}
+.st-plan-tag{display:inline-block;margin:6px 0 0;padding:2px 9px;border-radius:999px;background:#fff3e0;color:#b54410;font-size:12px;font-weight:800}
+.st-goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px;margin:7px 0}
+.st-goal{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:#24486c}
+.st-goal b{color:#b54410}.st-goal i{grid-column:1/-1;height:6px;border-radius:6px;background:#dbe7f4;overflow:hidden}
+.st-goal em{display:block;height:100%;border-radius:6px;background:#f47a20}
+.st-goal.st-goal-ok b{color:#17803d}.st-goal.st-goal-ok em{background:#2fa35b}
+@media (max-width:560px){.st-plan-period>b,.st-plan-goals>b{min-width:100%}.st-plan-dates input{min-width:0;flex:1}.st-plan-dates{width:100%}.st-plan-row select{flex:1 1 40%;min-width:0}}

@@ -1,6 +1,7 @@
 import { getSession } from './auth.js';
 import { taskProgress, isOverdue, dueLabel, vnClock, TASK_SCOPE_LABEL, TASK_FILE_ACCEPT, TASK_ATTACHMENT_MAX, validateTaskFile, normalizeLink, isTaskImage } from './staffTaskModel.js';
 import { DOCUMENT_TYPES } from './channelDocumentModel.js';
+import { PLAN_CHANNELS, PLAN_KINDS, PLAN_MAX_TARGETS, planPeriod, defaultPeriod, planTitle, planRange, targetLabel, targetsOf, planCounter } from './staffPlanModel.js';
 import './staffTasks.css';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,7 +25,7 @@ async function api(method, input) {
 
 // Adds "Việc được giao" to the notification inbox and a "Việc đã giao" tab for Trưởng phòng / Trưởng Bầy.
 // Each (việc, người nhận) has a private reply thread between the assignee and the person who assigned it.
-export function installStaffTasks({ tabs, before, onChange = () => {} }) {
+export function installStaffTasks({ tabs, before, onChange = () => {}, getContracts = () => null }) {
   const root = document.createElement('section'); root.className = 'st-root'; root.hidden = true; before.before(root);
   const mineBox = document.createElement('div'); mineBox.className = 'st-mine'; root.append(mineBox);
   const manageBox = document.createElement('div'); manageBox.className = 'st-manage'; manageBox.hidden = true; root.append(manageBox);
@@ -128,7 +129,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   function ccCard(task) {
     const p = taskProgress(task.assignees);
     return '<article class="st-task st-cc-task' + (!task.seen_at ? ' st-new' : '') + '" data-cc-task="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips"><span class="st-cc-tag">Cc · để nắm thông tin</span>' + (task.due_date ? '<span class="st-due">Hạn ' + dueLabel(task) + '</span>' : '') + '</span></header>'
-      + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id) + ccLine(task)
+      + planTag(task) + (task.plan ? planTotals(task) : '') + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id) + ccLine(task)
       + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + ' · ' + p.done + '/' + p.total + ' xong</small>'
       + (task.assignees.length > 5 && !expanded.has(task.id) ? '<div class="st-row"><button type="button" data-cc-expand>Xem ' + task.assignees.length + ' người làm và trao đổi</button></div>'
         : '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + '</div><div class="st-person-acts"><button type="button" class="st-reply-btn" data-thread-toggle="' + esc(k) + '" aria-expanded="' + openThreads.has(k) + '">💬 Xem trao đổi' + (a.reply_count ? ' · ' + a.reply_count : '') + '</button></div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div>')
@@ -136,10 +137,33 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   }
   const personHead = a => '<div class="st-person-head"><b>' + esc(shortAcc(a.name)) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '');
 
+  // Kế hoạch theo kỳ: mỗi chỉ tiêu là một thanh "đạt/giao", tự đếm từ HĐ trên dashboard.
+  let counter = null;
+  const planTag = task => task.plan ? '<span class="st-plan-tag">🗓 Kế hoạch ' + planRange(task.plan) + '</span>' : '';
+  function planBars(plan, targets, acc) {
+    if (!targets.length) return '';
+    counter ||= planCounter(getContracts() || {});
+    return '<div class="st-goals">' + targets.map(t => {
+      const got = counter(acc, plan, t), pct = got === null ? 0 : Math.min(100, Math.round(got / t.n * 100));
+      return '<div class="st-goal' + (got !== null && got >= t.n ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><b>' + (got === null ? '—' : got) + '/' + t.n + ' HĐ</b><i><em style="width:' + pct + '%"></em></i></div>';
+    }).join('') + '</div>';
+  }
+  // Tổng cả nhóm nhận kế hoạch, cho người giao xem nhanh.
+  function planTotals(task) {
+    if (!task.plan?.targets.length) return '';
+    counter ||= planCounter(getContracts() || {});
+    return '<div class="st-goals">' + task.plan.targets.map((t, i) => {
+      const own = task.assignees.map(a => ({ a, n: t.by?.[a.assignee_id] ?? t.n })).filter(x => x.n > 0), need = own.reduce((s, x) => s + x.n, 0);
+      const list = own.map(x => counter(x.a.acc, task.plan, t)), got = list.includes(null) ? null : list.reduce((s, x) => s + x, 0);
+      return '<div class="st-goal' + (got !== null && got >= need ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><b>' + (got === null ? '—' : got) + '/' + need + ' HĐ</b><i><em style="width:' + (got === null ? 0 : Math.min(100, Math.round(got / need * 100))) + '%"></em></i></div>';
+    }).join('') + '</div>';
+  }
+
   function card(task, done) {
     const overdue = !done && isOverdue(task, data.today), k = key(task.id);
     return '<article class="st-task' + (overdue ? ' st-overdue' : '') + ((!done && !task.seen_at) || task.unread_replies ? ' st-new' : '') + '" data-task="' + esc(task.id) + '">'
       + '<header><strong>' + esc(task.title) + '</strong>' + (task.due_date ? '<span class="st-due">' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) + '</span>' : '') + '</header>'
+      + planTag(task) + (task.plan ? planBars(task.plan, task.plan.targets, data.myAcc) : '')
       + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
       + ccLine(task)
       + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + (done ? ' · Đã xong ' + time(task.done_at) : '') + '</small>'
@@ -180,14 +204,56 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     box.querySelector('.st-cc-picked').textContent = scope === 'all' ? 'Cả phòng đã nhận việc' : names.length ? names.join(', ') : 'Bấm để chọn (không bắt buộc)';
   }
 
+  // ---- Phần kế hoạch trong mẫu giao việc ----
+  const channelRow = () => '<div class="st-plan-row" data-target><select data-t-channel aria-label="Kênh bán"><option value="">Chọn kênh bán…</option>' + PLAN_CHANNELS.map(c => '<option>' + esc(c) + '</option>').join('') + '</select><select data-t-kind aria-label="Loại số">' + Object.entries(PLAN_KINDS).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select><input type="number" data-t-n min="0" max="999" inputmode="numeric" placeholder="Số HĐ" aria-label="Số HĐ"><button type="button" data-plan-remove aria-label="Bỏ kênh">×</button></div>';
+  function planHtml() {
+    return '<div class="st-wide st-plan" hidden><div class="st-plan-period"><b>Thời gian</b>' + [['2', '2 ngày'], ['3', '3 ngày'], ['week', 'Tuần này'], ['next', 'Tuần sau']].map(([k, v]) => '<button type="button" data-period="' + k + '" aria-pressed="false">' + v + '</button>').join('')
+      + '<span class="st-plan-dates"><input type="date" name="plan_start" aria-label="Từ ngày"> → <input type="date" name="plan_end" min="' + data.today + '" aria-label="Đến ngày"></span></div>'
+      + '<div class="st-plan-goals"><b>Cam kết số <small>mỗi người</small></b><label>Bán mới<input type="number" data-goal="sold" min="0" max="999" inputmode="numeric" placeholder="0"></label><label>Online<input type="number" data-goal="online" min="0" max="999" inputmode="numeric" placeholder="0"></label></div>'
+      + '<div class="st-plan-channels"><b>Theo kênh bán <small>mỗi người</small></b><div data-channels></div><button type="button" class="st-attach-btn" data-plan-add>＋ Thêm kênh bán</button></div>'
+      + '<details class="st-plan-own"><summary>Đặt số riêng cho từng người</summary><div data-own></div></details></div>';
+  }
+  const planForm = () => root.querySelector('.st-form'), isPlan = () => planForm()?.elements.kind.value === 'plan';
+  let titleAuto = '';
+  function setTitle() { const f = planForm(), t = f.elements.title; if (t.value && t.value !== titleAuto) return; const s = f.elements.plan_start.value, e = f.elements.plan_end.value; titleAuto = isPlan() && s && e && e >= s ? planTitle({ start: s, end: e }) : ''; t.value = titleAuto; }
+  function markPeriod() { const f = planForm(), s = f.elements.plan_start.value, e = f.elements.plan_end.value; let hit = false; f.querySelectorAll('[data-period]').forEach(b => { const p = planPeriod(b.dataset.period, data.today), on = !hit && p.start === s && p.end === e; hit ||= on; b.setAttribute('aria-pressed', on); }); setTitle(); }
+  function setPeriod(kind) { const f = planForm(), p = planPeriod(kind, data.today); f.elements.plan_start.value = p.start; f.elements.plan_end.value = p.end; markPeriod(); }
+  function syncKind() {
+    const f = planForm(), plan = isPlan();
+    f.querySelector('.st-plan').hidden = !plan; f.querySelector('.st-due-row').hidden = plan;
+    f.querySelector('[data-title-label]').textContent = plan ? 'Tên kế hoạch' : 'Tên công việc'; f.querySelector('[data-body-label]').textContent = plan ? 'Nhiệm vụ khác / ghi chú (không bắt buộc)' : 'Nội dung';
+    f.elements.body.placeholder = plan ? 'Ví dụ: Gọi 30 khách cũ, dán 200 tờ rơi khu Hòa Xuân…' : 'Yêu cầu cụ thể, kết quả cần báo lại…';
+    f.querySelector('[type=submit]').textContent = plan ? 'Giao kế hoạch' : 'Giao việc';
+    if (plan && !f.elements.plan_start.value) setPeriod(defaultPeriod(data.today)); setTitle(); drawOwn();
+  }
+  const recipients = () => { const f = planForm(), scope = f.elements.scope.value, team = data.isManager ? Number(f.elements.team?.value) : data.myTeam, picked = new Set([...f.querySelectorAll('[name=person]:checked')].map(x => x.value)); return data.people.filter(p => scope === 'all' || (scope === 'team' ? p.team === team : picked.has(p.id))); };
+  function planTargets() {
+    const f = planForm(), out = [];
+    f.querySelectorAll('[data-goal]').forEach(i => out.push({ kind: i.dataset.goal, channel: '', n: i.value }));
+    f.querySelectorAll('[data-target]').forEach(r => { const channel = r.querySelector('[data-t-channel]').value; if (channel) out.push({ kind: r.querySelector('[data-t-kind]').value, channel, n: r.querySelector('[data-t-n]').value }); });
+    return out;
+  }
+  // Bảng số riêng: để trống = dùng số chung. Giữ số đã gõ khi đổi người nhận hoặc đổi chỉ tiêu.
+  const own = new Map();
+  function drawOwn() {
+    const f = planForm(), box = f.querySelector('[data-own]'); if (!isPlan() || !f.querySelector('.st-plan-own').open) return;
+    const ts = planTargets(), people = recipients();
+    box.innerHTML = people.length ? '<div class="st-own-grid" style="--n:' + ts.length + '"><span></span>' + ts.map(t => '<small>' + esc(targetLabel(t)) + '</small>').join('') + people.map(p => '<b>' + esc(shortAcc(p.acc)) + '</b>' + ts.map(t => { const k = p.id + '|' + t.kind + '|' + t.channel; return '<input type="number" min="0" max="999" inputmode="numeric" data-own-key="' + esc(k) + '" value="' + esc(own.get(k) ?? '') + '" placeholder="' + esc(t.n || 0) + '" aria-label="' + esc(shortAcc(p.acc) + ' ' + targetLabel(t)) + '">'; }).join('')).join('') + '</div>' : '<p class="st-empty">Chọn người nhận trước.</p>';
+  }
+  function planPayload() {
+    const f = planForm(), ids = recipients().map(p => p.id);
+    return { start: f.elements.plan_start.value, end: f.elements.plan_end.value, targets: planTargets().map(t => ({ ...t, n: Number(t.n) || 0, by: Object.fromEntries(ids.map(id => [id, own.get(id + '|' + t.kind + '|' + t.channel)]).filter(([, v]) => v !== undefined && v !== '').map(([id, v]) => [id, Number(v)])) })) };
+  }
+
   function formHtml() {
     const teams = [...new Set(data.people.map(p => p.team))].sort(), ccTeams = [...new Set((data.ccPeople || []).map(p => p.team))].sort();
     const scopes = data.isManager
       ? '<label><input type="radio" name="scope" value="all" checked> Cả phòng</label><label><input type="radio" name="scope" value="team"> Bầy <select name="team">' + teams.map(t => '<option value="' + t + '">' + t + '</option>').join('') + '</select></label>'
       : '<label><input type="radio" name="scope" value="team" checked> Cả bầy ' + esc(data.myTeam) + '</label>';
-    return '<div class="st-new-task"><form class="st-form">'
-      + '<label class="st-wide">Tên công việc<input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
-      + '<label class="st-wide">Nội dung<textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
+    return '<div class="st-new-task"><form class="st-form"><div class="st-wide st-kind"><label><input type="radio" name="kind" value="task" checked><span>📋 Việc</span></label><label><input type="radio" name="kind" value="plan"><span>🗓 Kế hoạch tuần / 2–3 ngày</span></label></div>'
+      + '<label class="st-wide"><span data-title-label>Tên công việc</span><input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
+      + planHtml()
+      + '<label class="st-wide"><span data-body-label>Nội dung</span><textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
       + '<div class="st-wide">' + composerHtml('new') + '</div>'
       + '<div class="st-wide st-due-row"><label>Ngày hạn<input type="date" name="due_date" min="' + data.today + '"></label><label>Giờ hạn<input type="time" name="due_time" step="300"></label></div>'
       + '<fieldset><legend>Giao cho</legend><div class="st-scopes">' + scopes + '<label><input type="radio" name="scope" value="person"> Chọn nhân sự</label></div>'
@@ -207,16 +273,16 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   function drawCreated() {
     const list = manageBox.querySelector('.st-created');
     // Trưởng phòng sees every task; the filter splits own tasks from those Trưởng Bầy assigned.
-    const shown = data.created.filter(t => createdFilter === 'all' || (createdFilter === 'own') === !!t.own);
+    const shown = data.created.filter(t => createdFilter === 'all' || (createdFilter === 'plan' ? !!t.plan : (createdFilter === 'own') === !!t.own));
     list.innerHTML = shown.length ? shown.map(task => {
       const p = taskProgress(task.assignees), scope = task.scope === 'team' ? 'Bầy ' + task.target_team : TASK_SCOPE_LABEL[task.scope];
       const overdue = p.done < p.total && isOverdue(task, data.today), unread = task.assignees.reduce((n, a) => n + (a.unread || 0), 0);
       return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip" title="' + unread + ' trả lời mới">💬 ' + unread + ' mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
-        + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
+        + planTag(task) + planTotals(task) + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
         + assigneeChips(task) + ccLine(task, true)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
-        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
+        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + (task.plan ? planBars(task.plan, targetsOf(task.plan, a.assignee_id), a.acc) : '') + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
     }).join('') : '<p class="st-empty">' + (createdFilter === 'lead' ? 'Trưởng Bầy chưa giao việc nào.' : 'Chưa có việc nào được giao.') + '</p>';
   }
@@ -229,9 +295,9 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     manageBox.querySelector('.st-new-wrap').hidden = view !== 'new';
     manageBox.querySelector('.st-assigned-wrap').hidden = view !== 'assigned';
     manageBox.querySelector('.st-count').textContent = data.created.length ? '· ' + data.created.length : '';
-    const filter = manageBox.querySelector('.st-filter'), own = data.created.filter(t => t.own).length;
-    filter.hidden = !data.isManager;
-    if (data.isManager) filter.innerHTML = [['all', 'Tất cả', data.created.length], ['own', 'TP giao', own], ['lead', 'Trưởng Bầy giao', data.created.length - own]]
+    const filter = manageBox.querySelector('.st-filter'), ownCount = data.created.filter(t => t.own).length;
+    const plans = data.created.filter(t => t.plan).length; filter.hidden = !data.isManager && !plans;
+    filter.innerHTML = [['all', 'Tất cả', data.created.length], ...(data.isManager ? [['own', 'TP giao', ownCount], ['lead', 'Trưởng Bầy giao', data.created.length - ownCount]] : []), ['plan', '🗓 Kế hoạch', plans]]
       .map(([v, label, n]) => '<button type="button" data-created-filter="' + v + '" aria-pressed="' + (createdFilter === v) + '">' + label + ' <b>' + n + '</b></button>').join('');
     drawCreated();
   }
@@ -253,6 +319,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
 
   function draw() {
     if (!data) { root.hidden = true; return; }
+    counter = null;   // đếm lại theo HĐ mới nhất mỗi lần vẽ
     addTabs(); tabCounts();
     // Keep typed replies/notes and focus across the 20-second refresh.
     root.querySelectorAll('[data-thread-input],[data-done-input]').forEach(el => drafts.set(el.dataset.threadInput || 'done:' + el.dataset.doneInput, el.value));
@@ -300,6 +367,9 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   root.addEventListener('change', event => {
     if (event.target.name === 'scope') root.querySelector('.st-people').hidden = event.target.value !== 'person';
     if (['scope', 'team', 'person', 'cc'].includes(event.target.name)) syncCc();
+    if (event.target.name === 'kind') syncKind();
+    if (['plan_start', 'plan_end'].includes(event.target.name)) markPeriod();
+    if (['scope', 'team', 'person'].includes(event.target.name) || event.target.matches('[data-t-channel],[data-t-kind],[data-goal],[data-t-n]')) drawOwn();
     if (event.target.matches('[data-attach-file]')) {
       const box = event.target.closest('[data-attach]'), k = box.dataset.attach, status = statusFor(box);
       if (status) status.textContent = '';
@@ -310,12 +380,17 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       drawComposer(k);
     }
   });
+  root.addEventListener('input', event => { if (event.target.dataset.ownKey) own.set(event.target.dataset.ownKey, event.target.value); });
+  root.addEventListener('toggle', event => { if (event.target.classList.contains('st-plan-own')) drawOwn(); }, true);
   const statusFor = el => el.closest('[data-thread]')?.querySelector('.st-msg') || el.closest('form')?.querySelector('.st-msg');
   root.addEventListener('click', event => {
     const article = event.target.closest('[data-task]'), created = event.target.closest('[data-created]');
     const toggle = event.target.closest('[data-thread-toggle]');
     if (toggle) { const k = toggle.dataset.threadToggle; if (openThreads.has(k)) { openThreads.delete(k); draw(); } else { openThreads.add(k); draw(); loadThread(k); } onChange(); return; }
     if (event.target.closest('[data-cc-expand]')) { expanded.add(event.target.closest('[data-cc-task]').dataset.ccTask); draw(); return; }
+    const period = event.target.closest('[data-period]'); if (period) { setPeriod(period.dataset.period); return; }
+    if (event.target.closest('[data-plan-add]')) { const box = root.querySelector('[data-channels]'); if (box.children.length < PLAN_MAX_TARGETS - 2) box.insertAdjacentHTML('beforeend', channelRow()); return; }
+    if (event.target.closest('[data-plan-remove]')) { event.target.closest('[data-target]').remove(); drawOwn(); return; }
     const attachBox = event.target.closest('[data-attach]');
     if (attachBox && event.target.closest('[data-attach-link]')) {
       const value = prompt('Dán link cần đính kèm (http/https):'); if (!value) return;
@@ -380,16 +455,22 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     if (form.classList.contains('st-done')) { const id = form.closest('[data-task]').dataset.task; if (await act({ action: 'task-done', task_id: id, note: form.querySelector('input').value }, form.querySelector('button'))) { doneOpen.delete(id); drafts.delete('done:' + id); } return; }
     const fd = new FormData(form), msg = form.querySelector('.st-msg'), button = form.querySelector('[type=submit]');
     const payload = { action: 'task-create', title: fd.get('title'), body: fd.get('body'), due_date: fd.get('due_date') || null, due_time: fd.get('due_time') || null, scope: fd.get('scope'), team: Number(fd.get('team')) || null, assignee_ids: fd.getAll('person'), cc_ids: fd.getAll('cc') };
+    const plan = fd.get('kind') === 'plan';
+    if (plan) {
+      payload.plan = planPayload(); payload.due_date = payload.due_time = null;
+      if ([...form.querySelectorAll('[data-target]')].some(r => !r.querySelector('[data-t-channel]').value && r.querySelector('[data-t-n]').value)) { msg.textContent = 'Có số kênh bán chưa chọn kênh.'; return; }
+    }
     if (payload.scope === 'person' && !payload.assignee_ids.length) { msg.textContent = 'Chọn ít nhất 1 nhân sự.'; return; }
     if (payload.due_time && !payload.due_date) { msg.textContent = 'Chọn ngày hạn trước khi chọn giờ hạn.'; return; }
     if (payload.due_time && payload.due_date === data.today && payload.due_time <= vnClock()) { msg.textContent = 'Giờ hạn hôm nay đã qua, chọn giờ muộn hơn.'; return; }
     const k = JSON.stringify(payload) + '|' + (attachQueue.get('new') || []).map(a => a.url || a.name + a.size).join(','); if (k !== lastPayload) { requestId = crypto.randomUUID(); lastPayload = k; }
-    button.disabled = true; msg.textContent = 'Đang giao việc…';
+    button.disabled = true; msg.textContent = plan ? 'Đang giao kế hoạch…' : 'Đang giao việc…';
     try {
       const attachments = await uploadAll('new', msg); msg.textContent = 'Đang giao việc…';
       const result = await api('POST', { ...payload, attachments, request_id: requestId });
-      attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; form.querySelector('.st-cc').open = false; syncCc(); lastPayload = ''; requestId = crypto.randomUUID();
-      msg.textContent = 'Đã giao cho ' + result.assigned + ' nhân sự' + (result.cc ? ', Cc ' + result.cc + ' người' : '') + '. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
+      attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; form.querySelector('.st-cc').open = false; syncCc(); lastPayload = '';
+      own.clear(); titleAuto = ''; form.querySelector('[data-channels]').innerHTML = ''; form.querySelector('.st-plan-own').open = false; form.elements.kind.value = plan ? 'plan' : 'task'; syncKind(); requestId = crypto.randomUUID();
+      msg.textContent = (plan ? 'Đã giao kế hoạch cho ' : 'Đã giao cho ') + result.assigned + ' nhân sự' + (result.cc ? ', Cc ' + result.cc + ' người' : '') + '. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
     } catch (error) { msg.textContent = error.message + ' Nội dung vẫn được giữ để thử lại.'; }
     finally { button.disabled = false; }
   });
