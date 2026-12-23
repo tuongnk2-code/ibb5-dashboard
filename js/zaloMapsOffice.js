@@ -70,7 +70,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
    <div class="zm-me" data-zm-me></div>
-   <div class="zm-toprow"><nav class="zm-tabs" role="tablist">${[['3d', '🏢 Văn phòng 3D'], ['stats', '📊 Thống kê'], ['map', '🗺 Địa bàn khai thác']].map(([k, l]) => `<button type="button" role="tab" data-zm-tab="${k}"${k === '3d' ? ' class="on" aria-selected="true"' : ''}>${l}</button>`).join('')}</nav><div class="zm-ch" data-zm-ch></div></div>
+   <div class="zm-toprow"><nav class="zm-tabs" role="tablist">${[['3d', '🏢 Văn phòng 3D'], ['stats', '📊 Thống kê'], ['map', '🗺 Khu vực đã quét']].map(([k, l]) => `<button type="button" role="tab" data-zm-tab="${k}"${k === '3d' ? ' class="on" aria-selected="true"' : ''}>${l}</button>`).join('')}</nav><div class="zm-ch" data-zm-ch></div></div>
    <div data-zm-view="3d"><div class="zm-3d" data-zm-3d></div><div class="zm-3d-pop" data-zm-pop hidden></div></div>
    <div data-zm-view="stats" hidden><div data-zm-range="stats"></div><div class="zm-report" data-zm-stats></div></div>
    <div data-zm-view="map" hidden><div data-zm-range="map"></div><div data-zm-mapbox></div></div>
