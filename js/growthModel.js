@@ -10,6 +10,25 @@ export const GROWTH_TABS = [
 ];
 export const PARTNER_KIND = { partner: 'Đối tác giới thiệu', neighbor: 'Hàng xóm vừa lắp', staff: 'Link riêng nhân sự' };
 export const ITEM_STATUS = { new: 'Mới', assigned: 'Đã giao', contacted: 'Đã tiếp cận', won: 'Ra HĐ', skip: 'Bỏ qua' };
+// Doanh nghiệp mới: tình trạng chăm sóc do sale cập nhật (cột status của growth_items)
+export const BIZ_STATUS = { new: 'Chưa giao', assigned: 'Chưa gọi', noanswer: 'Không nghe máy', callback: 'Hẹn gọi lại', contacted: 'Đang tư vấn', won: 'Ra HĐ', skip: 'Không nhu cầu', wrong: 'Sai số' };
+export const CARE_CHOICES = ['noanswer', 'callback', 'contacted', 'won', 'skip', 'wrong'];   // sale chọn sau khi liên hệ
+export const localPhone = v => String(v || '').trim().replace(/^\+84\s*/, '0');
+// Ghi một lần cập nhật tình trạng: trả về phần cần lưu, hoặc { error }
+export function carePatch(item, { status, note, next }, by, now = new Date().toISOString()) {
+  const st = status || item.status;
+  if (!CARE_CHOICES.includes(st)) return { error: 'Chọn tình trạng sau khi liên hệ.' };
+  const text = String(note ?? '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, 500);
+  let at = null;
+  if (st === 'callback') { const t = Date.parse(next || ''); if (Number.isNaN(t)) return { error: 'Chọn ngày giờ hẹn gọi lại.' }; at = new Date(t).toISOString(); }
+  return { patch: { status: st, note: text || null, care_at: now, care_next: at, updated_at: now,
+    care_log: [...(item.care_log || []), { at: now, by, status: st, note: text, next: at }].slice(-50) } };
+}
+// Thứ tự việc của sale: đến hẹn → chưa gọi → không nghe máy → hẹn sau → đang tư vấn → đã xong
+export function careRank(i, now = Date.now()) {
+  if (i.status === 'callback') return Date.parse(i.care_next) <= now ? 0 : 3;
+  return { assigned: 1, new: 1, noanswer: 2, contacted: 4, won: 5, skip: 6, wrong: 6 }[i.status] ?? 6;
+}
 // Đối tượng quét đối tác quanh khu đang mọc nhà (gửi kèm lệnh /quet cho nhân sự)
 export const RADAR_PARTNER_KEYWORDS = ['cửa hàng vật liệu xây dựng', 'nhà thầu xây dựng', 'điện nước', 'thiết kế nội thất', 'môi giới nhà đất'];
 

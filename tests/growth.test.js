@@ -236,3 +236,32 @@ test('Bot Kiểm duyệt: tỉnh lỗi hẳn thì ca tự động đọc lại; 
   assert.deepEqual(d2.tables.zm_commands.map(c => c.status), ['expired', 'expired', undefined]);
   assert.deepEqual(d2.tables.zm_commands[2].args, { items: [{ id: 2 }], redo: 1 });
 });
+
+test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và cập nhật KH được giao', async () => {
+  const { growthUser } = await import('../api/_growth.js');
+  const { canUseAssignedBusiness } = await import('../js/digitalWorkerAccess.js');
+  const people = [{ id: 'tp', role: 'manager', full_name: 'TP' }, { id: 'tb', role: 'lead', acc: 'DNG.HoaNTB6' }, { id: 'a', role: 'staff', acc: 'DNG.A' }, { id: 'b', role: 'staff', acc: 'DNG.B' }];
+  const biz = (id, owner_id, status = 'assigned') => ({ id, kind: 'business', ext_id: String(id), title: 'DN ' + id, province: 'Ha-Noi', published_at: '2026-01-02T00:00:00Z', owner_id, status, info: {}, care_log: [] });
+  const db = memDb({ profiles: people, zm_devices: [], zm_commands: [], growth_settings: [], growth_items: [biz(1, 'a'), biz(2, 'b'), biz(3, null, 'new'), biz(4, 'tb')] });
+  const from = db.from; db.from = name => { const q = from(name); q.range = () => q; return q; };
+  const call = async (id, method, extra) => { let out; const res = { status: code => ({ json: body => (out = { code, body }) }) }; await growthUser({ method, query: {}, ...extra }, res, db, people.find(p => p.id === id)); return out; };
+  const list = id => call(id, 'GET', { query: { view: 'business', province: 'Da-Nang', from: '2026-12-01' } }), post = (id, body) => call(id, 'POST', { body });
+  for (const [id, want] of [['a', [1]], ['b', [2]], ['tb', [4]]]) { const r = await list(id); assert.deepEqual(r.body.items.map(i => i.id), want); assert.equal(r.body.canAssign, false); assert.deepEqual(r.body.people.map(p => p.id), [id]); }
+  // không ai ngoài TP được giao, tự nhận hay trả khách
+  for (const id of ['a', 'tb']) {
+    for (const body of [{ op: 'item', id: 3, owner: id }, { op: 'item', id: 1, owner: null }, { op: 'item', id: 1, note: 'x' }, { op: 'assign-many', ids: [3], owner: id }]) assert.equal((await post(id, body)).code, 403, JSON.stringify(body));
+  }
+  assert.equal((await post('tp', { op: 'item', id: 3, owner: 'tp' })).body.item.status, 'assigned');
+  assert.equal((await post('tp', { op: 'item', id: 3, owner: null })).body.item.status, 'new');
+  assert.equal((await post('tp', { op: 'care', id: 3, status: 'won' })).code, 400);           // chưa giao thì chưa có tình trạng
+  // cập nhật tình trạng
+  assert.equal((await post('b', { op: 'care', id: 1, status: 'won' })).code, 404);
+  assert.equal((await post('tb', { op: 'care', id: 1, status: 'won' })).code, 404);
+  assert.equal((await post('a', { op: 'care', id: 1, status: 'new' })).code, 400);
+  assert.equal((await post('a', { op: 'care', id: 1, status: 'callback' })).code, 400);
+  const first = (await post('a', { op: 'care', id: 1, status: 'callback', note: 'Gọi lại chiều', next: '2026-12-24T14:00:00+07:00' })).body.item;
+  assert.equal(first.care_next, '2026-12-24T07:00:00.000Z'); assert.equal(first.note, 'Gọi lại chiều');
+  const second = (await post('a', { op: 'care', id: 1, status: 'won', note: '' })).body.item;
+  assert.equal(second.care_next, null); assert.deepEqual(second.care_log.map(x => [x.status, x.by]), [['callback', 'a'], ['won', 'a']]);
+  assert.ok(canUseAssignedBusiness({ role: 'staff' })); assert.ok(!canUseAssignedBusiness({ role: 'ctv' }));
+});

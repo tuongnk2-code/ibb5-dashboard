@@ -4,7 +4,7 @@ import { outreachIngest,outreachManager,deviceIngest } from './_outreach.js';
 import { gateTick,telegramWebhook,deviceApi,zaloMapsUser } from './_zaloMaps.js';
 import { scriptsApi } from './_zaloMapsScripts.js';
 import { growthUser,growthPublic,growthLookupResult,growthCron } from './_growth.js';
-import { canUseDigitalWorker } from '../js/digitalWorkerAccess.js';
+import { canUseDigitalWorker,canUseAssignedBusiness } from '../js/digitalWorkerAccess.js';
 import { cleanWarehouseLead,warehouseIdentity,warehouseSearch,foldLead,LEAD_VERIFICATION } from '../js/leadWarehouseModel.js';
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 const checked=r=>{if(r.error)throw r.error;return r.data;};
@@ -15,7 +15,7 @@ export function createWarehouseHandler(authenticate=requireManager){return async
   // CTV chỉ XEM Nhân sự số: GET văn phòng/thống kê/địa bàn và trạng thái kênh; không thao tác, không danh sách khách.
   // Nhân Sự Số (VP Digital Worker, Kênh khai thác): chỉ Trưởng phòng (anh Tường chốt 21/12/2026). Máy GM Scanner và Telegram dùng mode riêng, không bị ảnh hưởng.
   if(mode==='scripts'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);return await scriptsApi(req,res,a.admin,a.caller);}
-  if(mode==='growth'||mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);if(!canUseDigitalWorker(a.caller))return fail(403,'Mục Nhân Sự Số chỉ dành cho Trưởng phòng và nhân sự được mở quyền.');return await(mode==='growth'?growthUser:mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
+  if(mode==='growth'||mode==='zm'||mode==='outreach'){const a=await requireProfile(req);if(a.error)return fail(a.status,a.error);const ownBusiness=mode==='growth'&&canUseAssignedBusiness(a.caller)&&(req.method==='GET'?req.query?.view==='business':req.method==='POST'&&req.body?.op==='care');if(!canUseDigitalWorker(a.caller)&&!ownBusiness)return fail(403,'Mục Nhân Sự Số chỉ dành cho Trưởng phòng và nhân sự được mở quyền.');return await(mode==='growth'?growthUser:mode==='zm'?zaloMapsUser:outreachManager)(req,res,a.admin,a.caller);}
   const auth=await authenticate(req);if(auth.error)return fail(auth.status,auth.error);const {admin,caller}=auth;if(caller.role!=='manager')return fail(403,'Chỉ Trưởng phòng được quản lý kho dữ liệu.');
   if(req.method==='GET'){
    const q=req.query||{};if(q.id){if(!uuid(q.id))return fail(400,'Mã hồ sơ không hợp lệ.');const record=checked(await admin.from('lead_warehouse').select('*').eq('id',q.id).maybeSingle());if(!record)return fail(404,'Không tìm thấy hồ sơ.');const history=checked(await admin.from('lead_warehouse_history').select('revision,action,actor_id,created_at').eq('lead_id',q.id).order('revision',{ascending:false}).limit(30));return res.status(200).json({record,history});}

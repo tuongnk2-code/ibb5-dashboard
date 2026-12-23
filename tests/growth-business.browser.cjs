@@ -1,0 +1,66 @@
+// Doanh nghiệp mới: chạy ứng dụng thật với API giả. SHOTS=<thư mục> để lưu ảnh.
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const people = [{ id: 'tp', role: 'manager', full_name: 'Trưởng phòng', acc: 'DNG.TP', team: null }, { id: 'a', role: 'staff', full_name: 'Sale A', acc: 'DNG.Nhannt137', team: 2 }, { id: 'c', role: 'ctv', full_name: 'CTV', acc: null }];
+const day = n => new Date(Date.now() + 7 * 3600e3 - n * 864e5).toISOString().slice(0, 10);
+const names = ['CÔNG TY CỔ PHẦN ĐẠI HỌC UEF', 'CÔNG TY TNHH THƯƠNG MẠI VÀ DỊCH VỤ KỸ THUẬT XÂY DỰNG QUANG HUY MIỀN TRUNG', 'CÔNG TY TNHH LOGISTICS CLM VIỆT NAM'];
+const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: names[i % 3] + (i > 3 ? ' ' + i : ''), place: '938/180 Nguyễn Thị Định, Khu Phố 3, Phường Cát Lái, TP Hồ Chí Minh', ward: 'Phường Cát Lái', province: 'Da-Nang', score: i % 3,
+  info: { founded: day(i % 6), industry: { name: 'Hoạt động dịch vụ hỗ trợ khác liên quan đến vận tải' }, maps: i % 3 ? { found: true, level: i % 2 ? 'high' : 'addr', name: 'Công ty Cổ phần Tiếp vận Đông Sài Gòn', phone: '+84 28 3742 24' + i, category: 'Dịch vụ', address: '938/180 Nguyễn Thị Định', url: 'https://maps.example/' + i } : null },
+  owner_id: i <= 4 ? 'a' : null, status: i <= 4 ? 'assigned' : 'new', note: null, care_log: [], care_at: null, care_next: null, created_at: new Date().toISOString() });
+(async () => {
+  const { createServer } = await import('../node_modules/vite/dist/node/index.js');
+  const { carePatch } = await import('../js/growthModel.js');
+  const server = await createServer({ server: { host: '127.0.0.1', port: 5296, strictPort: true } }); await server.listen();
+  const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
+  try {
+    await Promise.all([['tp', 1600], ['tp', 1280], ['tp', 390], ['a', 1600], ['a', 390], ['c', 1440]].map(async ([who, width]) => {
+      const me = people.find(p => p.id === who), items = Array.from({ length: 130 }, (_, i) => make(i + 1)), posts = [], errors = [];
+      const page = await browser.newPage({ viewport: { width, height: 950 } }); page.setDefaultTimeout(8000); page.on('console', m => { if (process.env.DEBUG && m.type() === 'error') console.log(who, width, m.text().slice(0, 300)); }); page.on('pageerror', e => { errors.push(e.message); if (process.env.DEBUG) console.log('pageerror', e.stack.slice(0, 400)); });
+      const shot = name => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${who}-${width}-${name}.png` }) : null;
+      await page.route('https://**/*', r => r.abort());
+      await page.route('**/api/**', r => r.fulfill({ json: {} }));
+      await page.route('**/js/auth.js', r => r.fulfill({ contentType: 'application/javascript', body: `export async function getSession(){return {access_token:"t",user:{id:"${who}"}}};export async function fetchMyProfile(){return ${JSON.stringify(me)}};export async function signIn(){};export async function signOut(){};export async function callAdminUsersApi(){return {profiles:[]}}` }));
+      await page.route('**/js/api.js', r => r.fulfill({ contentType: 'application/javascript', body: 'import * as data from "/js/mockData.sample.js";export async function fetchDashboardData(){return data}' }));
+      if (who !== 'c') await page.route('**/js/app-gate.js', r => r.fulfill({ contentType: 'application/javascript', body: `window.IBB5_CURRENT_PROFILE=${JSON.stringify(me)};document.getElementById("loginScreen").style.display="none";document.getElementById("appShell").style.display="";await import("/js/main.js");` }));
+      await page.route('**/api/lead-warehouse?mode=growth*', r => {
+        const req = r.request();
+        if (req.method() === 'GET') return r.fulfill({ json: who === 'tp' ? { items, people, canAssign: true, isManager: true, me: who, counts: [], daily: null, off: [] } : { items: items.filter(i => i.owner_id === who), people: [me], canAssign: false, isManager: false, me: who, counts: [], daily: null, off: [] } });
+        const b = req.postDataJSON(), it = items.find(i => i.id === b.id); posts.push(b);
+        if (b.op === 'item') Object.assign(it, { owner_id: b.owner, status: b.owner ? 'assigned' : 'new' });
+        if (b.op === 'care') { const p = carePatch(it, b, who); if (p.error) return r.fulfill({ status: 400, json: p }); Object.assign(it, p.patch); }
+        if (b.op === 'assign-many') items.filter(i => b.ids.includes(i.id)).forEach(i => Object.assign(i, { owner_id: b.owner, status: 'assigned' }));
+        return r.fulfill({ json: { item: it, assigned: b.ids?.length } });
+      });
+      await page.goto('http://127.0.0.1:5296/#channels/business');
+      if (who === 'c') { await page.waitForTimeout(1500); assert.equal(await page.locator('.bz-table').count(), 0); await page.close(); return; }
+      await page.locator('.bz-table tbody tr').first().waitFor({ timeout: 12000 }).catch(async e => { await shot('fail'); throw Error(e.message + JSON.stringify(errors) + (await page.locator('body').innerText()).slice(0, 500)); });
+      await page.addStyleTag({ content: '.se-overlay,.se-dialog{display:none!important}' });
+      const tab = name => page.locator('.bz-tabs button', { hasText: name });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'cuộn ngang ' + width);
+      assert.equal(await page.evaluate(() => { const t = document.querySelector('.bz-table'); return t.scrollWidth > t.clientWidth + 1; }), false, 'bảng cuộn ngang');
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('.bz-table tr button,.bz-table .bz-st')].some(x => x.getBoundingClientRect().right > innerWidth - 8 || (x.matches('.bz-st') && x.getBoundingClientRect().height > 30))), false, 'nút hoặc nhãn bị cắt ' + width);
+      await shot('list');
+      if (who === 'tp') {
+        assert.equal(await page.locator('.bz-table tbody tr').count(), 100); await page.locator('[data-bz-next]').click(); assert.equal(await page.locator('.bz-table tbody tr').count(), 130);
+        await tab('Có SĐT, chưa giao').click(); const count = Number(await tab('Có SĐT, chưa giao').locator('b').textContent()); assert.equal(await page.locator('.bz-table tbody tr').count(), Math.min(100, count));
+        await page.locator('[data-bz-pick]').first().click(); await page.locator('[data-bz-pick]').nth(1).click(); await shot('assign');
+        await page.locator('[data-bz-bulkowner]').selectOption('a'); await page.locator('[data-bz-bulk]').click(); await page.locator('[data-gr-msg]', { hasText: 'Đã giao 2 DN' }).waitFor();
+        await tab('Tất cả').click(); await page.locator('.bz-pop.bz-right summary').click(); await shot('chart'); await page.locator('[data-bz-day]').last().click(); await page.locator('[data-bz-from]').waitFor();
+      } else {
+        assert.equal(await page.locator('.bz-table tbody tr').count(), 4);
+        for (const s of ['[data-bz-owner]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
+        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business']);
+        await page.locator('[data-bz-open]').first().click(); const d = page.locator('.bz-dialog'); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn kết quả liên hệ trước khi lưu.').waitFor();
+        await d.locator('[value=callback]').check(); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn ngày giờ gọi lại.').waitFor();
+        await d.locator('[name=next]').fill('2026-01-02T09:30'); await d.locator('[name=note]').fill('Đang dùng mạng khác, hết hạn tháng sau'); await shot('dialog');
+        await d.locator('[data-bz-save]').click(); await d.waitFor({ state: 'hidden' });
+        assert.equal(posts.at(-1).next, '2026-01-02T09:30:00+07:00'); await page.getByText('1 khách đến hẹn gọi lại').waitFor();
+        assert.match(await page.locator('.bz-table tbody tr').first().innerText(), /Đến hẹn: 09:30 02\/01[\s\S]*Đang dùng mạng khác/);
+        await tab('Hẹn gọi lại').click(); assert.equal(await page.locator('.bz-table tbody tr').count(), 1); await page.locator('[data-bz-open]').click(); await page.locator('.bz-dialog').getByText('Lịch sử cập nhật (1)').waitFor(); await shot('history'); await page.locator('[data-bz-close]').click();
+        await page.evaluate(() => { location.hash = '#channels/radar'; }); await page.waitForFunction(() => location.hash === '#channels/business');
+      }
+      assert.deepEqual(errors, []); await page.close();
+    }));
+    console.log('PASS: TP giao việc, sale chỉ thấy KH của mình và cập nhật tình trạng, CTV không vào được, không cuộn ngang');
+  } finally { await browser.close(); await server.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

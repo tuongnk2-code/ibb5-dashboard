@@ -1,6 +1,6 @@
 import { installExpectedDateFilter } from './pendingExpectedFilter.js';
 import { installTableZoom } from './tableZoom.js';
-import { canUseDigitalWorker } from './digitalWorkerAccess.js';
+import { canUseDigitalWorker, canUseAssignedBusiness } from './digitalWorkerAccess.js';
 import { installSidebarGroups } from './sidebarGroups.js';
 import { metricProgressMarkup } from './metricProgressModel.js';
 import { installMetricProgress } from './metricProgress.js';
@@ -341,12 +341,15 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 // ---- Original script 5 id="single-page-navigation-script" ----
 (function(){
 // Nhóm Nhân Sự Số (VP Digital Worker, Kênh khai thác): Trưởng phòng + Acc được mở quyền trong js/digitalWorkerAccess.js
-if(!canUseDigitalWorker(window.IBB5_CURRENT_PROFILE)){document.querySelector('[data-nav-group="care"]')?.remove();['digitalWorker','channels'].forEach(id=>document.getElementById(id)?.remove());}
+// Nhân sự còn lại (trừ CTV) chỉ có mục "DN mới được giao" trong nhóm Bán hàng.
+{const me=window.IBB5_CURRENT_PROFILE,full=canUseDigitalWorker(me),own=!full&&canUseAssignedBusiness(me);
+if(!full){document.querySelector('[data-nav-group="care"]')?.remove();document.getElementById('digitalWorker')?.remove();if(!own)document.getElementById('channels')?.remove();}
+if(own)document.querySelector('[data-nav-group="sales"] .nav-folder-links')?.insertAdjacentHTML('beforeend','<a href="#channels/business">DN mới được giao</a>');}
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');
 const names={prospects:'Khách hàng tiềm năng riêng',digitalWorker:'VP Digital Worker',overview:'Tổng quan kinh doanh',performance:'Hiệu suất nhân sự',lcb:'LCB',commitments:'Cam kết tháng',details:'Chi tiết hợp đồng',dispatch:'Điều phối Online',tasks:'Việc hôm nay',pendingContracts:'Hợp đồng tồn',cancelled:'Hợp đồng hủy',channels:'Kênh khai thác',materials:'Vật Phẩm',scriptLibrary:'Kho kịch bản IBB5',mail:'Mẫu email',contacts:'Danh bạ hỗ trợ',scripts:'Kịch bản gợi ý',channelDocuments:'Tài liệu kênh bán',regulations:'Quy trình quy định',pricing:'Tạo báo giá',lookup:'Tra cứu giá FPT',datahub:'Trung tâm dữ liệu',dailyReports:'Báo cáo ngày',weeklyReports:'Báo cáo tuần',marketReports:'Triển khai thị trường',account:'Tài khoản'};
-function activate(id){if(id==='dailyCommitments'){id='dailyReports';history.replaceState(null,'','#dailyReports');}let page=id.split('/')[0];if(page==='channels'&&!links.some(a=>a.hash==='#'+id)){id='channels/radar';history.replaceState(null,'','#'+id);}if(page!=='channels')page=id;if(!sections.some(s=>s.id===page))id=page='overview';sections.forEach(s=>s.classList.toggle('page-active',s.id===page));links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));sidebarGroups.sync(id);if(title)title.textContent=names[page]||'Tổng quan kinh doanh';window.scrollTo(0,0);window.dispatchEvent(new CustomEvent('ibb5:page',{detail:id}));}
+function activate(id){if(id==='dailyCommitments'){id='dailyReports';history.replaceState(null,'','#dailyReports');}let page=id.split('/')[0];if(page==='channels'&&!links.some(a=>a.hash==='#'+id)){id=(links.find(a=>a.hash.startsWith('#channels/')&&a.hash==='#channels/radar')||links.find(a=>a.hash.startsWith('#channels/')))?.hash.slice(1)||'overview';page=id.split('/')[0];history.replaceState(null,'','#'+id);}if(page!=='channels')page=id;if(!sections.some(s=>s.id===page))id=page='overview';sections.forEach(s=>s.classList.toggle('page-active',s.id===page));links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));sidebarGroups.sync(id);if(title)title.textContent=names[page]||'Tổng quan kinh doanh';window.scrollTo(0,0);window.dispatchEvent(new CustomEvent('ibb5:page',{detail:id}));}
 links.forEach(a=>a.addEventListener('click',function(e){e.preventDefault();const id=this.getAttribute('href').slice(1);if(location.hash!=='#'+id)history.pushState(null,'','#'+id);activate(id)}));
 window.addEventListener('popstate',()=>activate(location.hash.slice(1)));
 window.addEventListener('hashchange',()=>activate(location.hash.slice(1)));
