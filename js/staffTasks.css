@@ -119,3 +119,14 @@
 .rc-dialog .st-root .st-done-btn{background:#e8f7ee;border-color:#7cc59a;color:#137a3e;font-weight:800}
 .rc-dialog .st-root .st-reopen-btn{background:#fff;color:#5b7697}
 @media (max-width:560px){.st-msg-wrap{max-width:94%}}
+/* Cc: người chỉ nắm thông tin */
+.st-cc{border:1px solid #d8e6f5;border-radius:8px;background:#fff;padding:7px 10px;font-size:13px}
+.st-cc summary{cursor:pointer;overflow-wrap:anywhere}
+.st-cc .st-people{border:0;padding:4px 0 0}
+.st-cc-picked{color:#4d6c8b}
+.st-form label.st-cc-off{opacity:.45}
+.st-who-cc{gap:5px;background:#f3f0ff;border-color:#d5cbf5;color:#5a3fb0}
+.st-task .st-who-cc small{font-size:11px;font-weight:500;color:inherit}
+.st-task.st-cc-task{border-left-color:#8a6fe0}
+.st-cc-tag{padding:3px 9px;border-radius:14px;background:#f3f0ff;color:#5a3fb0;font-size:12px;font-weight:700;white-space:nowrap}
+@media (max-width:560px){.st-cc-task header{flex-wrap:wrap;gap:4px 10px}.st-task.st-cc-task header>strong{flex-basis:100%}}

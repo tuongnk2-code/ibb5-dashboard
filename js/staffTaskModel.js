@@ -45,6 +45,19 @@ export function resolveAssignees(caller, profiles, input) {
   return { team, ids: chosen.map(p => p.id) };
 }
 
+// Cc: anyone in the department who can receive tasks (any bầy, also for Trưởng Bầy), only to follow the task.
+export function ccProfiles(caller, profiles) {
+  if (!canAssignTasks(caller)) return [];
+  return profiles.filter(p => p.id !== caller.id && ['lead', 'staff'].includes(p.role) && p.acc && teamOf(p) !== null);
+}
+export function resolveCcs(caller, profiles, input, assigneeIds) {
+  if (input.cc_ids == null) return [];
+  if (!Array.isArray(input.cc_ids)) throw new Error('Danh sách Cc không hợp lệ.');
+  const ids = new Set(input.cc_ids), chosen = ccProfiles(caller, profiles).filter(p => ids.has(p.id));
+  if (chosen.length !== ids.size) throw new Error('Có nhân sự không Cc được.');
+  return chosen.map(p => p.id).filter(id => !assigneeIds.includes(id));
+}
+
 // Attachments on a task or a reply: files uploaded to a private bucket (path = owner/id.ext) and http(s) links.
 export const TASK_FILE_BUCKET = 'staff-task-files';
 export const TASK_FILE_LIMIT = 20 * 1024 * 1024;

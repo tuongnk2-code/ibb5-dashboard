@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { assignableProfiles, resolveAssignees, validateTask, taskProgress, isOverdue, dueLabel } from '../js/staffTaskModel.js';
+import { assignableProfiles, resolveAssignees, resolveCcs, validateTask, taskProgress, isOverdue, dueLabel } from '../js/staffTaskModel.js';
 
 const manager = { id: randomUUID(), role: 'manager', acc: '' };
 const lead2 = { id: randomUUID(), role: 'lead', acc: 'DNG.Hoantt' };
@@ -29,6 +29,12 @@ test('resolve recipients for cả phòng, một bầy và từng nhân sự', ()
   assert.deepEqual(resolveAssignees(manager, people, { scope: 'person', assignee_ids: [vy.id, tien.id] }).ids, [tien.id, vy.id]);
 });
 
+test('Cc: any bầy for TP and Trưởng Bầy, never CTV, self or people already assigned', () => {
+  assert.deepEqual(resolveCcs(lead2, people, { cc_ids: [vy.id, tien.id] }, [tien.id]), [vy.id]);
+  assert.deepEqual(resolveCcs(manager, people, {}, []), []);
+  for (const bad of [ctv, lead2]) assert.throws(() => resolveCcs(lead2, people, { cc_ids: [bad.id] }, []), /không Cc được/);
+});
+
 test('validate task input', () => {
   assert.deepEqual(validateTask({ title: '  Gọi khách  ', body: '', due_date: '', scope: 'all' }), { title: 'Gọi khách', body: '', due_date: null, due_time: null, scope: 'all' });
   assert.equal(validateTask({ title: 'x', scope: 'all', due_date: '2026-12-16', due_time: '17:00' }).due_time, '17:00');
@@ -53,12 +59,13 @@ test('phone push: new tasks trigger a summary at any hour and count in badge wit
   const night = Date.parse('2026-12-12T22:30:00+07:00'), empty = { count: 0, signature: 'e' };
   const push = phonePushDecision(sub, { alerts: empty, tasks: 2, latest: '2026-12-12T15:29:00Z', now: night });
   assert.equal(push.payload.badge, 2); assert.match(push.payload.body, /^2 việc mới được giao\./); assert.equal(push.update.last_comment_at, '2026-12-12T15:29:00Z');
+  const cc = phonePushDecision(sub, { alerts: empty, ccs: 1, latest: '2026-12-12T15:29:00Z', now: night }); assert.equal(cc.payload.badge, 1); assert.match(cc.payload.body, /^1 việc Cc/);
   assert.equal(phonePushDecision({ ...sub, ...push.update }, { alerts: empty, tasks: 2, latest: '2026-12-12T15:29:00Z', now: night + 120000 }), null, 'no repeat for the same tasks');
 });
 
 test('API: create via RPC with scoped recipients, staff cannot assign, not-ready returns 503', async () => {
   const oldFetch = globalThis.fetch; process.env.SUPABASE_URL = 'https://supabase.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
-  let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [], reactions = [], patched = [];
+  let caller = lead2, rpcBody = null, missing = false, taskRow = null, inserted = [], reactions = [], patched = [], ccUser = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -66,6 +73,7 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     if (url.pathname === '/rest/v1/profiles') { const id = url.searchParams.get('id'); return json(id?.startsWith('eq.') ? people.find(p => p.id === id.slice(3)) : people); }
     if (missing) return json({ code: '42P01', message: 'missing' }, 404);
     if (url.pathname === '/rest/v1/rpc/create_staff_task') { rpcBody = JSON.parse(init.body); return json(randomUUID()); }
+    if (url.pathname === '/rest/v1/staff_task_ccs' && url.searchParams.get('task_id')) return json(url.searchParams.get('user_id') === 'eq.' + ccUser ? { task_id: taskRow.id } : null);
     if (url.pathname === '/rest/v1/staff_tasks' && url.searchParams.get('id')) return json(taskRow);
     if (url.pathname === '/rest/v1/staff_task_assignees' && (init.method || 'GET') === 'GET' && url.searchParams.get('task_id') && url.searchParams.get('assignee_id')?.startsWith('eq.')) return json(taskRow && [tien.id, nam.id].includes(url.searchParams.get('assignee_id').slice(3)) ? { task_id: taskRow.id } : null);
     if (url.pathname === '/rest/v1/staff_task_messages' && init.method === 'POST') { inserted.push(JSON.parse(init.body)); return json(null, 201); }
@@ -85,8 +93,8 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
   const { default: handler } = await import('../api/report-comments.js');
   const call = async (method, body, query = {}) => { let status = 0, payload = null; const res = { setHeader() {}, status(s) { status = s; return this; }, json(p) { payload = p; return this; } }; await handler({ method, headers: { authorization: 'Bearer t' }, query, body }, res); return { status, payload }; };
   try {
-    let r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'Gọi khách', scope: 'team', team: 1 });
-    assert.equal(r.status, 201); assert.equal(r.payload.assigned, 2); assert.deepEqual(rpcBody.p_assignees, [tien.id, nam.id]); assert.equal(rpcBody.p_team, 2); assert.equal(rpcBody.p_creator, lead2.id);
+    let r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'Gọi khách', scope: 'team', team: 1, cc_ids: [vy.id] });
+    assert.equal(r.status, 201); assert.equal(r.payload.assigned, 2); assert.deepEqual(rpcBody.p_assignees, [tien.id, nam.id]); assert.equal(rpcBody.p_team, 2); assert.deepEqual(rpcBody.p_ccs, [vy.id]); assert.equal(r.payload.cc, 1); assert.equal(rpcBody.p_creator, lead2.id);
     caller = tien; r = await call('POST', { action: 'task-create', request_id: randomUUID(), title: 'x', scope: 'all' }); assert.equal(r.status, 403);
     r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 200); assert.equal(r.payload.canAssign, false); assert.deepEqual(r.payload.people, []);
     // Reply threads: only the assignee, the person who assigned it, or Trưởng phòng.
@@ -95,6 +103,10 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     caller = tien; r = await call('POST', { action: 'task-reply', task_id: taskId, body: ' Khách hẹn lại thứ 2 ', request_id: randomUUID() });
     assert.equal(r.status, 200); assert.equal(inserted[0].assignee_id, tien.id); assert.equal(inserted[0].body, 'Khách hẹn lại thứ 2'); assert.equal(inserted[0].author_id, tien.id);
     caller = vy; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 403);
+    // Cc: đọc được trao đổi, không trả lời, không bấm hoàn tất.
+    ccUser = vy.id; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200); assert.equal(r.payload.messages.length, 1);
+    r = await call('POST', { action: 'task-reply', task_id: taskId, assignee_id: tien.id, body: 'x', request_id: randomUUID() }); assert.equal(r.status, 403);
+    r = await call('POST', { action: 'task-done', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 403); ccUser = null;
     caller = lead2; r = await call('POST', { action: 'task-reply', task_id: taskId, assignee_id: tien.id, body: 'OK em', request_id: randomUUID() }); assert.equal(r.status, 200); assert.equal(inserted[1].assignee_id, tien.id);
     caller = manager; r = await call('POST', { action: 'task-thread', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200);
     caller = tien; r = await call('POST', { action: 'task-reply', task_id: taskId, body: '', request_id: randomUUID() }); assert.equal(r.status, 400);

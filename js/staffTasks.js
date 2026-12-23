@@ -30,6 +30,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   const manageBox = document.createElement('div'); manageBox.className = 'st-manage'; manageBox.hidden = true; root.append(manageBox);
   let data = null, lastJson = '', view = 'unread', createdFilter = 'all', busy = false, pending = false, tabAdded = false, formReady = false, requestId = crypto.randomUUID(), lastPayload = '';
   const expanded = new Set(), seenSent = new Set(), openThreads = new Set(), threads = new Map(), drafts = new Map(), replyIds = new Map(), doneOpen = new Set();
+  const isCcTask = id => !!data?.cc?.some(t => t.id === id);
+  const shortAcc = name => name.replace(/^DNG\./, '');
   const key = (task, assignee) => task + ':' + (assignee || 'me');
   const attachQueue = new Map(), thumbs = new Map();
 
@@ -82,6 +84,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     // Dữ liệu giao việc lỗi/thiếu không được làm hỏng cả số đếm trên chuông.
     if (!data || !Array.isArray(data.assigned)) return 0;
     return data.assigned.filter(t => !t.done_at && !t.seen_at && !seenSent.has(t.id)).length
+      + (data.cc || []).filter(t => !t.seen_at && !seenSent.has(t.id)).length
       + data.assigned.reduce((n, t) => n + (openThreads.has(key(t.id)) ? 0 : t.unread_replies || 0), 0)
       + (data.repliesInbox || []).reduce((n, r) => n + (openThreads.has(key(r.task_id, r.assignee_id)) ? 0 : r.unread), 0);
   }
@@ -111,18 +114,34 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   }
 
   function threadHtml(k) {
-    const messages = threads.get(k);
+    const messages = threads.get(k), readOnly = isCcTask(k.split(':')[0]);
     return '<div class="st-thread" data-thread="' + esc(k) + '"><div class="st-messages">'
-      + (messages === undefined ? '<p class="st-empty">Đang tải trao đổi…</p>' : messages.length ? messages.map(m => '<div class="st-msg-wrap' + (m.mine ? ' st-mine-wrap' : '') + '"><div class="st-msg-item' + (m.mine ? ' st-mine-msg' : '') + '"><b>' + esc(m.mine ? 'Bạn' : m.author) + '</b> <small>' + time(m.created_at) + '</small>' + (m.body ? '<p>' + rich(m.body) + '</p>' : '') + filesHtml(m.attachments, k.split(':')[0]) + reactSummary(m.reactions) + '</div>' + reactBar(m) + '</div>').join('') : '<p class="st-empty">Chưa có trao đổi. Nhập nội dung để trả lời.</p>')
-      + '</div><form class="st-reply"><textarea data-thread-input="' + esc(k) + '" maxlength="2000" rows="2" placeholder="Nhập trả lời, báo vướng mắc hoặc kết quả…"></textarea><button type="submit" class="st-primary">Gửi</button></form>' + composerHtml(k) + '<span class="st-msg" role="status"></span></div>';
+      + (messages === undefined ? '<p class="st-empty">Đang tải trao đổi…</p>' : messages.length ? messages.map(m => '<div class="st-msg-wrap' + (m.mine ? ' st-mine-wrap' : '') + '"><div class="st-msg-item' + (m.mine ? ' st-mine-msg' : '') + '"><b>' + esc(m.mine ? 'Bạn' : m.author) + '</b> <small>' + time(m.created_at) + '</small>' + (m.body ? '<p>' + rich(m.body) + '</p>' : '') + filesHtml(m.attachments, k.split(':')[0]) + reactSummary(m.reactions) + '</div>' + (readOnly ? '' : reactBar(m)) + '</div>').join('') : '<p class="st-empty">Chưa có trao đổi.' + (readOnly ? '' : ' Nhập nội dung để trả lời.') + '</p>')
+      + '</div>' + (readOnly ? '<span class="st-msg" role="status"></span></div>' : '<form class="st-reply"><textarea data-thread-input="' + esc(k) + '" maxlength="2000" rows="2" placeholder="Nhập trả lời, báo vướng mắc hoặc kết quả…"></textarea><button type="submit" class="st-primary">Gửi</button></form>' + composerHtml(k) + '<span class="st-msg" role="status"></span></div>');
   }
   const replyButton = (k, count, unread) => '<button type="button" class="st-reply-btn' + (unread ? ' st-has-unread' : '') + '" data-thread-toggle="' + esc(k) + '" aria-expanded="' + openThreads.has(k) + '">💬 ' + (count ? count + ' bình luận' : 'Bình luận') + (unread ? ' · ' + unread + ' mới' : '') + '</button>';
+
+  // showSeen: the person who assigned the task also sees which Cc'd people have opened it.
+  const ccLine = (task, showSeen) => task.ccs?.length ? '<div class="st-whos"><span class="st-whos-label">Cc:</span>' + task.ccs.map(c => '<span class="st-who st-who-cc"' + (showSeen ? ' title="' + (c.seen_at ? 'Đã xem ' + time(c.seen_at) : 'Chưa xem') + '"' : '') + '>' + esc(shortAcc(c.name)) + (showSeen ? '<small>' + (c.seen_at ? 'đã xem' : 'chưa xem') + '</small>' : '') + '</span>').join('') + '</div>' : '';
+
+  // Việc được Cc: chỉ xem nội dung, tiến độ và trao đổi; không có nút hoàn tất hay ô trả lời.
+  function ccCard(task) {
+    const p = taskProgress(task.assignees);
+    return '<article class="st-task st-cc-task' + (!task.seen_at ? ' st-new' : '') + '" data-cc-task="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips"><span class="st-cc-tag">Cc · để nắm thông tin</span>' + (task.due_date ? '<span class="st-due">Hạn ' + dueLabel(task) + '</span>' : '') + '</span></header>'
+      + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id) + ccLine(task)
+      + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + ' · ' + p.done + '/' + p.total + ' xong</small>'
+      + (task.assignees.length > 5 && !expanded.has(task.id) ? '<div class="st-row"><button type="button" data-cc-expand>Xem ' + task.assignees.length + ' người làm và trao đổi</button></div>'
+        : '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + '</div><div class="st-person-acts"><button type="button" class="st-reply-btn" data-thread-toggle="' + esc(k) + '" aria-expanded="' + openThreads.has(k) + '">💬 Xem trao đổi' + (a.reply_count ? ' · ' + a.reply_count : '') + '</button></div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div>')
+      + '</article>';
+  }
+  const personHead = a => '<div class="st-person-head"><b>' + esc(shortAcc(a.name)) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '');
 
   function card(task, done) {
     const overdue = !done && isOverdue(task, data.today), k = key(task.id);
     return '<article class="st-task' + (overdue ? ' st-overdue' : '') + ((!done && !task.seen_at) || task.unread_replies ? ' st-new' : '') + '" data-task="' + esc(task.id) + '">'
       + '<header><strong>' + esc(task.title) + '</strong>' + (task.due_date ? '<span class="st-due">' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) + '</span>' : '') + '</header>'
       + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
+      + ccLine(task)
       + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + (done ? ' · Đã xong ' + time(task.done_at) : '') + '</small>'
       + (done && task.done_note ? '<p class="st-note">Ghi chú: ' + rich(task.done_note) + '</p>' : '')
       + '<div class="st-row">' + (done ? '<button type="button" data-task-undo>Chưa xong, làm lại</button>' : '<button type="button" class="st-primary" data-task-done-open' + (doneOpen.has(task.id) ? ' hidden' : '') + '>Báo đã xong</button>') + replyButton(k, task.reply_count, task.unread_replies) + '</div>'
@@ -135,17 +154,34 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     const open = data.assigned.filter(t => !t.done_at), done = data.assigned.filter(t => t.done_at);
     // Chưa xem only lists what is new (not opened yet, or with unread replies); the full list lives in "Việc được giao".
     const fresh = data.assigned.filter(t => (!t.done_at && (!t.seen_at || seenSent.has(t.id))) || t.unread_replies);
-    const inbox = data.repliesInbox || [];
+    const inbox = data.repliesInbox || [], cc = data.cc || [], freshCc = cc.filter(t => !t.seen_at || seenSent.has(t.id));
     if (view === 'unread') mineBox.innerHTML = (inbox.length ? '<h4>Nhân sự trả lời việc · ' + inbox.reduce((n, r) => n + r.unread, 0) + '</h4><div class="st-list">' + inbox.map(r => '<button type="button" class="st-inbox-item" data-open-reply="' + esc(r.task_id) + '" data-assignee="' + esc(r.assignee_id) + '"><strong>' + esc(r.name) + ' · ' + esc(r.title) + '</strong><span>' + esc(r.last_body) + '</span><small>' + time(r.last_at) + ' · ' + r.unread + ' tin mới</small></button>').join('') + '</div>' : '')
-      + (fresh.length ? '<h4>Việc mới được giao · ' + fresh.length + '</h4><div class="st-list">' + fresh.map(t => card(t, !!t.done_at)).join('') + '</div>' : '');
+      + (fresh.length ? '<h4>Việc mới được giao · ' + fresh.length + '</h4><div class="st-list">' + fresh.map(t => card(t, !!t.done_at)).join('') + '</div>' : '')
+      + (freshCc.length ? '<h4>Việc được Cc · ' + freshCc.length + '</h4><div class="st-list">' + freshCc.map(ccCard).join('') + '</div>' : '');
     else if (view === 'mine') mineBox.innerHTML = '<h4>Đang làm · ' + open.length + '</h4>' + (open.length ? '<div class="st-list">' + open.map(t => card(t, false)).join('') + '</div>' : '<p class="st-empty">Không có việc đang chờ làm.</p>')
-      + (done.length ? '<h4>Đã hoàn thành · ' + done.length + '</h4><div class="st-list">' + done.map(t => card(t, true)).join('') + '</div>' : '');
+      + (done.length ? '<h4>Đã hoàn thành · ' + done.length + '</h4><div class="st-list">' + done.map(t => card(t, true)).join('') + '</div>' : '')
+      + (cc.length ? '<h4>Được Cc để nắm thông tin · ' + cc.length + '</h4><div class="st-list">' + cc.map(ccCard).join('') + '</div>' : '');
     else mineBox.innerHTML = '';
     mineBox.hidden = !mineBox.innerHTML;
   }
 
+  // Ai đã được giao việc thì ô Cc của người đó bị khóa (ô khóa không được gửi đi).
+  function syncCc() {
+    const form = root.querySelector('.st-form'), box = form?.querySelector('.st-cc'); if (!box) return;
+    const scope = form.querySelector('[name=scope]:checked')?.value, team = data.isManager ? Number(form.elements.team?.value) : data.myTeam;
+    const picked = new Set([...form.querySelectorAll('[name=person]:checked')].map(x => x.value));
+    const names = [];
+    box.querySelectorAll('[name=cc]').forEach(input => {
+      const p = data.ccPeople.find(x => x.id === input.value);
+      input.disabled = scope === 'all' || (scope === 'team' ? p?.team === team : picked.has(input.value));
+      input.closest('label').classList.toggle('st-cc-off', input.disabled);
+      if (input.checked && !input.disabled) names.push(shortAcc(p.acc));
+    });
+    box.querySelector('.st-cc-picked').textContent = scope === 'all' ? 'Cả phòng đã nhận việc' : names.length ? names.join(', ') : 'Bấm để chọn (không bắt buộc)';
+  }
+
   function formHtml() {
-    const teams = [...new Set(data.people.map(p => p.team))].sort();
+    const teams = [...new Set(data.people.map(p => p.team))].sort(), ccTeams = [...new Set((data.ccPeople || []).map(p => p.team))].sort();
     const scopes = data.isManager
       ? '<label><input type="radio" name="scope" value="all" checked> Cả phòng</label><label><input type="radio" name="scope" value="team"> Bầy <select name="team">' + teams.map(t => '<option value="' + t + '">' + t + '</option>').join('') + '</select></label>'
       : '<label><input type="radio" name="scope" value="team" checked> Cả bầy ' + esc(data.myTeam) + '</label>';
@@ -156,6 +192,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       + '<div class="st-wide st-due-row"><label>Ngày hạn<input type="date" name="due_date" min="' + data.today + '"></label><label>Giờ hạn<input type="time" name="due_time" step="300"></label></div>'
       + '<fieldset><legend>Giao cho</legend><div class="st-scopes">' + scopes + '<label><input type="radio" name="scope" value="person"> Chọn nhân sự</label></div>'
       + '<div class="st-people" hidden>' + teams.map(t => '<div><b>Bầy ' + t + '</b>' + data.people.filter(p => p.team === t).map(p => '<label><input type="checkbox" name="person" value="' + esc(p.id) + '"> ' + esc(p.acc.replace(/^DNG\./, '')) + '</label>').join('') + '</div>').join('') + '</div></fieldset>'
+      + '<details class="st-wide st-cc"><summary><b>Cc nắm thông tin:</b> <span class="st-cc-picked"></span></summary><div class="st-people">' + ccTeams.map(t => '<div><b>Bầy ' + t + '</b>' + data.ccPeople.filter(p => p.team === t).map(p => '<label><input type="checkbox" name="cc" value="' + esc(p.id) + '"> ' + esc(shortAcc(p.acc)) + '</label>').join('') + '</div>').join('') + '</div></details>'
       + '<div class="st-row"><button type="submit" class="st-primary">Giao việc</button><span class="st-msg" role="status"></span></div></form></div>';
   }
 
@@ -176,10 +213,10 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
       const overdue = p.done < p.total && isOverdue(task, data.today), unread = task.assignees.reduce((n, a) => n + (a.unread || 0), 0);
       return '<article class="st-task' + (overdue ? ' st-overdue' : '') + '" data-created="' + esc(task.id) + '"><header><strong>' + esc(task.title) + '</strong><span class="st-chips">' + (unread ? '<span class="st-unread-chip" title="' + unread + ' trả lời mới">💬 ' + unread + ' mới</span>' : '') + '<button type="button" class="st-progress' + (p.done === p.total ? ' st-complete' : '') + '" data-task-expand aria-expanded="' + expanded.has(task.id) + '">' + p.done + '/' + p.total + ' xong</button></span></header>'
         + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
-        + assigneeChips(task)
+        + assigneeChips(task) + ccLine(task, true)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
-        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main"><div class="st-person-head"><b>' + esc(a.name.replace(/^DNG\./, '')) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '') + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
+        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
     }).join('') : '<p class="st-empty">' + (createdFilter === 'lead' ? 'Trưởng Bầy chưa giao việc nào.' : 'Chưa có việc nào được giao.') + '</p>';
   }
@@ -188,7 +225,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
   function drawManage() {
     manageBox.hidden = !['new', 'assigned'].includes(view) || !data?.canAssign;
     if (manageBox.hidden || !data) return;
-    if (!formReady) { manageBox.innerHTML = '<div class="st-new-wrap"><h4>Giao việc mới</h4>' + formHtml() + '</div><div class="st-assigned-wrap"><h4>Việc đã giao <span class="st-count"></span></h4><div class="st-filter" hidden></div><div class="st-created"></div></div>'; formReady = true; }
+    if (!formReady) { manageBox.innerHTML = '<div class="st-new-wrap"><h4>Giao việc mới</h4>' + formHtml() + '</div><div class="st-assigned-wrap"><h4>Việc đã giao <span class="st-count"></span></h4><div class="st-filter" hidden></div><div class="st-created"></div></div>'; formReady = true; syncCc(); }
     manageBox.querySelector('.st-new-wrap').hidden = view !== 'new';
     manageBox.querySelector('.st-assigned-wrap').hidden = view !== 'assigned';
     manageBox.querySelector('.st-count').textContent = data.created.length ? '· ' + data.created.length : '';
@@ -226,7 +263,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     fillThumbs();
     if (view === 'unread' || view === 'mine') {
       const ids = data.assigned.filter(t => !t.done_at && !t.seen_at && !seenSent.has(t.id)).map(t => t.id);
-      if (ids.length && root.closest('dialog')?.open) { ids.forEach(id => seenSent.add(id)); api('POST', { action: 'task-seen', task_ids: ids }).catch(() => ids.forEach(id => seenSent.delete(id))).finally(onChange); }
+      const ccIds = (data.cc || []).filter(t => !t.seen_at && !seenSent.has(t.id)).map(t => t.id), all = [...ids, ...ccIds];
+      if (all.length && root.closest('dialog')?.open) { all.forEach(id => seenSent.add(id)); api('POST', { action: 'task-seen', task_ids: ids, cc_ids: ccIds }).catch(() => all.forEach(id => seenSent.delete(id))).finally(onChange); }
     }
   }
 
@@ -261,6 +299,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
 
   root.addEventListener('change', event => {
     if (event.target.name === 'scope') root.querySelector('.st-people').hidden = event.target.value !== 'person';
+    if (['scope', 'team', 'person', 'cc'].includes(event.target.name)) syncCc();
     if (event.target.matches('[data-attach-file]')) {
       const box = event.target.closest('[data-attach]'), k = box.dataset.attach, status = statusFor(box);
       if (status) status.textContent = '';
@@ -276,6 +315,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     const article = event.target.closest('[data-task]'), created = event.target.closest('[data-created]');
     const toggle = event.target.closest('[data-thread-toggle]');
     if (toggle) { const k = toggle.dataset.threadToggle; if (openThreads.has(k)) { openThreads.delete(k); draw(); } else { openThreads.add(k); draw(); loadThread(k); } onChange(); return; }
+    if (event.target.closest('[data-cc-expand]')) { expanded.add(event.target.closest('[data-cc-task]').dataset.ccTask); draw(); return; }
     const attachBox = event.target.closest('[data-attach]');
     if (attachBox && event.target.closest('[data-attach-link]')) {
       const value = prompt('Dán link cần đính kèm (http/https):'); if (!value) return;
@@ -339,7 +379,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     }
     if (form.classList.contains('st-done')) { const id = form.closest('[data-task]').dataset.task; if (await act({ action: 'task-done', task_id: id, note: form.querySelector('input').value }, form.querySelector('button'))) { doneOpen.delete(id); drafts.delete('done:' + id); } return; }
     const fd = new FormData(form), msg = form.querySelector('.st-msg'), button = form.querySelector('[type=submit]');
-    const payload = { action: 'task-create', title: fd.get('title'), body: fd.get('body'), due_date: fd.get('due_date') || null, due_time: fd.get('due_time') || null, scope: fd.get('scope'), team: Number(fd.get('team')) || null, assignee_ids: fd.getAll('person') };
+    const payload = { action: 'task-create', title: fd.get('title'), body: fd.get('body'), due_date: fd.get('due_date') || null, due_time: fd.get('due_time') || null, scope: fd.get('scope'), team: Number(fd.get('team')) || null, assignee_ids: fd.getAll('person'), cc_ids: fd.getAll('cc') };
     if (payload.scope === 'person' && !payload.assignee_ids.length) { msg.textContent = 'Chọn ít nhất 1 nhân sự.'; return; }
     if (payload.due_time && !payload.due_date) { msg.textContent = 'Chọn ngày hạn trước khi chọn giờ hạn.'; return; }
     if (payload.due_time && payload.due_date === data.today && payload.due_time <= vnClock()) { msg.textContent = 'Giờ hạn hôm nay đã qua, chọn giờ muộn hơn.'; return; }
@@ -348,8 +388,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {} }) {
     try {
       const attachments = await uploadAll('new', msg); msg.textContent = 'Đang giao việc…';
       const result = await api('POST', { ...payload, attachments, request_id: requestId });
-      attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; lastPayload = ''; requestId = crypto.randomUUID();
-      msg.textContent = 'Đã giao cho ' + result.assigned + ' nhân sự. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
+      attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; form.querySelector('.st-cc').open = false; syncCc(); lastPayload = ''; requestId = crypto.randomUUID();
+      msg.textContent = 'Đã giao cho ' + result.assigned + ' nhân sự' + (result.cc ? ', Cc ' + result.cc + ' người' : '') + '. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
     } catch (error) { msg.textContent = error.message + ' Nội dung vẫn được giữ để thử lại.'; }
     finally { button.disabled = false; }
   });
