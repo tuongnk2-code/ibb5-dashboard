@@ -144,8 +144,7 @@
 .zm-gl-hub.on{box-shadow:0 0 14px #ffffff33}
 .zm-gl-icon{pointer-events:none;font-size:22px;filter:drop-shadow(0 0 6px #000)}
 .zm-gl-zone{pointer-events:none;font-size:11px;font-weight:900;letter-spacing:2px;opacity:.9}.zm-gl-zone.g{color:#34d399}.zm-gl-zone.o{color:#fb923c}
-.zm-gl-title{pointer-events:none;font-size:18px;font-weight:900;color:#8ec5ff;text-shadow:0 0 10px #3d86e0;white-space:nowrap}
-.zm-gl-labels .zm-gl-tag,.zm-gl-labels .zm-gl-hub,.zm-gl-labels .zm-gl-icon,.zm-gl-labels .zm-gl-title,.zm-gl-labels .zm-gl-zone{transform:scale(var(--zs,1))}
+.zm-gl-labels .zm-gl-tag,.zm-gl-labels .zm-gl-hub,.zm-gl-labels .zm-gl-icon,.zm-gl-labels .zm-gl-zone{transform:scale(var(--zs,1))}
 .zm-gl-tag{transform-origin:center bottom}
 .zm-gl-tag em.task{background:#fbbf24;color:#1b1b1b}.zm-gl-tag em.task.late{background:#ff6b6b;color:#fff}
 

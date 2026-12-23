@@ -121,7 +121,6 @@ export function createOfficeGL(host, { onDesk } = {}) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(W * 0.55, 3.2, 0.2), mat(0x1c2a40, { roughness: 0.9 }));
     back.position.set(0, 1.6, -D / 2 - 0.15); back.receiveShadow = true; room.add(back);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.55, 0.06, 0.08), glow(0x8ec5ff, { opacity: 0.9 })); strip.position.set(0, 3.2, -D / 2 - 0.02); room.add(strip);
-    room.add(label('AI ZALO MAPS · IBB5', 'zm-gl-title', new THREE.Vector3(0, 3.55, -D / 2)));
     // cây xanh 2 góc
     for (const [x, z] of [[W / 2 - 1, -D / 2 + 1], [-W / 2 + 1, D / 2 - 1]]) {
       room.add(boxMesh(0.6, 0.5, 0.6, mat(0x8b5e3c), x, 0.25, z));

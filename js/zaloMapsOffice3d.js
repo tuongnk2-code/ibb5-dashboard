@@ -205,8 +205,6 @@ export function office3d(desks, stateOf, chan = null) {
     out += poly([[0.02, y1, 1.4], [0.02, y2, 1.4], [0.02, y2, 3.6], [0.02, y1, 3.6]], '#0b1a2e', 'stroke="#4b6a92" stroke-width="2"');
     out += poly([[0.03, y1 + 0.3, 3.0], [0.03, y1 + 1.4, 3.4], [0.03, y1 + 1.4, 3.2], [0.03, y1 + 0.3, 2.8]], '#8ec5ff2e');
   }
-  const [nx, ny] = P(x0, 0.02, 4.15);
-  out += `<text x="${nx}" y="${ny}" font-size="16" font-weight="900" fill="#8ec5ff" filter="url(#zm3-glow)" transform="skewY(30 ${nx} ${ny})">AI ZALO MAPS · IBB5</text>`;
   // cây xanh 2 góc
   for (const [qx, qy] of [[W - 1.0, 0.6], [0.7, D - 0.8]]) {
     out += box(qx - 0.3, qy - 0.3, 0, 0.6, 0.6, 0.5, '#8b5e3c', '#6d4a2f', '#7b5435');
