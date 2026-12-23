@@ -249,3 +249,6 @@
 .zm-gate ol{list-style:none;margin:0 0 6px;padding:0;counter-reset:g}.zm-gate li{counter-increment:g;display:flex;justify-content:space-between;gap:8px;padding:4px 8px;margin-bottom:3px;border-radius:7px;background:#ffffff12;border-left:3px solid #64748b}
 .zm-gate li span::before{content:counter(g) '. '}.zm-gate li.ok{border-color:#22c55e}.zm-gate li.bad{border-color:#ff6b6b;background:#ff6b6b26}
 .zm-gate .r{display:flex;gap:6px;padding:2px 0;font-size:11px}.zm-gate .r i{margin-left:auto;font-style:normal;color:#86efac}.zm-gate .r:is(.return,.alert) i{color:#ff9b9b}
+/* Bot AI Trưởng phòng: nhãn vàng kim */
+.zm-gl-tag.boss span{background:linear-gradient(135deg,#3a2a05f0,#1a1405f0);border-color:#ffd166;color:#ffe7a3;font-size:12.5px;padding:3px 11px;box-shadow:0 0 12px #ffd16666}
+.zm-gl-tag.boss span::before{content:'\1F451';margin-right:2px}

@@ -130,11 +130,13 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
 
   // Robot AI theo mẫu: thân trắng bóng, viền xanh, mặt kính đen mắt sáng, tai nghe có mic, ngực có đèn trạng thái
   // lit: đèn việc (workLight) – máy tắt nhưng đang có việc/data thì robot vẫn sáng, chỉ không vẫy tay
-  function robot(state, scale, lit) {
+  // boss = robot Trưởng phòng: viền vàng kim, vương miện, áo choàng, huy hiệu ngôi sao (to nhất phòng)
+  function robot(state, scale, lit, boss) {
     const idleOff = state === 'off' || state === 'none', off = idleOff && !lit;
     const g = new THREE.Group(), sc = idleOff && lit ? hex(lit.color).getHex() : STATE_COL[state] || STATE_COL.idle;
     const white = mat(off ? 0xb9c3d1 : 0xf5f8ff, { roughness: 0.3, metalness: 0.05 });
-    const blue = mat(off ? 0x5d7598 : 0x2f7df6, { roughness: 0.3, metalness: 0.25, emissive: hex(0x2f7df6), emissiveIntensity: off ? 0 : 0.18 });
+    const blue = boss ? mat(off ? 0x9c8a55 : 0xf5b301, { roughness: 0.22, metalness: 0.85, emissive: hex(0xffb020), emissiveIntensity: off ? 0.05 : 0.28 })
+      : mat(off ? 0x5d7598 : 0x2f7df6, { roughness: 0.3, metalness: 0.25, emissive: hex(0x2f7df6), emissiveIntensity: off ? 0 : 0.18 });
     const dark = new THREE.MeshPhysicalMaterial({ color: 0x0a1220, roughness: 0.12, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
     const eyeM = glow(off ? 0x5a6678 : 0x67e8ff);
     const add = (geo, m, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
@@ -168,6 +170,28 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     add(new THREE.TorusGeometry(0.41, 0.028, 8, 36, Math.PI), blue, 0, 0, 0, head);
     const mic = add(new THREE.CapsuleGeometry(0.012, 0.26, 4, 6), blue, -0.33, -0.13, 0.17, head); mic.rotation.set(0, -0.7, 1.25);
     add(new THREE.SphereGeometry(0.03, 10, 8), glow(0x67e8ff), -0.2, -0.17, 0.36, head);
+    if (boss) {
+      const gold = blue, gem = glow(0xff4d6d), gemB = glow(0x67e8ff);
+      // vương miện: đai vàng + 5 chóp, mỗi chóp gắn ngọc
+      const crown = new THREE.Group(); crown.position.y = 0.3; head.add(crown);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.1, 32, 1, true), gold); band.material.side = THREE.DoubleSide; crown.add(band);
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2 + Math.PI / 2, x = Math.cos(a) * 0.25, z = Math.sin(a) * 0.25;
+        add(new THREE.ConeGeometry(0.05, 0.16, 12), gold, x, 0.12, z, crown);
+        add(new THREE.SphereGeometry(0.03, 12, 10), i === 0 ? gem : gemB, x, 0.21, z, crown);
+      }
+      add(new THREE.SphereGeometry(0.045, 14, 10), gem, 0, 0.02, 0.27, crown);
+      // cầu vai vàng
+      for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), gold, sx * 0.35, 1.04, 0).scale.set(1.1, 0.7, 1);
+      // áo choàng xanh navy viền vàng sau lưng
+      const capeGeo = new THREE.CylinderGeometry(0.34, 0.56, 1.05, 32, 1, true, Math.PI * 0.62, Math.PI * 0.76);
+      const cape = new THREE.Mesh(capeGeo, mat(off ? 0x45506a : 0x1e3a8a, { roughness: 0.6, side: THREE.DoubleSide, emissive: hex(0x1e3a8a), emissiveIntensity: off ? 0 : 0.15 }));
+      cape.position.y = 0.55; cape.castShadow = true; g.add(cape);
+      const hem = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.02, 6, 48, Math.PI * 0.76), gold); hem.rotation.set(Math.PI / 2, 0, Math.PI * 0.12); hem.position.y = 0.03; g.add(hem);
+      // huy hiệu ngôi sao trên ngực (thay vòng ngực)
+      const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      add(new THREE.ExtrudeGeometry(star, { depth: 0.025, bevelEnabled: false }), gold, 0, 0.72, 0.245);
+    }
     // vòng sàn theo trạng thái
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 48), glow(sc, { opacity: off ? 0.25 : 0.85, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
@@ -185,16 +209,21 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
 
   // Mỗi nhân sự = 1 robot AI mang tên acc (không còn bàn làm việc)
   function desk(it, state) {
-    const g = new THREE.Group(), k = it.big ? 1.75 : 1.4, sc = STATE_COL[state] || STATE_COL.idle;
+    const g = new THREE.Group(), k = it.big ? 2.5 : 1.4, sc = STATE_COL[state] || STATE_COL.idle, lift = it.big ? 0.32 : 0;
     g.position.set(it.x, 0, it.z);
-    const bot = robot(state, k, it.lit); bot.rotation.y = it.rot || 0; g.add(bot); anim.push(bot);
+    if (it.big) {   // bệ vàng 2 tầng cho Trưởng phòng
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.18, 64), mat(0x1a2536, { metalness: 0.6, roughness: 0.3 })); p1.position.y = 0.09; p1.receiveShadow = p1.castShadow = true; g.add(p1);
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.14, 64), mat(0xf5b301, { metalness: 0.85, roughness: 0.25, emissive: hex(0xffb020), emissiveIntensity: 0.25 })); p2.position.y = 0.25; p2.receiveShadow = true; g.add(p2);
+      const gl2 = new THREE.PointLight(0xffd166, 2.2, 6); gl2.position.set(0, 3.2, 1.2); g.add(gl2);
+    }
+    const bot = robot(state, k, it.lit, it.big); bot.rotation.y = it.rot || 0; if (lift) { bot.position.y = lift; bot.userData.y = lift; } g.add(bot); anim.push(bot);
     if (state === 'scan' || state === 'warn') { const pl = new THREE.PointLight(sc, 1.4, 3.5); pl.position.set(0, 1.2, 0.6); g.add(pl); }
-    if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 64), glow(0x34d399, { opacity: 0.7, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
+    if (it.big) { const r = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.86, 64), glow(0xffd166, { opacity: 0.85, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.03; g.add(r); }
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
     const dot = '#' + sc.toString(16).padStart(6, '0');
     const nosync = it.d.sync && !it.d.sync.ok ? `<em class="late" title="${(it.d.sync.miss || []).join(' · ')}">⚠ chưa đồng bộ</em>` : '';
     const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : it.data ? `<em class="data">📥 ${it.data} data</em>` : '';
-    const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (it.lit ? ' lit' : state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15, 0));
+    const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (it.big ? ' boss' : '') + (it.lit ? ' lit' : state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15 + lift + (it.big ? 0.35 : 0), 0));
     lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name, ...(it.lit?.why || [])].filter(Boolean).join(' · ');
     if (it.lit) lb.element.style.setProperty('--lit', it.lit.color);
     g.add(lb);
