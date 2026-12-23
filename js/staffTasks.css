@@ -147,11 +147,10 @@
 .rc-dialog .st-root .st-plan-period button[aria-pressed="true"]{background:#fff3e0;border-color:#f47a20;color:#b54410}
 .st-plan-dates{display:inline-flex;align-items:center;gap:6px}
 .st-form .st-plan-goals label{display:inline-flex;align-items:center;gap:6px}
-.st-form .st-plan input[type=number]{width:84px}
+.st-form .st-plan input[type=number]{width:84px}.st-form .st-plan-row input[type=number]{width:110px}
 .st-plan-channels{display:grid;gap:6px;justify-items:start}
 [data-channels]{display:grid;gap:6px}
 .st-plan-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.rc-dialog .st-root .st-plan-row button{padding:3px 10px;background:#fff;color:#c8202d;border-color:#f1b9bd;font-size:16px}
 .st-plan-own summary{cursor:pointer;color:#0b63c4;font-weight:700}
 .st-own-grid{display:grid;justify-content:start;grid-template-columns:minmax(80px,auto) repeat(var(--n),minmax(64px,110px));gap:5px 8px;align-items:center;margin-top:8px}
 .st-own-grid small{color:#5b7697;font-weight:700}
@@ -163,3 +162,10 @@
 .st-goal em{display:block;height:100%;border-radius:6px;background:#f47a20}
 .st-goal.st-goal-ok b{color:#17803d}.st-goal.st-goal-ok em{background:#2fa35b}
 @media (max-width:560px){.st-plan-period>b,.st-plan-goals>b{min-width:100%}.st-plan-dates input{min-width:0;flex:1}.st-plan-dates{width:100%}.st-plan-row select{flex:1 1 40%;min-width:0}}
+/* Ô cập nhật kết quả và % hoàn thành */
+.st-overall{grid-column:1/-1;font-size:13px;color:#24486c}.st-overall b{font-size:15px;color:#b54410}.st-overall.st-goal-ok b{color:#17803d}
+.st-goal{align-items:center}.st-goal-num{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.st-goal-num input::placeholder{font-weight:400}.st-goal-num input{width:86px;box-sizing:border-box;padding:3px 7px;border:1px solid #bed2ec;border-radius:7px;background:#fff;font:inherit;font-size:13px;font-weight:700;text-align:right}
+.st-goal-num input.st-saved{border-color:#2fa35b}
+.st-goals{align-items:end;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
+@media (max-width:560px){.st-person:has(.st-goals){grid-template-columns:minmax(0,1fr)}.st-person:has(.st-goals) .st-person-acts{justify-content:flex-start}.st-goal-num input{font-size:16px;width:92px;padding:5px 8px}}

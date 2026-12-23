@@ -1,7 +1,7 @@
 import { getSession } from './auth.js';
 import { taskProgress, isOverdue, dueLabel, vnClock, TASK_SCOPE_LABEL, TASK_FILE_ACCEPT, TASK_ATTACHMENT_MAX, validateTaskFile, normalizeLink, isTaskImage } from './staffTaskModel.js';
 import { DOCUMENT_TYPES } from './channelDocumentModel.js';
-import { PLAN_CHANNELS, PLAN_KINDS, PLAN_MAX_TARGETS, planPeriod, defaultPeriod, planTitle, planRange, targetLabel, targetsOf, planCounter } from './staffPlanModel.js';
+import { PLAN_CHANNELS, planPeriod, defaultPeriod, planTitle, planRange, targetLabel, targetsOf, planCounter, donePercent, planPercent, validateResults } from './staffPlanModel.js';
 import './staffTasks.css';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -137,33 +137,55 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   }
   const personHead = a => '<div class="st-person-head"><b>' + esc(shortAcc(a.name)) + '</b><span class="st-team">Bầy ' + esc(a.team ?? '—') + '</span><span class="st-state ' + (a.done_at ? 'st-ok' : a.seen_at ? '' : 'st-wait') + '">' + (a.done_at ? '✓ Đã xong ' + time(a.done_at) : a.seen_at ? 'Đã xem, đang làm' : 'Chưa xem') + '</span></div>' + (a.done_note ? '<div class="st-person-note">' + rich(a.done_note) + '</div>' : '');
 
-  // Kế hoạch theo kỳ: mỗi chỉ tiêu là một thanh "đạt/giao", tự đếm từ HĐ trên dashboard.
+  // Kế hoạch theo kỳ: chỉ tiêu HĐ là thanh "đạt/giao" tự đếm từ dashboard; số lượng theo kênh có ô để người được giao cập nhật kết quả.
   let counter = null;
   const planTag = task => task.plan ? '<span class="st-plan-tag">🗓 Kế hoạch ' + planRange(task.plan) + '</span>' : '';
-  function planBars(plan, targets, acc) {
-    if (!targets.length) return '';
-    counter ||= planCounter(getContracts() || {});
-    return '<div class="st-goals">' + targets.map(t => {
-      const got = counter(acc, plan, t), pct = got === null ? 0 : Math.min(100, Math.round(got / t.n * 100));
-      return '<div class="st-goal' + (got !== null && got >= t.n ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><b>' + (got === null ? '—' : got) + '/' + t.n + ' HĐ</b><i><em style="width:' + pct + '%"></em></i></div>';
+  // rows: {t, need, got}; edit = hiện ô nhập kết quả cho mục theo kênh. got rỗng ('') = chưa cập nhật, tính là 0.
+  function goalsHtml(goalKey, rows, edit) {
+    if (!rows.length) return '';
+    const all = planPercent(rows);
+    return '<div class="st-goals" data-goals="' + esc(goalKey) + '"><div class="st-overall' + (all === 100 ? ' st-goal-ok' : '') + '"><span>Hoàn thành</span> <b class="st-pct">' + (all === null ? '—' : all + '%') + '</b></div>' + rows.map(({ t, need, got }) => {
+      const pct = donePercent(need, got), qty = t.kind === 'qty', input = edit && qty;
+      return '<div class="st-goal' + (pct >= 100 ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><span class="st-goal-num">'
+        + (input ? '<input type="number" min="0" max="9999" inputmode="numeric" data-result="' + esc(t.channel) + '" value="' + esc(edit[t.channel] ?? '') + '" placeholder="Kết quả" aria-label="Kết quả ' + esc(t.channel) + '">' : '')
+        + '<b class="st-pct">' + (input ? '' : got === null ? '—' : got) + '/' + need + (qty ? '' : ' HĐ') + (pct === null ? '' : ' · ' + pct + '%') + '</b></span><i><em style="width:' + Math.min(100, pct || 0) + '%"></em></i></div>';
     }).join('') + '</div>';
   }
+  const gotOf = (task, t, acc, results) => t.kind === 'qty' ? results?.[t.channel] ?? 0 : (counter ||= planCounter(getContracts() || {}))(acc, task.plan, t);
+  const personGoals = (task, id, targets, acc, results, edit) => goalsHtml(task.id + ':' + id, targets.map(t => ({ t, need: t.n, got: gotOf(task, t, acc, results) })), edit && (results || {}));
+  const mineGoals = task => task.plan ? personGoals(task, 'me', task.plan.targets, data.myAcc, task.results, true) : '';
+  const assigneeGoals = (task, a) => task.plan ? personGoals(task, a.assignee_id, targetsOf(task.plan, a.assignee_id), a.acc, a.results, true) : '';
   // Tổng cả nhóm nhận kế hoạch, cho người giao xem nhanh.
-  function planTotals(task) {
-    if (!task.plan?.targets.length) return '';
-    counter ||= planCounter(getContracts() || {});
-    return '<div class="st-goals">' + task.plan.targets.map((t, i) => {
-      const own = task.assignees.map(a => ({ a, n: t.by?.[a.assignee_id] ?? t.n })).filter(x => x.n > 0), need = own.reduce((s, x) => s + x.n, 0);
-      const list = own.map(x => counter(x.a.acc, task.plan, t)), got = list.includes(null) ? null : list.reduce((s, x) => s + x, 0);
-      return '<div class="st-goal' + (got !== null && got >= need ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><b>' + (got === null ? '—' : got) + '/' + need + ' HĐ</b><i><em style="width:' + (got === null ? 0 : Math.min(100, Math.round(got / need * 100))) + '%"></em></i></div>';
-    }).join('') + '</div>';
+  const planTotals = task => !task.plan ? '' : goalsHtml(task.id + ':all', task.plan.targets.map(t => {
+    const own = task.assignees.map(a => ({ a, n: t.by?.[a.assignee_id] ?? t.n })).filter(x => x.n > 0), list = own.map(x => gotOf(task, t, x.a.acc, x.a.results));
+    return { t, need: own.reduce((s, x) => s + x.n, 0), got: list.includes(null) ? null : list.reduce((s, n) => s + n, 0) };
+  }), false);
+  // Cập nhật số và thanh % tại chỗ, không vẽ lại ô đang gõ.
+  function paintGoals(goalKey, html) {
+    const box = root.querySelector('[data-goals="' + CSS.escape(goalKey) + '"]'); if (!box) return;
+    const next = document.createElement('div'); next.innerHTML = html;
+    for (const [selector, copy] of [['.st-overall,.st-goal', (a, b) => { a.className = b.className; }], ['.st-pct', (a, b) => { a.textContent = b.textContent; }], ['em', (a, b) => { a.style.width = b.style.width; }]]) {
+      const fresh = next.querySelectorAll(selector); box.querySelectorAll(selector).forEach((el, i) => fresh[i] && copy(el, fresh[i]));
+    }
+  }
+  let saving = Promise.resolve();
+  function saveResult(input) {
+    const box = input.closest('[data-goals]'), [taskId, who] = box.dataset.goals.split(':'), mine = who === 'me';
+    const task = (mine ? data.assigned : data.created).find(t => t.id === taskId), person = mine ? task : task?.assignees.find(a => a.assignee_id === who); if (!person) return;
+    let results;
+    try { input.setCustomValidity(''); if (input.validity.badInput) throw Error('Kết quả phải là số nguyên.'); results = validateResults(mine ? task.plan : { ...task.plan, targets: targetsOf(task.plan, who) }, who, Object.fromEntries([...box.querySelectorAll('[data-result]')].map(i => [i.dataset.result, i.value]))); }
+    catch (error) { input.setCustomValidity(error.message); input.reportValidity(); return; }
+    person.results = results;
+    paintGoals(box.dataset.goals, mine ? mineGoals(task) : assigneeGoals(task, person)); if (!mine) paintGoals(taskId + ':all', planTotals(task));
+    input.classList.remove('st-saved');
+    saving = saving.then(() => api('POST', { action: 'task-result', task_id: taskId, ...(mine ? {} : { assignee_id: who }), results })).then(() => input.classList.add('st-saved')).catch(error => { alert('Chưa lưu được kết quả: ' + error.message); lastJson = ''; load(); });
   }
 
   function card(task, done) {
     const overdue = !done && isOverdue(task, data.today), k = key(task.id);
     return '<article class="st-task' + (overdue ? ' st-overdue' : '') + ((!done && !task.seen_at) || task.unread_replies ? ' st-new' : '') + '" data-task="' + esc(task.id) + '">'
       + '<header><strong>' + esc(task.title) + '</strong>' + (task.due_date ? '<span class="st-due">' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) + '</span>' : '') + '</header>'
-      + planTag(task) + (task.plan ? planBars(task.plan, task.plan.targets, data.myAcc) : '')
+      + planTag(task) + mineGoals(task)
       + (task.body ? '<p>' + rich(task.body) + '</p>' : '') + filesHtml(task.attachments, task.id)
       + ccLine(task)
       + '<small>Giao bởi ' + esc(task.from) + ' · ' + time(task.created_at) + (done ? ' · Đã xong ' + time(task.done_at) : '') + '</small>'
@@ -205,12 +227,12 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   }
 
   // ---- Phần kế hoạch trong mẫu giao việc ----
-  const channelRow = () => '<div class="st-plan-row" data-target><select data-t-channel aria-label="Kênh bán"><option value="">Chọn kênh bán…</option>' + PLAN_CHANNELS.map(c => '<option>' + esc(c) + '</option>').join('') + '</select><select data-t-kind aria-label="Loại số">' + Object.entries(PLAN_KINDS).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select><input type="number" data-t-n min="0" max="999" inputmode="numeric" placeholder="Số HĐ" aria-label="Số HĐ"><button type="button" data-plan-remove aria-label="Bỏ kênh">×</button></div>';
+  const channelRow = () => '<div class="st-plan-row" data-target><select data-t-channel aria-label="Kênh bán"><option value="">Chọn kênh…</option>' + PLAN_CHANNELS.map(c => '<option>' + esc(c) + '</option>').join('') + '</select><input type="number" data-t-n min="0" max="999" inputmode="numeric" placeholder="Số lượng" aria-label="Số lượng"></div>';
   function planHtml() {
     return '<div class="st-wide st-plan" hidden><div class="st-plan-period"><b>Thời gian</b>' + [['2', '2 ngày'], ['3', '3 ngày'], ['week', 'Tuần này'], ['next', 'Tuần sau']].map(([k, v]) => '<button type="button" data-period="' + k + '" aria-pressed="false">' + v + '</button>').join('')
       + '<span class="st-plan-dates"><input type="date" name="plan_start" aria-label="Từ ngày"> → <input type="date" name="plan_end" min="' + data.today + '" aria-label="Đến ngày"></span></div>'
       + '<div class="st-plan-goals"><b>Cam kết số <small>mỗi người</small></b><label>Bán mới<input type="number" data-goal="sold" min="0" max="999" inputmode="numeric" placeholder="0"></label><label>Online<input type="number" data-goal="online" min="0" max="999" inputmode="numeric" placeholder="0"></label></div>'
-      + '<div class="st-plan-channels"><b>Theo kênh bán <small>mỗi người</small></b><div data-channels></div><button type="button" class="st-attach-btn" data-plan-add>＋ Thêm kênh bán</button></div>'
+      + '<div class="st-plan-channels"><b>Theo kênh bán <small>mỗi người</small></b><div data-channels>' + channelRow() + '</div><button type="button" class="st-attach-btn" data-plan-add>＋ Thêm kênh bán</button></div>'
       + '<details class="st-plan-own"><summary>Đặt số riêng cho từng người</summary><div data-own></div></details></div>';
   }
   const planForm = () => root.querySelector('.st-form'), isPlan = () => planForm()?.elements.kind.value === 'plan';
@@ -230,7 +252,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   function planTargets() {
     const f = planForm(), out = [];
     f.querySelectorAll('[data-goal]').forEach(i => out.push({ kind: i.dataset.goal, channel: '', n: i.value }));
-    f.querySelectorAll('[data-target]').forEach(r => { const channel = r.querySelector('[data-t-channel]').value; if (channel) out.push({ kind: r.querySelector('[data-t-kind]').value, channel, n: r.querySelector('[data-t-n]').value }); });
+    f.querySelectorAll('[data-target]').forEach(r => { const channel = r.querySelector('[data-t-channel]').value; if (channel) out.push({ kind: 'qty', channel, n: r.querySelector('[data-t-n]').value }); });
     return out;
   }
   // Bảng số riêng: để trống = dùng số chung. Giữ số đã gõ khi đổi người nhận hoặc đổi chỉ tiêu.
@@ -282,7 +304,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
         + assigneeChips(task) + ccLine(task, true)
         + '<small>' + esc(scope) + (task.due_date ? ' · ' + (overdue ? 'Quá hạn ' : 'Hạn ') + dueLabel(task) : '') + ' · Giao bởi ' + esc(task.from) + ' ' + time(task.created_at) + '</small>'
         // Plain rows (not a <table>), so the dashboard's table zoom/scroll wrappers never attach here.
-        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + (task.plan ? planBars(task.plan, targetsOf(task.plan, a.assignee_id), a.acc) : '') + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
+        + (expanded.has(task.id) ? '<div class="st-people-list">' + task.assignees.map(a => { const k = key(task.id, a.assignee_id); return '<div class="st-person' + (openThreads.has(k) ? ' st-open' : '') + '"><div class="st-person-main">' + personHead(a) + assigneeGoals(task, a) + '</div><div class="st-person-acts">' + (a.done_at ? '<button type="button" class="st-reopen-btn" data-person-undo="' + esc(a.assignee_id) + '">Mở lại</button>' : '<button type="button" class="st-done-btn" data-person-done="' + esc(a.assignee_id) + '">✓ Hoàn tất</button>') + replyButton(k, a.reply_count, a.unread) + '</div>' + (openThreads.has(k) ? threadHtml(k) : '') + '</div>'; }).join('') + '</div><div class="st-row">' + (task.assignees.some(a => !a.done_at) ? '<button type="button" class="st-done-btn" data-task-complete>✓ Hoàn tất việc</button>' : '') + '<button type="button" data-task-cancel>Hủy việc này</button></div>' : '')
         + '</article>';
     }).join('') : '<p class="st-empty">' + (createdFilter === 'lead' ? 'Trưởng Bầy chưa giao việc nào.' : 'Chưa có việc nào được giao.') + '</p>';
   }
@@ -337,7 +359,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
 
   async function load() {
     if (busy) { pending = true; return; } busy = true;
-    try { const next = await api('GET', { tasks: 'mine' }), json = JSON.stringify(next); data = next; if (json !== lastJson) { lastJson = json; draw(); } onChange(); for (const k of openThreads) loadThread(k, true); }
+    try { const next = await api('GET', { tasks: 'mine' }), json = JSON.stringify(next); if (document.activeElement?.dataset?.result) return; data = next; if (json !== lastJson) { lastJson = json; draw(); } onChange(); for (const k of openThreads) loadThread(k, true); }
     catch (error) { if (error.notReady) { data = null; root.hidden = true; } }
     finally { busy = false; if (pending) { pending = false; queueMicrotask(load); } }
   }
@@ -365,11 +387,12 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   }
 
   root.addEventListener('change', event => {
+    if (event.target.dataset.result) { saveResult(event.target); return; }
     if (event.target.name === 'scope') root.querySelector('.st-people').hidden = event.target.value !== 'person';
     if (['scope', 'team', 'person', 'cc'].includes(event.target.name)) syncCc();
     if (event.target.name === 'kind') syncKind();
     if (['plan_start', 'plan_end'].includes(event.target.name)) markPeriod();
-    if (['scope', 'team', 'person'].includes(event.target.name) || event.target.matches('[data-t-channel],[data-t-kind],[data-goal],[data-t-n]')) drawOwn();
+    if (['scope', 'team', 'person'].includes(event.target.name) || event.target.matches('[data-t-channel],[data-goal],[data-t-n]')) drawOwn();
     if (event.target.matches('[data-attach-file]')) {
       const box = event.target.closest('[data-attach]'), k = box.dataset.attach, status = statusFor(box);
       if (status) status.textContent = '';
@@ -380,7 +403,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
       drawComposer(k);
     }
   });
-  root.addEventListener('input', event => { if (event.target.dataset.ownKey) own.set(event.target.dataset.ownKey, event.target.value); });
+  root.addEventListener('input', event => { if (event.target.dataset.result) event.target.setCustomValidity(''); if (event.target.dataset.ownKey) own.set(event.target.dataset.ownKey, event.target.value); });
   root.addEventListener('toggle', event => { if (event.target.classList.contains('st-plan-own')) drawOwn(); }, true);
   const statusFor = el => el.closest('[data-thread]')?.querySelector('.st-msg') || el.closest('form')?.querySelector('.st-msg');
   root.addEventListener('click', event => {
@@ -389,8 +412,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
     if (toggle) { const k = toggle.dataset.threadToggle; if (openThreads.has(k)) { openThreads.delete(k); draw(); } else { openThreads.add(k); draw(); loadThread(k); } onChange(); return; }
     if (event.target.closest('[data-cc-expand]')) { expanded.add(event.target.closest('[data-cc-task]').dataset.ccTask); draw(); return; }
     const period = event.target.closest('[data-period]'); if (period) { setPeriod(period.dataset.period); return; }
-    if (event.target.closest('[data-plan-add]')) { const box = root.querySelector('[data-channels]'); if (box.children.length < PLAN_MAX_TARGETS - 2) box.insertAdjacentHTML('beforeend', channelRow()); return; }
-    if (event.target.closest('[data-plan-remove]')) { event.target.closest('[data-target]').remove(); drawOwn(); return; }
+    if (event.target.closest('[data-plan-add]')) { const box = root.querySelector('[data-channels]'); if (box.children.length < PLAN_CHANNELS.length) box.insertAdjacentHTML('beforeend', channelRow()); return; }
     const attachBox = event.target.closest('[data-attach]');
     if (attachBox && event.target.closest('[data-attach-link]')) {
       const value = prompt('Dán link cần đính kèm (http/https):'); if (!value) return;
@@ -458,7 +480,8 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
     const plan = fd.get('kind') === 'plan';
     if (plan) {
       payload.plan = planPayload(); payload.due_date = payload.due_time = null;
-      if ([...form.querySelectorAll('[data-target]')].some(r => !r.querySelector('[data-t-channel]').value && r.querySelector('[data-t-n]').value)) { msg.textContent = 'Có số kênh bán chưa chọn kênh.'; return; }
+      if ([...form.querySelectorAll('[data-target]')].some(r => !r.querySelector('[data-t-channel]').value && r.querySelector('[data-t-n]').value)) { msg.textContent = 'Có số lượng chưa chọn kênh.'; return; }
+      const blank = payload.plan.targets.find(t => t.kind === 'qty' && !t.n && !Object.values(t.by).some(Boolean)); if (blank) { msg.textContent = 'Nhập số lượng cho ' + blank.channel + '.'; return; }
     }
     if (payload.scope === 'person' && !payload.assignee_ids.length) { msg.textContent = 'Chọn ít nhất 1 nhân sự.'; return; }
     if (payload.due_time && !payload.due_date) { msg.textContent = 'Chọn ngày hạn trước khi chọn giờ hạn.'; return; }
@@ -469,7 +492,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
       const attachments = await uploadAll('new', msg); msg.textContent = 'Đang giao việc…';
       const result = await api('POST', { ...payload, attachments, request_id: requestId });
       attachQueue.delete('new'); drawComposer('new'); form.reset(); form.querySelector('.st-people').hidden = true; form.querySelector('.st-cc').open = false; syncCc(); lastPayload = '';
-      own.clear(); titleAuto = ''; form.querySelector('[data-channels]').innerHTML = ''; form.querySelector('.st-plan-own').open = false; form.elements.kind.value = plan ? 'plan' : 'task'; syncKind(); requestId = crypto.randomUUID();
+      own.clear(); titleAuto = ''; form.querySelector('[data-channels]').innerHTML = channelRow(); form.querySelector('.st-plan-own').open = false; form.elements.kind.value = plan ? 'plan' : 'task'; syncKind(); requestId = crypto.randomUUID();
       msg.textContent = (plan ? 'Đã giao kế hoạch cho ' : 'Đã giao cho ') + result.assigned + ' nhân sự' + (result.cc ? ', Cc ' + result.cc + ' người' : '') + '. Theo dõi ở tab Việc đã giao.'; lastJson = ''; await load();
     } catch (error) { msg.textContent = error.message + ' Nội dung vẫn được giữ để thử lại.'; }
     finally { button.disabled = false; }

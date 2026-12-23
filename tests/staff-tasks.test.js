@@ -139,6 +139,13 @@ test('API: create via RPC with scoped recipients, staff cannot assign, not-ready
     patched = []; caller = lead2; r = await call('POST', { action: 'task-done', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 200); assert.equal(patched[0].assignee, tien.id); assert.ok(patched[0].body.done_at); assert.match(patched[0].body.done_note, /Người giao/);
     caller = nam; r = await call('POST', { action: 'task-done', task_id: taskId, assignee_id: tien.id }); assert.equal(r.status, 403);
     caller = tien;
+    // Kết quả kế hoạch: người được giao tự nhập, người giao nhập thay; người khác và kênh ngoài kế hoạch bị từ chối.
+    const plainTask = taskRow; taskRow = { ...plainTask, plan: { ...period, targets: [{ kind: 'qty', channel: 'Demo', n: 10 }] } }; patched = [];
+    r = await call('POST', { action: 'task-result', task_id: taskId, results: { Demo: 7 } }); assert.equal(r.status, 200); assert.deepEqual(patched, [{ assignee: tien.id, body: { results: { Demo: 7 } } }]);
+    r = await call('POST', { action: 'task-result', task_id: taskId, results: { KHTN: 7 } }); assert.equal(r.status, 400);
+    r = await call('POST', { action: 'task-result', task_id: taskId, assignee_id: nam.id, results: { Demo: 1 } }); assert.equal(r.status, 403);
+    caller = lead2; r = await call('POST', { action: 'task-result', task_id: taskId, assignee_id: tien.id, results: { Demo: 8 } }); assert.equal(r.status, 200); assert.equal(patched[1].assignee, tien.id); assert.equal(patched.length, 2);
+    caller = tien; taskRow = plainTask; r = await call('POST', { action: 'task-result', task_id: taskId, results: { Demo: 7 } }); assert.equal(r.status, 409);
     taskRow = { ...taskRow, cancelled_at: '2026-12-12T00:00:00Z' }; r = await call('POST', { action: 'task-reply', task_id: taskId, body: 'x', request_id: randomUUID() }); assert.equal(r.status, 409);
     missing = true; r = await call('GET', undefined, { tasks: 'mine' }); assert.equal(r.status, 503); assert.equal(r.payload.ready, false);
   } finally { globalThis.fetch = oldFetch; }
