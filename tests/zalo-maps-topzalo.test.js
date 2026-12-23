@@ -27,6 +27,18 @@ test('Đọc dòng trò chuyện Top Zalo (như ảnh anh gửi)', () => {
   assert.ok(sameText('Khách vừa chia ...', 'Khách vừa chia sẻ ảnh'));
 });
 
+test('Thời gian bị tách rời và ký hiệu icon không bị ghi thành tin khách trả lời', () => {
+  const p = (...r) => parseTzRow(['Quốc Thắng-0397187813', ...r]);
+  for (const r of [['18', 'phút', 'Bạn: Hình ảnh'], ['\uec66', '5', 'giờ', 'Bạn: Hình ảnh'], ['giờ', 'Bạn:', 'Hình ảnh'], ['2', 'ngày', 'trước', '\uec66', 'Bạn: Hình ảnh']])
+    assert.deepEqual([p(...r).own, p(...r).preview], [true, 'Hình ảnh'], r.join('|'));
+  assert.equal(p('18', 'phút', 'Bạn: x').mins, 18); assert.equal(p('5', 'giờ', 'Bạn: x').mins, 300);
+  assert.equal(p('Bạn: Chào chị', '\uec66', '(Xin lỗi nếu làm phiền)').own, true);
+  assert.deepEqual(p('18', 'phút', 'cho hỏi giá', '3'), { phone: '0397187813', name: 'Quốc Thắng', preview: 'cho hỏi giá', own: false, mins: 18, unread: 3 });   // khách trả lời thật
+  assert.equal(p('2', '18', 'phút', 'alo').unread, 2);
+  assert.deepEqual([p('2', 'tuần', 'Bạn: x').mins, p('2 tháng', 'Bạn: x').own], [20160, true]);
+  for (const r of [['5', 'giờ'], ['ngày'], ['\uec66'], ['5', 'giờ', '\uec66']]) assert.equal(p(...r), null, r.join('|'));   // không đọc được tin → không ghi gì
+});
+
 test('Quyết định đồng bộ / phản hồi / đã xử lý', () => {
   const now = Date.parse('2026-12-16T10:00:00Z');
   const items = [
