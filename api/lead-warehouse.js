@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { requireManager,requireProfile } from './_supabaseAdmin.js';
 import { outreachIngest,outreachManager,deviceIngest } from './_outreach.js';
-import { telegramWebhook,deviceApi,zaloMapsUser } from './_zaloMaps.js';
+import { gateTick,telegramWebhook,deviceApi,zaloMapsUser } from './_zaloMaps.js';
 import { scriptsApi } from './_zaloMapsScripts.js';
 import { growthUser,growthPublic,growthLookupResult,growthCron } from './_growth.js';
 import { canUseDigitalWorker } from '../js/digitalWorkerAccess.js';
@@ -9,7 +9,7 @@ import { cleanWarehouseLead,warehouseIdentity,warehouseSearch,foldLead,LEAD_VERI
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 const checked=r=>{if(r.error)throw r.error;return r.data;};
 export function createWarehouseHandler(authenticate=requireManager){return async(req,res)=>{
- res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});const mode=req.query?.mode;if(mode==='outreach-ingest')return outreachIngest(req,res);if(mode==='tg')return telegramWebhook(req,res).catch(e=>{console.error('tg:',e.code||e.message);res.status(200).json({ok:false});});if(mode==='device')return deviceApi(req,res,{ingest:deviceIngest,growthLookup:growthLookupResult});if(mode==='gt')return growthPublic(req,res);if(mode==='gtick')return growthCron(req,res);
+ res.setHeader('Cache-Control','no-store');const fail=(status,error)=>res.status(status).json({error});const mode=req.query?.mode;if(mode==='outreach-ingest')return outreachIngest(req,res);if(mode==='tg')return telegramWebhook(req,res).catch(e=>{console.error('tg:',e.code||e.message);res.status(200).json({ok:false});});if(mode==='device')return deviceApi(req,res,{ingest:deviceIngest,growthLookup:growthLookupResult});if(mode==='gt')return growthPublic(req,res);if(mode==='gtick')return growthCron(req,res);if(mode==='gatetick')return growthCron(req,res,gateTick);
  try{
   // AI Zalo Maps + Tiếp cận Zalo: mọi nhân sự dùng được, dữ liệu lọc theo người trong từng hàm.
   // CTV chỉ XEM Nhân sự số: GET văn phòng/thống kê/địa bàn và trạng thái kênh; không thao tác, không danh sách khách.

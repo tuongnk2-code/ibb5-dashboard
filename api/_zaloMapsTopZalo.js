@@ -81,7 +81,7 @@ export async function topZaloSync(admin, dev, b, deps) {
       if (!ex) checked(await admin.from('outreach_campaigns').insert({ id, cc_id: null, tool: 'top_zalo', source: 'import', owner_id: pid, name: `Top Zalo tự đồng bộ ${dayVN().split('-').reverse().join('/')}`,
         segment: 'customer', is_test: false, started_at: now, phones_count: add.length, sent_success: add.length, created_by: 'Máy theo dõi Top Zalo', updated_at: now }));
       else checked(await admin.from('outreach_campaigns').update({ phones_count: (ex.phones_count || 0) + add.length, sent_success: (ex.phones_count || 0) + add.length, updated_at: now }).eq('id', id));
-      const ins = checked(await admin.from('outreach_contacts').insert(add.map(i => ({ campaign_id: id, phone: i.phone, name: i.name || null, status: 'sent', updated_at: now })))
+      const ins = checked(await admin.from('outreach_contacts').insert(add.map(i => ({ campaign_id: id, phone: i.phone, name: i.name || '', status: 'sent', updated_at: now })))
         .select('id,campaign_id,phone,name,status,reply_text,reply_count,first_reply_at,last_reply_at,handled_at'));
       res.synced = ins.length;
       await logEvent(admin, pid, 'import', `Tự đồng bộ ${ins.length} khách từ Top Zalo`);

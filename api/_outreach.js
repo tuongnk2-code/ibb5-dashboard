@@ -119,9 +119,9 @@ async function ingestCore(req, res, admin, ownerId, aiOverride) {
   const fail = (s, error) => res.status(s).json({ error });
   try {
     const body = req.body || {};
-    if (JSON.stringify(body).length > 2_000_000) return fail(400, 'Yêu cầu quá lớn.');
+    if (JSON.stringify(body).length > 4_000_000) return fail(400, 'Yêu cầu quá lớn.');
     const campaigns = Array.isArray(body.campaigns) ? body.campaigns : [], contacts = Array.isArray(body.contacts) ? body.contacts : [];
-    if (campaigns.length > 200 || contacts.length > 3000) return fail(400, 'Mỗi lượt tối đa 200 chiến dịch và 3.000 liên hệ.');
+    if (campaigns.length > 200 || contacts.length > 5000) return fail(400, 'Mỗi lượt tối đa 200 chiến dịch và 5.000 liên hệ.');
     const now = new Date().toISOString();
     const camps = campaigns.map(cleanCampaign).map(c => ({ ...c, owner_id: ownerId, updated_at: now }));
     const rows = []; const seen = new Set();

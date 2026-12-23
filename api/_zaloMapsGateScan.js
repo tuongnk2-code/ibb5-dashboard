@@ -9,7 +9,7 @@ import { PROVINCES } from '../js/growthProvinces.js';
 const checked = r => { if (r.error) throw r.error; return r.data; };
 export const RESCAN_VER = '3.9.4', MAX_REDO = 2;
 const vn = v => Number(String(v || '').replace(/\D/g, '')) || 0;
-const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+export const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const PROV = s => key(s).replace(/^(thanh pho|tinh|tp)\s+/, '');
 const key = s => toKey(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 

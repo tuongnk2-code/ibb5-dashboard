@@ -1,8 +1,8 @@
 {
- "version": "3.9.4",
+ "version": "3.9.5",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Bot Kiểm duyệt: quét thiếu thì máy tự quét lại đúng phần thiếu (tối đa 2 lần)",
- "publishedAt": "2026-12-23T03:49:33.713Z",
+ "notes": "Bot Kiểm duyệt tự đồng bộ lại số liệu chiến dịch khi lệch danh sách, không gửi lại tin",
+ "publishedAt": "2026-12-23T04:02:22.357Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -287,12 +287,12 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "3441e02118772429f1b17e5a9de5163afda082e604f85ea6eda833398b810847"
+   "sha256": "fb9c07f0f7f49cb294d035c7094f97abfc1620fa2c9401aed9a5d40ea5c384db"
   },
   {
    "path": "outreach.js",
-   "size": 34019,
-   "sha256": "0621709d679783c6fc97d0fa96c2cd5f79ef607a7c5d63ce78eeba8ff7c4f04c"
+   "size": 35838,
+   "sha256": "feeb5b8ffa35a5bb56e65b8daa778ff110f1b4841cbe13c254451c0f2d1b7622"
   },
   {
    "path": "remote-ui.js",
@@ -301,8 +301,8 @@
   },
   {
    "path": "remote.js",
-   "size": 30819,
-   "sha256": "4265783f99e27d992ce30216d95bc2e79bcdfe7f90c7aa95f494e6cc71ed98f9"
+   "size": 30982,
+   "sha256": "c77a33bcaebd1b6eb7ff3d4813ae4808da8309010bd356ae986f836ced49e5e6"
   },
   {
    "path": "scraper.js",

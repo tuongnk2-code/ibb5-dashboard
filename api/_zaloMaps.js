@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { tzJob, tzBotCommand, tzBotOf, tzBotLine } from './_zaloMapsTzBot.js';
+import { afterTick, tzFail } from './_zaloMapsGateAfter.js';
 import { gateCheck, gateManual, gateSummary, gateOffice, gateBlocklist } from './_zaloMapsGate.js';
 import { scanCheck, scanHold, rescanResult } from './_zaloMapsGateScan.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
@@ -72,6 +73,7 @@ export async function notifyManagers(admin, exceptId, text) {
   for (const b of bosses) if (b.id !== exceptId) await notifyProfile(admin, b.id, text).catch(() => false);
 }
 const gateDeps = { logEvent, notifyManagers, notifyProfile };
+export const gateTick = admin => afterTick(admin, gateDeps);
 async function logEvent(admin, profileId, kind, text) {
   await admin.from('zm_events').insert({ profile_id: profileId, kind: str(kind, 30), text: str(text, 500) });
 }
@@ -538,6 +540,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
           const line = await gateSummary(admin, pid, c.claimed_at, c.type === 'outreach' ? 'plan' : 'send');
           if (line) text += '\n\n' + line;
         }
+        if (c?.type === 'resync') text = '';          // bot tự đồng bộ lại: im lặng, lượt soát sau tự xét kết quả
         if (c?.type === 'rescan') text = await rescanResult(admin, pid, c, b.result, gateDeps);
         if (c && text && !(c.type === 'lookup' && c.args?.auto && b.result?.ok)) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
         if (c && ['plan', 'confirm', 'outreach'].includes(c.type) && b.result?.ok) await logEvent(admin, pid, c.type, str(text.split('\n')[0], 200));
@@ -586,7 +589,9 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
         return res.status(200).json({ ok: true });
       }
       case 'tzjob': return res.status(200).json(await tzJob(admin, dev, b, { checked, chatOf, gate: (n) => gateBlocklist(admin, pid, { stage: 'run', tool: 'top_zalo', total: n }, gateDeps) }));
-      case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS, gateManual }));
+      case 'tz':
+        try { return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS, gateManual })); }
+        catch (e) { await tzFail(admin, pid, gateDeps); throw e; }
       case 'ingest': return ingest(req, res, admin, pid);
       case 'lookup': return res.status(200).json(await growthLookup(admin, pid, b));
       default: return fail(400, 'Thao tác không hợp lệ.');

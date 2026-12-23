@@ -7,7 +7,7 @@ import { makeWorkbook, loadJobPlaces, dedupe } from './export.js';
 import { ALL_KEYWORDS } from './data/keywords.js';
 import { norm } from './util.js';
 import { DASHBOARD_URL, SUPABASE_URL, SUPABASE_ANON } from './config.js';
-import { templatesText, planOutreach, confirmOutreach, cancelOutreach, hasPendingOutreach, outreachSummary, setOutreachNotifier, setOutreachSync, syncDashboard, setOutreachDevice } from './outreach.js';
+import { templatesText, planOutreach, confirmOutreach, cancelOutreach, hasPendingOutreach, outreachSummary, setOutreachNotifier, setOutreachSync, syncDashboard, resyncOutreach, setOutreachDevice } from './outreach.js';
 
 const PENDING_TTL = 10 * 60 * 1000;      // lệnh /quet chờ xác nhận tối đa 10 phút
 const MAX_FILE = 3 * 1024 * 1024;        // gửi qua dashboard (Vercel) tối đa ~3 MB
@@ -173,6 +173,7 @@ async function run(type, args) {
       if (r.ok) await forgetSent(args.jobId);   // quét xong gửi lại bản đồ nhiệt với số liệu mới
       return { ok: !!r.ok, skip: !!r.skip, complete: !!r.complete, text: r.text || '' };
     }
+    case 'resync': return resyncOutreach(String(args.campaignId || ''));   // Bot Kiểm duyệt: đồng bộ lại số liệu, không gửi tin
     case 'focus':
       await H.focus();
       return { ok: true, text: 'Đã đưa các cửa sổ quét lên trước trên máy tính.' };

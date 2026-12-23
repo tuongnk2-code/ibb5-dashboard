@@ -212,13 +212,14 @@ export async function radarTick(admin, fetcher = fetch) {
   if (await staleSince(admin, 'growth_refresh_news') <= REFRESH_MS) return { skip: 'fresh' };
   return { found: await refreshNews(admin, fetcher) };
 }
-export async function growthCron(req, res) {
+export async function growthCron(req, res, run) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const admin = getSupabaseAdmin();
     const row = checked(await admin.from('growth_cron').select('secret').eq('singleton', true).maybeSingle());
     const got = String(req.headers['x-growth-secret'] || '');
     if (!row?.secret || got.length !== row.secret.length || sha(got) !== sha(row.secret)) return res.status(401).json({ error: 'unauthorized' });
+    if (run) return res.status(200).json(await run(admin));
     const radar = radarTick(admin).catch(e => { console.error('radar cron:', e.message); return { error: true }; });   // chạy song song, lỗi radar không chặn ca quét DN
     return res.status(200).json({ ...(await growthTick(admin)), radar: await radar });
   } catch (e) { console.error('growth cron:', e.message); return res.status(500).json({ error: 'tick failed' }); }

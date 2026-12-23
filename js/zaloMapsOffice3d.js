@@ -91,10 +91,23 @@ function scanView(r, live, rest) {
   const extra = ok ? `✓ Data quét đạt · đủ ${nf(r.passed)}/${nf(r.total)} ${u}` : redo ? `↻ Thiếu ${nf(r.blocked)}/${nf(r.total)} ${u} · đang quét lại lần ${r.over}/2` : `✕ Data quét chưa đạt · ${area ? 'sai địa bàn' : `thiếu ${nf(r.blocked)}/${nf(r.total)} ${u}`}`;
   return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
 }
+// Chốt 4 – trong và sau khi gửi: others = hạng mục đang lệch (1 đồng bộ · 2 khớp danh sách · 3 phản hồi 5/10/15 phút)
+function afterView(r, live, rest) {
+  const ok = r.result === 'pass', k = ok ? 0 : r.others, redo = r.result === 'redo', st = (i, good) => ({ s: k === i ? 'bad' : 'ok', v: k === i ? (redo ? 'đang xử lý' : 'lệch') : good });
+  const steps = [
+    { l: 'Đồng bộ dashboard', ...st(1, 'đủ') },
+    { l: 'Khớp danh sách', ...st(2, nf(r.total) + ' số') },
+    { l: 'Nhắc 5/10/15 phút', ...st(3, 'đúng mốc') },
+    { l: ok ? 'Đạt' : redo ? 'Tự xử lý' : r.result === 'alert' ? 'Nhắc nhân sự' : 'Chưa đạt', s: ok ? 'ok' : 'bad', v: ok ? (r.over ? `sau ${r.over} lần tự xử lý` : 'đạt ngay') : redo ? `lần ${r.over}/2` : r.result === 'alert' ? 'cập nhật máy' : 'đã báo TP' },
+  ];
+  const extra = ok ? '✓ Sau gửi: đồng bộ đủ, khớp danh sách' : (redo ? '↻ ' : '✕ ') + ['', 'Chưa đồng bộ', 'Lệch danh sách', 'Trễ nhắc phản hồi'][k] + (redo ? ` · đang tự xử lý lần ${r.over}/2` : r.result === 'alert' ? ' · chờ cập nhật máy' : ' · đã báo TP');
+  return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
+}
 // gate = officeData.gate → trạng thái trạm + 4 bước của lượt soát gần nhất (dữ liệu thật)
 export function gateView(gate, now = Date.now()) {
   const g = gate || {}, r = (g.recent || [])[0], live = !!r && now - Date.parse(r.created_at) < GATE_LIVE;
   if (r?.stage === 'scan') return scanView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
+  if (r?.stage === 'after') return afterView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
   const noList = r?.result === 'return' && !r.block_total;
   const steps = r ? [
     { l: r.source === 'import' ? 'Nạp data' : 'Quét data', s: 'ok', v: nf(r.total) + ' số' },
@@ -115,6 +128,7 @@ export function gateLinks(gate, now = Date.now()) {
   for (const r of gate?.recent || []) {
     if (now - Date.parse(r.created_at) >= GATE_LIVE || r.stage === 'manual') continue;
     const src = r.source === 'import' ? 'import' : 'maps', tool = r.tool === 'top_zalo' ? 'topzalo' : 'chotcare', put = (from, to, color, late) => out.set(from + to, out.get(from + to) || { from, to, color, late });
+    if (r.stage === 'after') { put(tool, 'gate', GATE.color, false); if (r.result === 'pass') put('gate', 'reply', GATE_PASS, false); else put('gate', tool, GATE_BACK, true); continue; }   // công cụ gửi → bot → Dashboard
     put(src, 'gate', GATE.color, false);
     if (r.stage === 'scan') { if (['redo', 'return'].includes(r.result)) put('gate', src, GATE_BACK, true); continue; }   // data chưa đạt: trả về trạm quét
     if (r.result === 'pass') { if (r.stage !== 'plan') put('gate', tool, GATE_PASS, false); } else put('gate', src, GATE_BACK, true);

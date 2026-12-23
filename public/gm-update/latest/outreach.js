@@ -373,6 +373,35 @@ export async function checkReplies() {
   } finally { watching = false; }
 }
 
+// ---------- Bot Kiểm duyệt yêu cầu đồng bộ lại ----------
+// Chỉ ĐỌC lại danh sách số của kịch bản trên Chốt Care rồi đẩy số liệu về dashboard. Không tạo, không chạy, không gửi tin nào.
+// Có campaignId: đúng chiến dịch đó; không có: mọi chiến dịch tạo trong 24 giờ qua.
+export async function resyncOutreach(campaignId) {
+  for (let i = 0; i < 30 && watching; i++) await new Promise(r => setTimeout(r, 1000));
+  if (watching) return { ok: false, text: 'Máy đang bận canh phản hồi.' };
+  watching = true;                                   // giữ chỗ để lượt canh phản hồi không ghi đè danh sách
+  try {
+    const st = await getState(), now = Date.now(), idOf = c => (c.tool === 'top_zalo' ? 'tz-' : 'cc-') + c.ccId;
+    const list = st.campaigns.filter(c => !c.foreign && (campaignId ? idOf(c) === campaignId : now - c.startedAt < 86400e3));
+    let added = 0;
+    for (const c of list) {
+      if (c.tool !== 'top_zalo' && !c.test) {
+        const d = await (await bgCc()).phones(c.ccId).catch(() => null);
+        const more = d && !d.__error ? (d.phones || []).filter(p => !Object.hasOwn(c.phones, p)) : [];
+        if (more.length) {                           // số thêm vào kịch bản sau khi chạy: ghi sổ chung (bot đối chiếu số chặn) rồi theo dõi phản hồi
+          await registry(more, true, idOf(c), 'chot_care');
+          for (const p of more) { c.phones[p] = null; if (!st.contacted[p]) st.contacted[p] = now; }
+          added += more.length;
+        }
+      }
+      c.ver = (c.ver || 0) + 1;
+    }
+    if (list.length) await setState(st);
+    const r = await syncDashboard();
+    return { ok: !!r.ok, found: list.length, added, text: '' };
+  } finally { watching = false; }
+}
+
 // ---------- Đẩy dữ liệu về IBB5 Dashboard ----------
 // Gửi chiến dịch chưa đồng bộ (vừa tạo / có phản hồi mới) và làm mới số liệu gửi của chiến dịch đang chạy mỗi 30 phút.
 // Lỗi mạng: giữ cờ chưa đồng bộ để lần canh sau gửi lại (dashboard ghi đè theo chiến dịch + SĐT nên gửi lại không nhân đôi).
