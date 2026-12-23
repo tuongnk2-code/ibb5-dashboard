@@ -154,6 +154,11 @@ async function activeDevice(admin, profileId) {
   const rows = checked(await admin.from('zm_devices').select('id,tool,last_seen,status,version').eq('profile_id', profileId).is('revoked_at', null).not('name', 'like', TZ_NAME + '%').order('last_seen', { ascending: false, nullsFirst: false }).limit(1));
   return rows[0] || null;
 }
+// Máy mới kết nối giữ công cụ gửi của máy GM Scanner dùng gần nhất (kể cả máy vừa gỡ); chưa có máy nào thì Chốt Care
+export async function lastTool(admin, profileId) {
+  const rows = checked(await admin.from('zm_devices').select('tool').eq('profile_id', profileId).not('name', 'like', TZ_NAME + '%').order('last_seen', { ascending: false, nullsFirst: false }).limit(1));
+  return Object.hasOwn(TOOLS, rows[0]?.tool) ? rows[0].tool : 'chot_care';
+}
 // GM Scanner từ bản này mới hiểu data trang tính (bản cũ sẽ lấy nhầm phiên quét Maps)
 export const SHEET_MIN_VER = '3.9.0';
 export const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
@@ -490,7 +495,7 @@ export async function zaloMapsUser(req, res, admin, caller) {
     if (n >= 3) return fail(400, 'Mỗi người tối đa 3 máy. Gỡ máy cũ trước khi thêm.');
     const key = 'zm_' + randomBytes(24).toString('base64url');
     const watch = b.kind === 'tz';
-    checked(await admin.from('zm_devices').insert({ profile_id: caller.id, name: watch ? `${TZ_NAME} ${new Date().toLocaleDateString('vi-VN')}` : (str(b.name, 60).replace(new RegExp('^' + TZ_NAME), '') || 'GM Scanner'), key_hash: sha(key), tool: watch ? 'top_zalo' : (Object.hasOwn(TOOLS, b.tool) ? b.tool : 'chot_care') }));
+    checked(await admin.from('zm_devices').insert({ profile_id: caller.id, name: watch ? `${TZ_NAME} ${new Date().toLocaleDateString('vi-VN')}` : (str(b.name, 60).replace(new RegExp('^' + TZ_NAME), '') || 'GM Scanner'), key_hash: sha(key), tool: watch ? 'top_zalo' : (Object.hasOwn(TOOLS, b.tool) ? b.tool : await lastTool(admin, caller.id)) }));
     await logEvent(admin, caller.id, 'device', watch ? 'Thêm máy theo dõi Top Zalo' : 'Thêm máy GM Scanner');
     return res.status(200).json({ key });
   }

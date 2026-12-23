@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tzFillArgs, botOnline, tzBotLine, tzJob, tzBotCommand, TZ_MAX_PHONES } from '../api/_zaloMapsTzBot.js';
-import { parseCommand, HELP } from '../api/_zaloMaps.js';
+import { parseCommand, HELP, lastTool } from '../api/_zaloMaps.js';
 
 const IMG = 'https://qqmhcjoqubimhmggbtme.supabase.co/storage/v1/object/sign/zm-script-images/a/b.jpg?token=x';
 
@@ -58,4 +58,22 @@ test('lệnh Telegram /chaytz, /dungtz được nhận', () => {
   assert.equal(parseCommand('/chaytz').known, true);
   assert.equal(parseCommand('/dungtz').known, true);
   assert.match(HELP, /\/chaytz/);
+});
+
+test('máy mới giữ công cụ gửi của máy GM Scanner dùng gần nhất', async () => {
+  const devices = [
+    { profile_id: 'p', name: 'GM Scanner 1', tool: 'chot_care', last_seen: '2026-12-20T00:00:00Z' },
+    { profile_id: 'p', name: 'GM Scanner 2', tool: 'top_zalo', last_seen: '2026-12-22T00:00:00Z', revoked_at: '2026-12-23T00:00:00Z' },
+    { profile_id: 'p', name: 'GM Scanner chưa dùng', tool: 'chot_care', last_seen: null },
+    { profile_id: 'q', name: 'GM Scanner', tool: 'chot_care', last_seen: '2026-12-23T00:00:00Z' },
+    { profile_id: 'q', name: 'Theo dõi Top Zalo 22/12', tool: 'top_zalo', last_seen: '2026-12-24T00:00:00Z' }
+  ];
+  const admin = { from: () => { let r = devices; const o = {
+    select: () => o, eq: (k, v) => { r = r.filter(x => x[k] === v); return o; },
+    not: (k, op, v) => { r = r.filter(x => !x[k].startsWith(v.replace('%', ''))); return o; },
+    order: (k, { ascending, nullsFirst }) => { assert.equal(ascending, false); assert.equal(nullsFirst, false); r = [...r].sort((a, b) => String(b[k] || '').localeCompare(String(a[k] || ''))); return o; },
+    limit: n => Promise.resolve({ data: r.slice(0, n), error: null }) }; return o; } };
+  assert.equal(await lastTool(admin, 'p'), 'top_zalo');    // máy dùng gần nhất, dù đã gỡ
+  assert.equal(await lastTool(admin, 'q'), 'chot_care');   // không tính máy theo dõi
+  assert.equal(await lastTool(admin, 'moi'), 'chot_care'); // chưa có máy nào
 });
