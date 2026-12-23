@@ -12,9 +12,9 @@ test('mobileOf restores the leading zero Excel drops', () => {
 });
 
 test('extractContacts reads phones anywhere and names from the name column', () => {
-  const buf = book([['STT', 'Họ và tên', 'Số điện thoại', 'Ghi chú'], [1, 'Quán A', 905000111, ''], [2, 'Shop B', '0905 000 222; 0386000333', ''], [3, 'Cty C', '02363812345', ''], [4, 'Trùng', '0905000111', '']]);
+  const buf = book([['STT', 'Họ và tên', 'Số điện thoại', 'Ghi chú'], [1, 'Quán A', 905000111, ''], [2, 'Shop B', '0905 000 222; 0900000017', ''], [3, 'Cty C', '02363812345', ''], [4, 'Trùng', '0905000111', '']]);
   const { contacts, landline } = extractContacts(buf);
-  assert.deepEqual(contacts.map(c => c.phone), ['0905000111', '0905000222', '0386000333']);
+  assert.deepEqual(contacts.map(c => c.phone), ['0905000111', '0905000222', '0900000017']);
   assert.equal(contacts[0].name, 'Quán A');
   assert.equal(landline, 1);
   const csv = Buffer.from('ten,sdt\nAnh Ba,0912345678\n');

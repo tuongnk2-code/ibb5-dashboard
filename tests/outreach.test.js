@@ -22,9 +22,9 @@ function fakeAdmin(existing = []) {
 const resMock = () => { const r = { code: 0, body: null, headers: {} }; r.setHeader = (k, v) => { r.headers[k] = v; }; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; return r; };
 
 test('cleanContact normalizes phone and rejects landlines', () => {
-  assert.equal(cleanContact({ ccId: 70300, phone: '+84905642245' }).phone, '0905642245');
+  assert.equal(cleanContact({ ccId: 70300, phone: '+84905000777' }).phone, '0905000777');
   assert.throws(() => cleanContact({ ccId: 70300, phone: '02363123456' }));
-  assert.equal(cleanContact({ ccId: 1, phone: '0905642245', mapsUrl: 'javascript:alert(1)' }).maps_url, '');
+  assert.equal(cleanContact({ ccId: 1, phone: '0905000777', mapsUrl: 'javascript:alert(1)' }).maps_url, '');
 });
 
 test('cleanCampaign requires segment and time', () => {
@@ -40,11 +40,11 @@ test('ingest rejects wrong key', async () => {
 });
 
 test('ingest keeps manager status and marks replies', async () => {
-  const admin = fakeAdmin([{ campaign_id: 'cc-1', phone: '0905642245', status: 'won', first_reply_at: '2026-12-16T15:00:00.000Z', reply_count: 3 }]);
+  const admin = fakeAdmin([{ campaign_id: 'cc-1', phone: '0905000777', status: 'won', first_reply_at: '2026-12-16T15:00:00.000Z', reply_count: 3 }]);
   const res = resMock();
   await outreachIngest({ method: 'POST', headers: { 'x-outreach-key': KEY }, body: {
     campaigns: [{ ccId: 1, segment: 'customer', startedAt: Date.now(), name: 'T' }],
-    contacts: [{ ccId: 1, phone: '0905642245', lastReplyAt: Date.now(), replyText: 'ok' }, { ccId: 1, phone: '0912345678', lastReplyAt: Date.now() }, { ccId: 1, phone: '0987654321' }] } }, res, admin);
+    contacts: [{ ccId: 1, phone: '0905000777', lastReplyAt: Date.now(), replyText: 'ok' }, { ccId: 1, phone: '0912345678', lastReplyAt: Date.now() }, { ccId: 1, phone: '0987654321' }] } }, res, admin);
   assert.equal(res.code, 200, JSON.stringify(res.body));
   const rows = admin.calls.find(c => c[0] === 'upsert' && c[1] === 'outreach_contacts')[2];
   assert.deepEqual(rows.map(r => r.status), ['won', 'replied', 'sent']);
@@ -53,7 +53,7 @@ test('ingest keeps manager status and marks replies', async () => {
 });
 
 test('ingest drafts AI replies only for new reply text and returns them', async () => {
-  const existing = [{ id: 7, campaign_id: 'cc-1', phone: '0905642245', name: 'Cà phê A', reply_text: 'giá bao nhiêu', status: 'replied', ai_for: null },
+  const existing = [{ id: 7, campaign_id: 'cc-1', phone: '0905000777', name: 'Cà phê A', reply_text: 'giá bao nhiêu', status: 'replied', ai_for: null },
     { id: 8, campaign_id: 'cc-1', phone: '0912345678', reply_text: 'ok', status: 'replied', ai_for: 'ok' }];
   const admin = fakeAdmin(existing);
   const res = resMock(); const seen = [];
@@ -61,7 +61,7 @@ test('ingest drafts AI replies only for new reply text and returns them', async 
     ai: async (row, seg) => { seen.push([row.id, seg]); return { ai_intent: 'hoi_gia', ai_reply: 'Dạ gói Internet Giga 195.000đ/tháng…', ai_package: 'Internet Giga', ai_next: 'Xin địa chỉ khảo sát' }; } };
   await outreachIngest({ method: 'POST', headers: { 'x-outreach-key': KEY }, body: {
     campaigns: [{ ccId: 1, segment: 'customer', startedAt: Date.now(), name: 'T' }],
-    contacts: [{ ccId: 1, phone: '0905642245', lastReplyAt: Date.now(), replyText: 'giá bao nhiêu' }, { ccId: 1, phone: '0912345678', lastReplyAt: Date.now(), replyText: 'ok' }] } }, res, admin, deps);
+    contacts: [{ ccId: 1, phone: '0905000777', lastReplyAt: Date.now(), replyText: 'giá bao nhiêu' }, { ccId: 1, phone: '0912345678', lastReplyAt: Date.now(), replyText: 'ok' }] } }, res, admin, deps);
   assert.equal(res.code, 200, JSON.stringify(res.body));
   assert.deepEqual(seen.map(s => s[0]), [7]);
   assert.equal(res.body.suggestions.length, 1);
@@ -84,7 +84,7 @@ test('cleanCommission validates rows', () => {
 });
 
 test('thả cảm xúc không tính là phản hồi, không đè tin nhắn thật', () => {
-  const T1 = '2026-12-19T02:00:00.000Z', T2 = '2026-12-19T05:00:00.000Z', base = { ccId: 1, phone: '0905642245', zaloAccount: 'A' };
+  const T1 = '2026-12-19T02:00:00.000Z', T2 = '2026-12-19T05:00:00.000Z', base = { ccId: 1, phone: '0905000777', zaloAccount: 'A' };
   const inc = (replyText, at = T2, replyCount = 1) => cleanContact({ ...base, firstReplyAt: Date.parse(at), lastReplyAt: Date.parse(at), replyText, replyCount });
   assert.deepEqual(stripReactions('alo | [chat.reaction]'), { text: 'alo', reacted: true });
   assert.deepEqual(stripReactions('[sticker]'), { text: '[sticker]', reacted: false });

@@ -14,26 +14,26 @@ test('Bộ quy tắc khóa: 5/10/15 phút, không sửa được lúc chạy, kh
   assert.match(sql, new RegExp(`interval '${REPLY_RULES.remind1} minutes'`));
 });
 
-test('Đọc dòng trò chuyện Top Zalo (như ảnh anh gửi)', () => {
+test('Đọc dòng trò chuyện Top Zalo', () => {
   const now = new Date('2026-12-16T10:30:00Z');
-  assert.deepEqual(parseTzRow(['Vũ Loan-0982597656', '48 phút', 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại'], now),
-    { phone: '0982597656', name: 'Vũ Loan', preview: 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại', own: false, mins: 48, unread: 0 });
-  const own = parseTzRow(['Quốc Thắng-0397187813', '18 phút', 'Bạn: Hình ảnh'], now);
+  assert.deepEqual(parseTzRow(['Khách A-0900000011', '48 phút', 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại'], now),
+    { phone: '0900000011', name: 'Khách A', preview: 'em xem ai làm khu vực nhà chị thì bảo đến chỉnh lại', own: false, mins: 48, unread: 0 });
+  const own = parseTzRow(['Khách B-0900000012', '18 phút', 'Bạn: Hình ảnh'], now);
   assert.equal(own.own, true); assert.equal(own.preview, 'Hình ảnh');
-  assert.equal(parseTzRow(['Sự Nguyễn-0974010123', 'Chưa có tin nhắn'], now), null);
-  assert.equal(parseTzRow(['CHỢ CHUNG CƯ H...', '18 phút', 'Nguyenthihue: Khách vừa chia'], now), null);   // nhóm: không có SĐT
-  assert.equal(parseTzRow(['Mĩ Tuyền-0965355679', '35 phút', 'Bạn: Hình ảnh', 'Ngọc Linh-0989568011'], now).phone, '0965355679');
+  assert.equal(parseTzRow(['Khách C-0900000013', 'Chưa có tin nhắn'], now), null);
+  assert.equal(parseTzRow(['NHÓM MẪU H...', '18 phút', 'Khach F: Khách vừa chia'], now), null);   // nhóm: không có SĐT
+  assert.equal(parseTzRow(['Khách D-0900000014', '35 phút', 'Bạn: Hình ảnh', 'Khách E-0900000015'], now).phone, '0900000014');
   assert.equal(minutesOf('16:33', new Date('2026-12-16T09:40:00Z')), 7);   // 16:40 giờ VN
   assert.ok(sameText('Khách vừa chia ...', 'Khách vừa chia sẻ ảnh'));
 });
 
 test('Thời gian bị tách rời và ký hiệu icon không bị ghi thành tin khách trả lời', () => {
-  const p = (...r) => parseTzRow(['Quốc Thắng-0397187813', ...r]);
+  const p = (...r) => parseTzRow(['Khách B-0900000012', ...r]);
   for (const r of [['18', 'phút', 'Bạn: Hình ảnh'], ['\uec66', '5', 'giờ', 'Bạn: Hình ảnh'], ['giờ', 'Bạn:', 'Hình ảnh'], ['2', 'ngày', 'trước', '\uec66', 'Bạn: Hình ảnh']])
     assert.deepEqual([p(...r).own, p(...r).preview], [true, 'Hình ảnh'], r.join('|'));
   assert.equal(p('18', 'phút', 'Bạn: x').mins, 18); assert.equal(p('5', 'giờ', 'Bạn: x').mins, 300);
   assert.equal(p('Bạn: Chào chị', '\uec66', '(Xin lỗi nếu làm phiền)').own, true);
-  assert.deepEqual(p('18', 'phút', 'cho hỏi giá', '3'), { phone: '0397187813', name: 'Quốc Thắng', preview: 'cho hỏi giá', own: false, mins: 18, unread: 3 });   // khách trả lời thật
+  assert.deepEqual(p('18', 'phút', 'cho hỏi giá', '3'), { phone: '0900000012', name: 'Khách B', preview: 'cho hỏi giá', own: false, mins: 18, unread: 3 });   // khách trả lời thật
   assert.equal(p('2', '18', 'phút', 'alo').unread, 2);
   assert.deepEqual([p('2', 'tuần', 'Bạn: x').mins, p('2 tháng', 'Bạn: x').own], [20160, true]);
   for (const r of [['5', 'giờ'], ['ngày'], ['\uec66'], ['5', 'giờ', '\uec66']]) assert.equal(p(...r), null, r.join('|'));   // không đọc được tin → không ghi gì
@@ -42,15 +42,15 @@ test('Thời gian bị tách rời và ký hiệu icon không bị ghi thành ti
 test('Quyết định đồng bộ / phản hồi / đã xử lý', () => {
   const now = Date.parse('2026-12-16T10:00:00Z');
   const items = [
-    { phone: '0982597656', preview: 'em xem ai làm', own: false, mins: 3 },
-    { phone: '0397187813', preview: 'Hình ảnh', own: true, mins: 1 },
+    { phone: '0900000011', preview: 'em xem ai làm', own: false, mins: 3 },
+    { phone: '0900000012', preview: 'Hình ảnh', own: true, mins: 1 },
     { phone: '0909000111', preview: 'cho hỏi giá', own: false, mins: 0 },
-    { phone: '0965355679', preview: 'ok em', own: false, mins: 9 },
+    { phone: '0900000014', preview: 'ok em', own: false, mins: 9 },
   ];
   const contacts = [
-    { id: 1, phone: '0982597656', reply_text: null, last_reply_at: null },
-    { id: 2, phone: '0397187813', reply_text: 'alo', last_reply_at: '2026-12-16T09:50:00Z', handled_at: null },
-    { id: 4, phone: '0965355679', reply_text: 'ok em', last_reply_at: '2026-12-16T09:51:00Z' },
+    { id: 1, phone: '0900000011', reply_text: null, last_reply_at: null },
+    { id: 2, phone: '0900000012', reply_text: 'alo', last_reply_at: '2026-12-16T09:50:00Z', handled_at: null },
+    { id: 4, phone: '0900000014', reply_text: 'ok em', last_reply_at: '2026-12-16T09:51:00Z' },
   ];
   const p = planTz(items, contacts, now);
   assert.deepEqual(p.missing.map(i => i.phone), ['0909000111']);           // chưa có trên dashboard → tự đồng bộ

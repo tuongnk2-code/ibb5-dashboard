@@ -87,7 +87,7 @@ test('Dashboard không ghi được dữ liệu Top Zalo quá 10 phút: báo Tr�
 
 test('Khách Top Zalo không có tên vẫn đồng bộ được (lỗi 22–23/12: cột name không nhận null)', async () => {
   const a = db({ zm_devices: [{ id: 1 }], outreach_campaigns: [], outreach_contacts: [], zm_events: [] }, { zm_reserve: x => x.p_phones.map(phone => ({ phone, allowed: true })) });
-  const r = await topZaloSync(a, { id: 1, profile_id: 'p', name: 'Theo dõi Top Zalo' }, { rows: [['0982597656', '3 phút', 'cho hỏi giá']] }, { ...deps(), checked: x => { if (x.error) throw x.error; return x.data; }, REGISTRY_DAYS: 60 });
+  const r = await topZaloSync(a, { id: 1, profile_id: 'p', name: 'Theo dõi Top Zalo' }, { rows: [['0900000011', '3 phút', 'cho hỏi giá']] }, { ...deps(), checked: x => { if (x.error) throw x.error; return x.data; }, REGISTRY_DAYS: 60 });
   assert.equal(r.synced, 1); assert.equal(r.replies, 1); assert.equal(a.t.outreach_contacts[0].name, '');
 });
 

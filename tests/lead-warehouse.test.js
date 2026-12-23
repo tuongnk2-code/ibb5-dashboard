@@ -5,7 +5,7 @@ import {cleanWarehouseLead,leadPhone,parseWarehouseCsv,warehouseCsv,warehouseIde
 import fixtureModule from './lead-warehouse-fixture.cjs';
 const lead=(patch={})=>cleanWarehouseLead({name:'Quán mẫu',address:'Địa chỉ 1',...patch});
 test('warehouse keeps missing and invalid phones, normalizes phones without inventing Zalo',()=>{
- assert.equal(lead().phone_status,'missing');assert.equal(lead().phone,'');assert.equal(lead({phone_raw:'+84 384 563 233'}).phone,'0384563233');assert.equal(leadPhone('0236 123 4567').phone_status,'other');assert.equal(leadPhone('Chưa biết').phone_status,'invalid');assert.equal(lead({phone_raw:'Chưa biết'}).phone_raw,'Chưa biết');assert.equal(lead().zalo,undefined);
+ assert.equal(lead().phone_status,'missing');assert.equal(lead().phone,'');assert.equal(lead({phone_raw:'+84 900 000 016'}).phone,'0900000016');assert.equal(leadPhone('0236 123 4567').phone_status,'other');assert.equal(leadPhone('Chưa biết').phone_status,'invalid');assert.equal(lead({phone_raw:'Chưa biết'}).phone_raw,'Chưa biết');assert.equal(lead().zalo,undefined);
  assert.equal(warehouseIdentity(lead({name:' QUÁN Mẫu '})),warehouseIdentity(lead({name:'quan mau'})));
  assert.notEqual(warehouseIdentity(lead({address:'Địa chỉ 2'})),warehouseIdentity(lead()));
 });
@@ -13,7 +13,7 @@ test('warehouse fields, dates and links validated; unknown values remain unknown
  assert.equal(lead().rating,null);assert.equal(lead().verified_at,null);assert.throws(()=>lead({name:''}),/tên/);assert.throws(()=>lead({address:''}),/địa chỉ/);assert.throws(()=>lead({maps_url:'javascript:alert(1)'}),/không hợp lệ/);assert.throws(()=>lead({website:'https://user:secret@example.com'}),/không hợp lệ/);assert.throws(()=>lead({rating:6}),/Đánh giá/);assert.throws(()=>lead({review_count:1.5}),/lượt/);assert.throws(()=>lead({collected_at:'2026-12-12'}),/múi giờ/);assert.throws(()=>lead({extra:'[]'}),/bổ sung/);assert.equal(lead({extra:'{"Có wifi":true}'}).extra['Có wifi'],true);
 });
 test('CSV round trips multiline data, phones, extra properties and handles unsafe spreadsheet formulas',()=>{
- const a=lead({name:'=HYPERLINK("x")',notes:'Dòng 1\nDòng "hai"',phone_raw:'+84 384 563 233',tags:['Cafe','Tiềm năng'],extra:{wifi:true}}),text=warehouseCsv([a]);assert.match(text,/"'=HYPERLINK/);const b=cleanWarehouseLead(parseWarehouseCsv(text)[0]);assert.deepEqual(b,a);assert.throws(()=>parseWarehouseCsv('name,address\n"a,b'),/ngoặc kép/);assert.throws(()=>parseWarehouseCsv('name,name\na,b'),/trùng/);assert.throws(()=>parseWarehouseCsv('name,address\na,b,c'),/số cột/);
+ const a=lead({name:'=HYPERLINK("x")',notes:'Dòng 1\nDòng "hai"',phone_raw:'+84 900 000 016',tags:['Cafe','Tiềm năng'],extra:{wifi:true}}),text=warehouseCsv([a]);assert.match(text,/"'=HYPERLINK/);const b=cleanWarehouseLead(parseWarehouseCsv(text)[0]);assert.deepEqual(b,a);assert.throws(()=>parseWarehouseCsv('name,address\n"a,b'),/ngoặc kép/);assert.throws(()=>parseWarehouseCsv('name,name\na,b'),/trùng/);assert.throws(()=>parseWarehouseCsv('name,address\na,b,c'),/số cột/);
  const extended=cleanWarehouseLead(parseWarehouseCsv('Tên cơ sở,Địa chỉ,Plus Code,Có chỗ đậu xe\nQuán mẫu,Địa chỉ 1,AB12+CD,Có')[0]);assert.equal(extended.extra['Plus Code'],'AB12+CD');assert.equal(extended.extra['Có chỗ đậu xe'],'Có');assert.throws(()=>parseWarehouseCsv('name,address,A,a\nQuán,Địa chỉ,1,2'),/trùng/);
 });
 test('API enforces manager access, rejects invalid batch atomically, deduplicates and checks revisions',async()=>{

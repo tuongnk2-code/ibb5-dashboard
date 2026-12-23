@@ -79,7 +79,7 @@ test('fill-in fields: each sale gets their own name and phone, missing phone blo
   assert.deepEqual(scriptsForDevice([sc], 'chot_care', me)[0].contents, ['Em là Tường, gọi em 0905123456 nhé', 'Bản 2 Tường']);
   assert.match(scriptDetail(sc, 'chot_care', { name: 'Bách', phone: '' }), /Em là Bách, gọi em \{sdt_sale\}[\s\S]*cần SĐT liên hệ/);
   assert.deepEqual(guiCodes('1 doitac 5 khtn 3'), [5, 3]);
-  assert.deepEqual(guiCodes('thu 3 0905642245'), [3]);
+  assert.deepEqual(guiCodes('thu 3 0905000777'), [3]);
   assert.deepEqual(guiCodes('1 khtn'), []);
   assert.equal(shortName('Nguyễn Khánh Tường'), 'Tường');
   assert.equal(mobileOf('+84 905 123 456'), '0905123456');
