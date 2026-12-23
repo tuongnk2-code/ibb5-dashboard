@@ -169,3 +169,5 @@
 .st-goal-num input.st-saved{border-color:#2fa35b}
 .st-goals{align-items:end;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
 @media (max-width:560px){.st-person:has(.st-goals){grid-template-columns:minmax(0,1fr)}.st-person:has(.st-goals) .st-person-acts{justify-content:flex-start}.st-goal-num input{font-size:16px;width:92px;padding:5px 8px}}
+.st-plan-rule{flex:1 1 100%;margin:0;padding:6px 10px;border-left:3px solid #f47a20;border-radius:6px;background:#fff8ef;color:#5b4632;font-size:12.5px;line-height:1.45}
+.st-overall small{color:#6a84a3}

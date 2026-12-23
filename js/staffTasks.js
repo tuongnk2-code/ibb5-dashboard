@@ -144,11 +144,11 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   function goalsHtml(goalKey, rows, edit) {
     if (!rows.length) return '';
     const all = planPercent(rows);
-    return '<div class="st-goals" data-goals="' + esc(goalKey) + '"><div class="st-overall' + (all === 100 ? ' st-goal-ok' : '') + '"><span>Hoàn thành</span> <b class="st-pct">' + (all === null ? '—' : all + '%') + '</b></div>' + rows.map(({ t, need, got }) => {
+    return '<div class="st-goals" data-goals="' + esc(goalKey) + '"><div class="st-overall' + (all === 100 ? ' st-goal-ok' : '') + '"><span>Hoàn thành</span> <b class="st-pct">' + (all === null ? '—' : all + '%') + '</b>' + (rows.some(r => r.t.kind !== 'qty') ? ' <small>Bán mới, Online lấy từ dashboard</small>' : '') + '</div>' + rows.map(({ t, need, got }) => {
       const pct = donePercent(need, got), qty = t.kind === 'qty', input = edit && qty;
       return '<div class="st-goal' + (pct >= 100 ? ' st-goal-ok' : '') + '"><span>' + esc(targetLabel(t)) + '</span><span class="st-goal-num">'
         + (input ? '<input type="number" min="0" max="9999" inputmode="numeric" data-result="' + esc(t.channel) + '" value="' + esc(edit[t.channel] ?? '') + '" placeholder="Kết quả" aria-label="Kết quả ' + esc(t.channel) + '">' : '')
-        + '<b class="st-pct">' + (input ? '' : got === null ? '—' : got) + '/' + need + (qty ? '' : ' HĐ') + (pct === null ? '' : ' · ' + pct + '%') + '</b></span><i><em style="width:' + Math.min(100, pct || 0) + '%"></em></i></div>';
+        + '<b class="st-pct">' + (input ? '' : (qty ? '' : 'Thực hiện ') + (got === null ? '—' : got)) + '/' + need + (qty ? '' : ' HĐ') + (pct === null ? '' : ' · ' + pct + '%') + '</b></span><i><em style="width:' + Math.min(100, pct || 0) + '%"></em></i></div>';
     }).join('') + '</div>';
   }
   const gotOf = (task, t, acc, results) => t.kind === 'qty' ? results?.[t.channel] ?? 0 : (counter ||= planCounter(getContracts() || {}))(acc, task.plan, t);
@@ -229,9 +229,9 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
   // ---- Phần kế hoạch trong mẫu giao việc ----
   const channelRow = () => '<div class="st-plan-row" data-target><select data-t-channel aria-label="Kênh bán"><option value="">Chọn kênh…</option>' + PLAN_CHANNELS.map(c => '<option>' + esc(c) + '</option>').join('') + '</select><input type="number" data-t-n min="0" max="999" inputmode="numeric" placeholder="Số lượng" aria-label="Số lượng"></div>';
   function planHtml() {
-    return '<div class="st-wide st-plan" hidden><div class="st-plan-period"><b>Thời gian</b>' + [['2', '2 ngày'], ['3', '3 ngày'], ['week', 'Tuần này'], ['next', 'Tuần sau']].map(([k, v]) => '<button type="button" data-period="' + k + '" aria-pressed="false">' + v + '</button>').join('')
+    return '<div class="st-wide st-plan" hidden><div class="st-plan-period"><b>Thời gian</b>' + [['week', 'Tuần này'], ['next', 'Tuần sau']].map(([k, v]) => '<button type="button" data-period="' + k + '" aria-pressed="false">' + v + '</button>').join('')
       + '<span class="st-plan-dates"><input type="date" name="plan_start" aria-label="Từ ngày"> → <input type="date" name="plan_end" min="' + data.today + '" aria-label="Đến ngày"></span></div>'
-      + '<div class="st-plan-goals"><b>Cam kết số <small>mỗi người</small></b><label>Bán mới<input type="number" data-goal="sold" min="0" max="999" inputmode="numeric" placeholder="0"></label><label>Online<input type="number" data-goal="online" min="0" max="999" inputmode="numeric" placeholder="0"></label></div>'
+      + '<div class="st-plan-goals"><b>Cam kết số <small>mỗi người</small></b><label>Bán mới<input type="number" data-goal="sold" min="0" max="999" inputmode="numeric" placeholder="0"></label><label>Online<input type="number" data-goal="online" min="0" max="999" inputmode="numeric" placeholder="0"></label><p class="st-plan-rule"><b>Nguyên tắc thực hiện:</b> lấy từ kết quả dashboard trong kỳ, không nhập tay. Bán mới tính theo ngày tạo HĐ (tình trạng Bình thường), Online tính theo ngày Online. <b>% hoàn thành = Thực hiện ÷ Cam kết.</b></p></div>'
       + '<div class="st-plan-channels"><b>Theo kênh bán <small>mỗi người</small></b><div data-channels>' + channelRow() + '</div><button type="button" class="st-attach-btn" data-plan-add>＋ Thêm kênh bán</button></div>'
       + '<details class="st-plan-own"><summary>Đặt số riêng cho từng người</summary><div data-own></div></details></div>';
   }
@@ -272,7 +272,7 @@ export function installStaffTasks({ tabs, before, onChange = () => {}, getContra
     const scopes = data.isManager
       ? '<label><input type="radio" name="scope" value="all" checked> Cả phòng</label><label><input type="radio" name="scope" value="team"> Bầy <select name="team">' + teams.map(t => '<option value="' + t + '">' + t + '</option>').join('') + '</select></label>'
       : '<label><input type="radio" name="scope" value="team" checked> Cả bầy ' + esc(data.myTeam) + '</label>';
-    return '<div class="st-new-task"><form class="st-form"><div class="st-wide st-kind"><label><input type="radio" name="kind" value="task" checked><span>📋 Việc</span></label><label><input type="radio" name="kind" value="plan"><span>🗓 Kế hoạch tuần / 2–3 ngày</span></label></div>'
+    return '<div class="st-new-task"><form class="st-form"><div class="st-wide st-kind"><label><input type="radio" name="kind" value="task" checked><span>📋 Việc</span></label><label><input type="radio" name="kind" value="plan"><span>🗓 Kế hoạch tuần</span></label></div>'
       + '<label class="st-wide"><span data-title-label>Tên công việc</span><input name="title" maxlength="200" required placeholder="Ví dụ: Gọi lại khách hẹn lắp ngày mai"></label>'
       + planHtml()
       + '<label class="st-wide"><span data-body-label>Nội dung</span><textarea name="body" maxlength="2000" rows="2" placeholder="Yêu cầu cụ thể, kết quả cần báo lại…"></textarea></label>'
