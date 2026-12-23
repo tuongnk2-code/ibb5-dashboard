@@ -126,7 +126,14 @@ function brief() {
   return j ? { id: j.id, status: j.status, done: j.done, total: j.total, places: j.places } : null;
 }
 
+// Đang có việc dở (lệnh Telegram, kế hoạch chờ /xacnhan, vừa ra lệnh xong): chưa được tự nâng cấp
+let inflight = 0;
+export const remoteBusy = () => inflight > 0 || Date.now() - lastCmdAt < 120000 || (!!pending && Date.now() - pending.at < PENDING_TTL) || hasPendingOutreach();
 async function handle(cmd) {
+  inflight++;
+  try { await handleCmd(cmd); } finally { inflight--; }
+}
+async function handleCmd(cmd) {
   let result;
   try { result = await run(cmd.type, cmd.args || {}); }
   catch (e) { result = { ok: false, text: '⚠️ ' + (e && e.message || e) }; }

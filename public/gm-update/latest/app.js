@@ -6,10 +6,11 @@ import { classifyPlace, SEGMENT_TEXT } from './classify.js';
 import { APP_NAME, APP_SUB } from './config.js';
 import './sidepanel.js'; // phần Quét Maps (tự khởi động)
 import './remote-ui.js'; // nút 📱 Telegram (điều khiển từ xa)
-import { checkUpdate } from './update.js';
+import { checkUpdate, newer } from './update.js';
+import { deviceCall } from './remote.js';
 
 // ================= CẬP NHẬT BẢN MỚI (1 nút) =================
-let updMsgTimer = null, updReady = false;
+let updMsgTimer = null, updReady = false, updBoss = null;   // updBoss: Trưởng phòng đang có bản chờ duyệt / theo dõi cả phòng
 function updMsg(text, err) {
   let el = document.querySelector('.gm-upd-msg');
   if (!el) { el = document.createElement('div'); el.className = 'gm-upd-msg'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -25,17 +26,41 @@ async function refreshUpdate() {
     updReady = u.ready;
     btn.textContent = u.ready ? '⟳ Nâng cấp ' + u.disk : '⬆ Có bản ' + u.latest;
     btn.title = 'Đang dùng ' + u.current + '. Bấm để cập nhật lên ' + u.latest + (u.notes ? ': ' + u.notes : '');
+    const { remoteOwner, relInfo } = await chrome.storage.local.get(['remoteOwner', 'relInfo']);
+    updBoss = null;
+    if (remoteOwner && remoteOwner.role === 'manager' && relInfo) {
+      const approved = !newer(u.latest, relInfo.release || '0');
+      if (!approved && (u.ready ? u.disk : u.current) === u.latest) {
+        updBoss = { act: u.ready ? 'reload' : 'send', v: u.latest };
+        btn.textContent = '⟳ Nâng cấp cả phòng ' + u.latest;
+      } else if (approved && !u.available && relInfo.behind.length) {
+        updBoss = { act: 'list', v: relInfo.release };
+        btn.textContent = `⏳ ${relInfo.done}/${relInfo.total} máy đã lên ${relInfo.release}`;
+      }
+      if (updBoss) { btn.classList.remove('hidden'); btn.title = 'Các máy nhân viên tự lên khi rảnh, máy đang tắt sẽ lên khi mở lại.'; }
+    }
   } catch (e) { /* mất mạng – thử lại lần sau */ }
+}
+async function bossClick() {
+  if (updBoss.act === 'reload') { await chrome.storage.local.set({ pendingRelease: updBoss.v }); return false; }   // máy này lên trước, ổn mới phát lệnh (release.js)
+  if (updBoss.act === 'send') updMsg('Đang phát lệnh nâng cấp cho cả phòng…');
+  const r = await deviceCall('release', updBoss.act === 'send' ? { version: updBoss.v } : {}, 20000);
+  await chrome.storage.local.set({ relInfo: { release: r.release || '', total: r.total || 0, done: r.done || 0, behind: r.behind || [], at: Date.now() } });
+  updMsg(`Bản ${r.release}: ${r.done}/${r.total} máy đã lên.` + (r.behind.length ? ' Chưa lên: ' + r.behind.map(b => `${b.name} (${b.version || '?'})`).join(', ') + '. Máy tự lên khi rảnh, máy đang tắt sẽ lên khi mở lại.' : ' Cả phòng đã lên bản mới.'), true);
+  await refreshUpdate();
+  return true;
 }
 // Chrome trên một số máy không cho trang tiện ích ghi vào thư mục cài → cập nhật bằng file bấm đúp
 document.getElementById('gmUpdate')?.addEventListener('click', async () => {
   await refreshUpdate();
+  if (updBoss && !updReady) return bossClick().catch(e => updMsg('Chưa phát được lệnh: ' + e.message, true));
   if (updReady) {
     if (STATE?.job?.status === 'running' || STATE?.verify?.running) return updMsg('Đang quét dở. Đợi quét xong (hoặc bấm Tạm dừng) rồi bấm ⟳ Nâng cấp.', true);
+    if (updBoss) await bossClick();
     updMsg('Đang nâng cấp… GM Scanner sẽ khởi động lại, mở lại từ biểu tượng trên Chrome.');
     return setTimeout(() => chrome.runtime.reload(), 900);
   }
-  updMsg('Bản mới chưa tải về máy (máy tự tải trong 30 phút nếu đã bật tự cập nhật). Muốn có ngay: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER (Mac: mở Terminal, gõ "bash " rồi kéo file CAP-NHAT-GM-SCANNER.command vào, Enter) → xong thì bấm lại nút này.', true);
+  updMsg('Bản mới chưa tải về máy (máy tự tải trong 10 phút nếu đã bật tự cập nhật). Muốn có ngay: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER (Mac: mở Terminal, gõ "bash " rồi kéo file CAP-NHAT-GM-SCANNER.command vào, Enter) → xong thì bấm lại nút này.', true);
 });
 refreshUpdate();
 setInterval(refreshUpdate, 10 * 60e3);

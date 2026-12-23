@@ -58,10 +58,10 @@ if ($Once) {                       # 1 lượt chạy ngầm; nhật ký giữ d
   Set-Content -LiteralPath $log -Value ((Get-Date -Format 'dd/MM HH:mm') + ' ' + $m) -Encoding UTF8 -ErrorAction SilentlyContinue
   exit $code
 }
-if ($Auto) {                       # mỗi 30 phút gọi 1 lượt bằng tiến trình mới, nên chính file này cũng tự lên bản mới
+if ($Auto) {                       # mỗi 10 phút gọi 1 lượt bằng tiến trình mới, nên chính file này cũng tự lên bản mới
   while (Test-Path -LiteralPath (Join-Path $dir 'manifest.json')) {
     try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Once } catch { }
-    Start-Sleep -Seconds 1800
+    Start-Sleep -Seconds 600
   }
   exit
 }
@@ -72,7 +72,7 @@ try {
   Set-Content -LiteralPath $vbs -Value $q -Encoding Unicode
   Start-Process wscript.exe -ArgumentList ('"' + $vbs + '"')
   Write-Host ''
-  Write-Host 'XONG. Da BAT TU TAI BAN MOI: tu gio co ban moi, may tu tai ve (kiem tra moi 30 phut).' -ForegroundColor Green
+  Write-Host 'XONG. Da BAT TU TAI BAN MOI: tu gio co ban moi, may tu tai ve (kiem tra moi 10 phut).' -ForegroundColor Green
   Write-Host 'Ban chi can bam nut "Nang cap" trong GM Scanner, hoac nut tai lai (vong tron) o chrome://extensions.'
 } catch {
   Write-Host ''

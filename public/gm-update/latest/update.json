@@ -1,8 +1,8 @@
 {
- "version": "3.9.7",
+ "version": "3.9.8",
  "name": "Quét Google Maps theo Phường/Xã",
- "notes": "Tự tải bản mới về máy, chỉ cần bấm ⟳ Nâng cấp",
- "publishedAt": "2026-12-23T14:25:51.842Z",
+ "notes": "Trưởng phòng bấm một lần, cả phòng tự lên bản mới",
+ "publishedAt": "2026-12-23T14:43:07.156Z",
  "files": [
   {
    "path": "CAP-NHAT-GM-SCANNER.bat",
@@ -16,8 +16,8 @@
   },
   {
    "path": "CAP-NHAT-GM-SCANNER.ps1",
-   "size": 5231,
-   "sha256": "331e2e1ca80f4bd8101c2ec1dc77a85f5c1c51ae168ed1ec18e4bcf65a1ba94a"
+   "size": 5230,
+   "sha256": "6fe25320fbd182aa6910e7b6cd9550612324d96c2018f2ec569c02794334d3b5"
   },
   {
    "path": "app.css",
@@ -31,8 +31,8 @@
   },
   {
    "path": "app.js",
-   "size": 28103,
-   "sha256": "465d2a403ffa4f6c5a31a56bd1e6f84c206e21908b4340beafa450d27dc76f02"
+   "size": 30158,
+   "sha256": "2e2d774f74cc9058bd70b67e8f6091483f4e31764209e666de8d6d7b0121c0fb"
   },
   {
    "path": "auth.js",
@@ -41,8 +41,8 @@
   },
   {
    "path": "background.js",
-   "size": 50802,
-   "sha256": "1b200f83f4df74d1854981bd8ad6f6da4fbfcac752eacf4acdc8745ae6e7a799"
+   "size": 51685,
+   "sha256": "93e4b9ce8b27610c7137165a83bda3fdf7a59961d44f6a2350ff09aa50290c47"
   },
   {
    "path": "chotcare.js",
@@ -287,12 +287,17 @@
   {
    "path": "manifest.json",
    "size": 1139,
-   "sha256": "128f2c7c74d2059d3e66118729006f79499acf6b19090fbde93d028959973653"
+   "sha256": "6168354e089ee280b4314ee460914d68902426575ea27761988243132431da9d"
   },
   {
    "path": "outreach.js",
    "size": 36467,
    "sha256": "8b40a5f8e86a987ab31b8645e5a3ad7c570e2f74a05162be109762152f2ff0c0"
+  },
+  {
+   "path": "release.js",
+   "size": 2717,
+   "sha256": "51049d576bb35356d6d116c8829483f81e69f8dbddded20c96633328ce744d91"
   },
   {
    "path": "remote-ui.js",
@@ -301,8 +306,8 @@
   },
   {
    "path": "remote.js",
-   "size": 30982,
-   "sha256": "c77a33bcaebd1b6eb7ff3d4813ae4808da8309010bd356ae986f836ced49e5e6"
+   "size": 31392,
+   "sha256": "1ed15f8c64254d9b1c2c133f9c4e7cf1dece1a4018f4ad90355b52186dec693f"
   },
   {
    "path": "scraper.js",

@@ -15,12 +15,13 @@ async function updateBadge() {
     await chrome.action.setBadgeText({ text: u.available ? 'MỚI' : '' });
     if (u.available) {
       await chrome.action.setBadgeBackgroundColor({ color: '#f47a20' });
-      const { updNotified, updSeen } = await chrome.storage.local.get(['updNotified', 'updSeen']);
+      const { updNotified, updSeen, remoteOwner } = await chrome.storage.local.get(['updNotified', 'updSeen', 'remoteOwner']);
+      const boss = remoteOwner && remoteOwner.role === 'manager';
       const seen = updSeen && updSeen.v === u.latest ? updSeen : { v: u.latest, at: Date.now() };
       if (seen !== updSeen) await chrome.storage.local.set({ updSeen: seen });
-      // Đã tải sẵn: báo bấm ⟳. Quá 2 giờ vẫn chưa có trong thư mục cài: máy chưa bật tự cập nhật.
-      if (updNotified !== u.latest && (u.ready || Date.now() - seen.at > 2 * 3600e3)) {
-        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\n` + (u.ready ? 'Bản mới đã tải sẵn về máy. Bấm nút "⟳ Nâng cấp" trong GM Scanner là xong.' : 'Máy này chưa bật tự cập nhật. Trên máy tính: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER → bấm nút "⟳ Nâng cấp" trong GM Scanner. Từ lần sau chỉ cần bấm ⟳.'), log: 'Có bản GM Scanner ' + u.latest })
+      // Trưởng phòng: báo bấm nâng cấp cả phòng. Nhân viên: máy tự lên khi Trưởng phòng duyệt nên không báo. Quá 2 giờ vẫn chưa có trong thư mục cài: máy chưa bật tự cập nhật.
+      if (updNotified !== u.latest && ((boss && u.ready) || (!u.ready && Date.now() - seen.at > 2 * 3600e3))) {
+        deviceCall('event', { kind: 'update', text: `⬆ GM Scanner có bản mới ${u.latest} (máy đang dùng ${u.current}).\n` + (u.ready ? 'Mở GM Scanner trên máy tính, bấm nút "⟳ Nâng cấp cả phòng": máy anh lên trước, chạy ổn thì các máy nhân viên tự lên theo.' : 'Máy này chưa bật tự cập nhật. Trên máy tính: mở thư mục cài GM Scanner → bấm đúp file CAP-NHAT-GM-SCANNER → bấm nút "⟳ Nâng cấp" trong GM Scanner. Từ lần sau máy tự lên khi Trưởng phòng duyệt.'), log: 'Có bản GM Scanner ' + u.latest })
           .then(() => chrome.storage.local.set({ updNotified: u.latest })).catch(() => {});
       }
     }
@@ -30,9 +31,15 @@ chrome.alarms.get('gm-update').then(x => { if (!x || x.periodInMinutes !== 30) c
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'gm-update') updateBadge(); });
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
+// Trưởng phòng duyệt bản mới → máy này tự nâng cấp khi rảnh (release.js)
+const relTick = () => releaseTick({ call: deviceCall, isBusy: async () => { await loadJob(); return (JOB && JOB.status === 'running') || V.running || remoteBusy(); } }).catch(() => {});
+chrome.alarms.get('gm-release').then(x => { if (!x) chrome.alarms.create('gm-release', { periodInMinutes: 5, delayInMinutes: 0.5 }); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'gm-release') relTick(); });
+setTimeout(relTick, 15000);
 ensureWatcher();
 const classFields = (rec) => { const c = classifyPlace(rec); return { segment: c.segment, model: c.model, offer: c.offer, zalo: c.zalo, classReason: c.reason }; };
-import { initRemote, ensureRemote, remoteOnJob, deviceCall } from './remote.js';
+import { initRemote, ensureRemote, remoteOnJob, deviceCall, remoteBusy } from './remote.js';
+import { releaseTick } from './release.js';
 
 // Các mã xã/phường thuộc địa bàn đã chọn của phiên hiện tại
 let SEL = { jobId: null, set: null };

@@ -1,6 +1,6 @@
 # AI Zalo – Cài đặt cho máy nhân viên
 
-Cập nhật 23/12/2026 · GM Scanner 3.9.7 · Trợ lý Top Zalo 1.2.1. Làm **một lần cho mỗi nhân viên**.
+Cập nhật 23/12/2026 · GM Scanner 3.9.8 · Trợ lý Top Zalo 1.2.1. Làm **một lần cho mỗi nhân viên**.
 
 ## Chọn đúng phần cần cài
 
@@ -79,7 +79,14 @@ Gõ `/trangthai`. Phải thấy: 🟢 GM Scanner đang kết nối, đúng công
 
 ## 7. Cập nhật GM Scanner
 
-**Khi có bản mới, nhân viên chỉ cần bấm nút "⟳ Nâng cấp" màu cam trong GM Scanner.** Bấm ⟳ ở `chrome://extensions` cũng được. Máy tự tải bản mới (kiểm tra mỗi 30 phút) và Telegram báo khi đã sẵn sàng. Đăng nhập, mã kết nối và dữ liệu quét được giữ nguyên. Đang quét thì đợi quét xong rồi bấm.
+**Nhân viên không phải làm gì.** Khi có bản mới:
+
+1. Các máy tự tải bản mới về thư mục cài (kiểm tra mỗi 10 phút), nhưng **chưa dùng ngay**.
+2. Trưởng phòng mở GM Scanner trên máy mình, bấm **"⟳ Nâng cấp cả phòng"**. Máy Trưởng phòng lên trước, chạy lại và kết nối được thì mới phát lệnh cho cả phòng.
+3. Máy nhân viên tự lên bản mới trong khoảng 5–15 phút. Máy đang quét, đang chờ `/xacnhan` hoặc đang mở GM Scanner để dùng thì đợi. Máy đang tắt sẽ lên khi mở lại Chrome.
+4. Nút trên máy Trưởng phòng đổi thành "⏳ 3/5 máy đã lên". Bấm vào để xem ai chưa lên.
+
+Nhân viên vẫn có thể tự bấm nút "⟳ Nâng cấp" nếu muốn lên sớm. Đăng nhập, mã kết nối và dữ liệu quét được giữ nguyên.
 
 Cần **bật một lần** trên mỗi máy:
 
@@ -87,7 +94,9 @@ Cần **bật một lần** trên mỗi máy:
 - **Máy đang dùng 3.3.1 đến 3.9.6:** bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) **hai lần**: lần đầu lên bản mới, lần sau bật tự tải. Rồi bấm ⟳ ở `chrome://extensions`.
 - **Máy cũ hơn 3.3.1:** tải lại bộ cài, chép **đè các file bên trong** `GMScanner` vào đúng thư mục đang cài, bấm đúp **CAP-NHAT-GM-SCANNER**, rồi bấm ⟳ ở `chrome://extensions`.
 
-Nút ghi "⬆ Có bản …" nghĩa là máy chưa tải xong: đợi tối đa 30 phút, hoặc bấm đúp CAP-NHAT-GM-SCANNER để có ngay. Chuyển thư mục GMScanner sang chỗ khác thì phải bật lại.
+Nút ghi "⬆ Có bản …" nghĩa là máy chưa tải xong: đợi tối đa 10 phút, hoặc bấm đúp CAP-NHAT-GM-SCANNER để có ngay. Chuyển thư mục GMScanner sang chỗ khác thì phải bật lại.
+
+**Máy đang dùng 3.9.7:** bấm "⟳ Nâng cấp" thêm một lần để lên 3.9.8, từ đó mới tự lên theo Trưởng phòng.
 
 **Mac** chưa có tự tải: mở Terminal, gõ `bash ` rồi kéo file **CAP-NHAT-GM-SCANNER.command** vào → Enter → bấm ⟳.
 

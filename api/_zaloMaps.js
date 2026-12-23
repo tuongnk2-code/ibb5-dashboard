@@ -1,3 +1,4 @@
+import { gmRelease } from './_zaloMapsRelease.js';
 import { teamOf } from '../js/dailyReportModel.js';
 // AI Zalo Maps – trung tâm điều khiển Digital Worker trên dashboard.
 // • Bot Telegram chung (webhook): mỗi nhân viên liên kết Telegram với tài khoản dashboard bằng mã /lienket.
@@ -597,6 +598,11 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
       case 'tz':
         try { return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS, gateManual })); }
         catch (e) { await tzFail(admin, pid, gateDeps); throw e; }
+      case 'release': {             // Trưởng phòng duyệt bản GM Scanner → máy nhân viên tự nâng cấp
+        const { status, error, ...r } = await gmRelease(admin, dev, b, { checked, logEvent, notifyProfile,
+          names: async (a, ids) => Object.fromEntries(checked(await a.from('profiles').select('id,full_name').in('id', [...new Set(ids)])).map(x => [x.id, x.full_name])) });
+        return error ? fail(status, error) : res.status(200).json({ ok: true, ...r });
+      }
       case 'ingest': return ingest(req, res, admin, pid);
       case 'lookup': return res.status(200).json(await growthLookup(admin, pid, b));
       default: return fail(400, 'Thao tác không hợp lệ.');
