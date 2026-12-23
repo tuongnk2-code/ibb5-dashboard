@@ -53,8 +53,10 @@
 .zm-flow span.done{opacity:1;background:#34d39926}.zm-flow span.on{opacity:1;background:#ffd16633;animation:zm-breathe 1.4s ease-in-out infinite}
 .zm-flow.imp span:first-child.done{background:#8ec5ff33}
 /* ---- Tab ---- */
-.zm-tabs{display:flex;gap:4px;padding:10px 16px 0;border-bottom:1px solid #ffffff1f;flex-wrap:wrap}
-.zm-tabs button{border:1px solid #ffffff26;border-bottom:none;background:#ffffff0d;color:#bcd2f2;border-radius:9px 9px 0 0;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+/* Tab + Kênh đã liên kết nằm chung 1 hàng; màn hình hẹp thì thu nhỏ dần rồi mới xuống hàng */
+.zm-toprow{container-type:inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:10px 16px 0;border-bottom:1px solid #ffffff1f}
+.zm-tabs{display:flex;gap:4px;flex-wrap:wrap;align-self:flex-end}
+.zm-tabs button{white-space:nowrap;border:1px solid #ffffff26;border-bottom:none;background:#ffffff0d;color:#bcd2f2;border-radius:9px 9px 0 0;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .zm-tabs button.on{background:#ffffff24;color:#fff;box-shadow:inset 0 2px 0 #ffd166}
 .zm-office [data-zm-view][hidden]{display:none!important}
 /* ---- Văn phòng 3D ---- */
@@ -231,17 +233,20 @@
 .zm-dl small{flex-basis:100%;color:#cfe0f7;font-size:11.5px;line-height:1.45}
 .zm-me .zm-dl{flex-basis:auto;display:inline-flex;margin:0;gap:6px;align-items:center}
 .zm-me .zm-dl a{padding:3px 9px;font-size:12px}
+.zm-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-left:auto}.zm-card:has(.zm-dl details[open]),.zm-tools:has(details[open]),.zm-tools:has(details[open]) .zm-dl{align-items:flex-start}
 .zm-dl details{position:relative;font-size:12px;color:#cfe0f7}
 .zm-dl summary{cursor:pointer;text-decoration:underline dotted}
 .zm-dl details[open] small,.zm-dl details[open]{max-width:520px}
 .zm-me>.zm-rules{flex:1 1 100%;display:block}
 .zm-rules summary{cursor:pointer;display:flex;gap:8px;align-items:center}
 /* Kênh đã liên kết: bật/tắt từng kênh (chỉ Trưởng phòng) */
-.zm-ch{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 6px;font-size:12px}
-.zm-ch :is(button,span){display:inline-flex;align-items:center;gap:5px;border:1px solid #94a3b880;background:#f1f5f9;color:#475569;border-radius:999px;padding:2px 4px 2px 9px;font:inherit;font-size:12px}.zm-ch button{cursor:pointer}
+.zm-ch{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 5px auto;font-size:12px}
+.zm-ch :is(button,span){white-space:nowrap;display:inline-flex;align-items:center;gap:5px;border:1px solid #94a3b880;background:#f1f5f9;color:#475569;border-radius:999px;padding:2px 4px 2px 9px;font:inherit;font-size:12px}.zm-ch button{cursor:pointer}
 .zm-ch :is(button,span).on{border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,#fff);color:#0f172a;font-weight:700}
 .zm-ch :is(button,span) i{font-style:normal;font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px;background:#94a3b8;color:#fff}
 .zm-ch :is(button,span).on i{background:var(--c)}
+@container (max-width:1640px){.zm-ch>b{display:none}.zm-ch{gap:4px}.zm-ch :is(button,span){font-size:11.5px;gap:3px;padding:2px 3px 2px 6px}.zm-ch :is(button,span) i{font-size:9px;padding:1px 4px}.zm-tabs button{padding:6px 9px;font-size:12.5px}}
+@container (min-width:1090px) and (max-width:1300px){.zm-ch{gap:3px}.zm-ch :is(button,span){font-size:11px;gap:2px;padding:1px 4px 1px 5px}.zm-ch :is(button,span) i{width:8px;height:8px;padding:0;font-size:0}.zm-tabs button{padding:6px 7px;font-size:12px}}
 .zm-gl-zone.p{color:#c4b5fd;border-color:#a78bfa80}
 .zm-gl-hub.dim,.zm-gl-icon.dim{opacity:.45}
 .zm-gl-hub.gate{pointer-events:auto;cursor:pointer;border-color:#38bdf8}
