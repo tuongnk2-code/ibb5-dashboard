@@ -75,8 +75,8 @@ export const HUBS = {
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
   reply:    { icon: '🖥', name: 'Dashboard · phản hồi', sub: 'khách chờ', color: '#f472b6' },
 };
-// 🛡 Bot Kiểm duyệt: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
-export const GATE = { icon: '🛡', name: 'Bot Kiểm duyệt', color: '#38bdf8' };
+// 🛡 FTQ AI: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
+export const GATE = { icon: '🛡', name: 'FTQ AI', color: '#38bdf8' };
 const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 10 * 60e3;
 const nf = v => Number(v || 0).toLocaleString('vi-VN');
 // Lượt soát ngay sau khi quét data: đủ chưa, đúng địa bàn không
@@ -149,7 +149,7 @@ export function linksOf(d) {
   if (dev?.online && dev.status?.status === 'running') out.push({ hub: 'maps' });
   const sending = !!f && f.active !== false && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
   if (sending && f.source === 'import') out.push({ hub: 'import' });
-  if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', ...(f.gated ? { via: 'gate' } : {}) });   // đã qua Bot Kiểm duyệt: đường gửi đi vòng qua bot
+  if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', ...(f.gated ? { via: 'gate' } : {}) });   // đã qua FTQ AI: đường gửi đi vòng qua bot
   // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý
   if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
   return out;

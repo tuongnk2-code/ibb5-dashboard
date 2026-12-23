@@ -127,7 +127,7 @@ async function autoLookup(admin, slugs) {
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, type: 'lookup', args: { items: todo.map(lookupArg), auto: true } }));
   return { queued: todo.length };
 }
-// Bot Kiểm duyệt: lượt tra Maps do nhân sự bấm mà máy nhận rồi im quá 20 phút → gửi lại phần chưa tra, tối đa 2 lần (lượt của ca tự động thì autoLookup tự gửi lại)
+// FTQ AI: lượt tra Maps do nhân sự bấm mà máy nhận rồi im quá 20 phút → gửi lại phần chưa tra, tối đa 2 lần (lượt của ca tự động thì autoLookup tự gửi lại)
 export async function recoverLookups(admin, now = Date.now()) {
   const stuck = checked(await admin.from('zm_commands').select('id,profile_id,chat_id,args,created_at').eq('type', 'lookup').eq('status', 'claimed').gte('created_at', new Date(now - 12 * 3600e3).toISOString()))
     .filter(c => now - Date.parse(c.created_at) > 20 * 60e3);
@@ -138,7 +138,7 @@ export async function recoverLookups(admin, now = Date.now()) {
     const left = ids.length ? checked(await admin.from('growth_items').select('id,info').in('id', ids)).filter(i => !i.info?.maps).map(i => i.id) : [];
     if (!left.length) continue;
     if (n < MAX_REDO) checked(await admin.from('zm_commands').insert({ profile_id: c.profile_id, chat_id: c.chat_id || null, type: 'lookup', args: { items: c.args.items.filter(i => left.includes(i.id)), redo: n + 1 } }));
-    else await notifyProfile(admin, c.profile_id, `🛡 Bot Kiểm duyệt: còn ${left.length} doanh nghiệp chưa tra được Google Maps sau ${n} lần gửi lại. Kiểm tra máy đang mở GM Scanner rồi bấm tra lại trên dashboard.`).catch(() => false);
+    else await notifyProfile(admin, c.profile_id, `🛡 FTQ AI: còn ${left.length} doanh nghiệp chưa tra được Google Maps sau ${n} lần gửi lại. Kiểm tra máy đang mở GM Scanner rồi bấm tra lại trên dashboard.`).catch(() => false);
   }
   return stuck.length;
 }
@@ -169,13 +169,13 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         await setSetting(admin, 'growth_daily', st);
       }
       if (x.queue.length) { out.push(s.key + ': đang quét nguồn'); break; }
-      if (!x.crawled) {                                        // Bot Kiểm duyệt: đủ tỉnh chưa? tỉnh nào lỗi thì tự đọc lại
+      if (!x.crawled) {                                        // FTQ AI: đủ tỉnh chưa? tỉnh nào lỗi thì tự đọc lại
         const bad = slugs.filter(g => x.found[g] === -1), base = { job_id: `auto-${s.key}-${today}`, total: slugs.length, blocked: bad.length, passed: slugs.length - bad.length, others: 0 };
         const names = bad.map(provinceName).join(', ');
         if (redoSlot(x)) {
           await setSetting(admin, 'growth_daily', st);
           await bot({ ...base, result: 'redo', over: x.redo, reason: `thiếu ${bad.length}/${slugs.length} tỉnh: ${names}`.slice(0, 300) });
-          out.push(s.key + ': Bot Kiểm duyệt cho quét lại ' + bad.length + ' tỉnh'); break;
+          out.push(s.key + ': FTQ AI cho quét lại ' + bad.length + ' tỉnh'); break;
         }
         // đúng địa bàn: địa chỉ ghi tỉnh khác thì chuyển về đúng tỉnh
         const fresh = checked(await admin.from('growth_items').select('id,place,province').eq('kind', 'business').in('province', slugs).gte('created_at', x.started));
@@ -199,7 +199,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         const items = checked(await admin.from('growth_items').select('info').eq('kind', 'business').in('province', slugs).gte('created_at', x.started));
         x.total = items.length; x.phones = items.filter(i => i.info?.maps?.phone).length;
         const mgr = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
-        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").\n🛡 Bot Kiểm duyệt: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
+        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").\n🛡 FTQ AI: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
       }
       out.push(s.key + ': ' + (r.done ? 'xong' : r.wait === 'device' ? 'đợi máy TP mở GM Scanner' : r.wait === 'captcha' ? 'Google hỏi captcha, nghỉ 1 giờ' : r.wait ? 'máy đang tra' : 'đã gửi ' + r.queued + ' DN sang GM Scanner'));
     }

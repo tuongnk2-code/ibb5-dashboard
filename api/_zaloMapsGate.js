@@ -1,4 +1,4 @@
-// 🛡 BOT KIỂM DUYỆT (anh Tường chốt 23/12/2026) – đứng giữa "quét / nạp data" và "gửi tin", cho cả Chốt Care và Top Zalo.
+// 🛡 FTQ AI (bot kiểm duyệt) (anh Tường chốt 23/12/2026) – đứng giữa "quét / nạp data" và "gửi tin", cho cả Chốt Care và Top Zalo.
 // Quy trình: quét / nạp data → lọc trùng → loại số trong trang tính SỐ CHẶN → đạt thì cho đi tiếp, chưa đạt thì trả về (không gửi tin nào).
 // • Mọi lệnh gửi đều phải xin máy chủ cấp số (op 'reserve'), nên bot đặt ở đây là áp dụng cho mọi máy, không cần cập nhật GM Scanner.
 // • Không đọc được trang tính số chặn → tự thử lại 2 lần; vẫn lỗi thì KHÔNG cho gửi (số chặn là tuyệt đối).
@@ -55,11 +55,11 @@ export async function loadBlocklist(admin, { fetcher = fetch, now = Date.now(), 
 const record = async (admin, row) => { try { checked(await admin.from('zm_gate_checks').insert(row)); } catch (e) { console.error('gate log:', e.code || e.message); } };
 const failText = reason => `${reason}. Đã tự thử lại ${TRIES - 1} lần, chưa cho gửi`;
 export const gateLine = r => r.result === 'return'
-  ? `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${r.reason}.`
-  : `🛡 Bot Kiểm duyệt: ĐẠT – đối chiếu ${r.block_total} số chặn, loại ${r.blocked} số${r.others ? ` · ${r.others} số người khác đang giữ` : ''}${r.over ? ` · ${r.over} số vượt mức ${GATE_MAX}` : ''} · ${r.passed} số được đi tiếp.`;
+  ? `🛡 FTQ AI: CHƯA ĐẠT – ${r.reason}.`
+  : `🛡 FTQ AI: ĐẠT – đối chiếu ${r.block_total} số chặn, loại ${r.blocked} số${r.others ? ` · ${r.others} số người khác đang giữ` : ''}${r.over ? ` · ${r.over} số vượt mức ${GATE_MAX}` : ''} · ${r.passed} số được đi tiếp.`;
 
 // deps: { logEvent, notifyManagers }
-const onDropOf = (admin, pid, deps) => (a, b) => deps.notifyManagers?.(admin, null, `⚠️ Bot Kiểm duyệt: trang tính số chặn giảm từ ${a} còn ${b} số. Anh kiểm tra có ai xóa nhầm không.`);
+const onDropOf = (admin, pid, deps) => (a, b) => deps.notifyManagers?.(admin, null, `⚠️ FTQ AI: trang tính số chặn giảm từ ${a} còn ${b} số. Anh kiểm tra có ai xóa nhầm không.`);
 export async function gateBlocklist(admin, pid, base, deps, opts = {}) {
   try { return await loadBlocklist(admin, { ...opts, onDrop: onDropOf(admin, pid, deps) }); }
   catch (e) {
@@ -67,8 +67,8 @@ export async function gateBlocklist(admin, pid, base, deps, opts = {}) {
     let told = [];
     try { told = checked(await admin.from('zm_gate_checks').select('id').eq('result', 'return').neq('stage', 'scan').neq('stage', 'after').eq('block_total', 0).gte('created_at', new Date(Date.now() - 30 * 60e3).toISOString()).limit(1)); } catch { /* chỉ để tránh báo dồn */ }
     await record(admin, { profile_id: pid, stage: 'send', tool: 'chot_care', source: 'maps', ...base, result: 'return', blocked: 0, passed: 0, block_total: 0, reason });
-    await deps.logEvent?.(admin, pid, 'gate', `Bot Kiểm duyệt trả về: ${reason}`);
-    if (!told.length) await deps.notifyManagers?.(admin, null, `🛡 Bot Kiểm duyệt đang CHẶN mọi chiến dịch\n${reason}.\nMở lại trang tính là tự chạy lại bình thường.`);
+    await deps.logEvent?.(admin, pid, 'gate', `FTQ AI trả về: ${reason}`);
+    if (!told.length) await deps.notifyManagers?.(admin, null, `🛡 FTQ AI đang CHẶN mọi chiến dịch\n${reason}.\nMở lại trang tính là tự chạy lại bình thường.`);
     return { error: reason };
   }
 }
@@ -99,7 +99,7 @@ export async function gateManual(admin, { pid, phones, tool, campaign }, deps, o
   if (hits.length) {
     const p = await admin.from('profiles').select('full_name,acc').eq('id', pid).maybeSingle().then(checked).catch(() => null);
     const text = `⛔ PHÁT HIỆN ${hits.length} SỐ CHẶN trong chiến dịch tự chạy trên ${tool === 'top_zalo' ? 'Top Zalo' : 'Chốt Care'}${campaign ? ` (${campaign})` : ''}\n${hits.slice(0, 20).join(', ')}${hits.length > 20 ? '…' : ''}`;
-    await deps.logEvent?.(admin, pid, 'gate', `Bot Kiểm duyệt: phát hiện ${hits.length} số chặn trong chiến dịch tự chạy`);
+    await deps.logEvent?.(admin, pid, 'gate', `FTQ AI: phát hiện ${hits.length} số chặn trong chiến dịch tự chạy`);
     await deps.notifyProfile?.(admin, pid, text + '\nDừng chiến dịch và bỏ các số này ngay.').catch(() => false);
     await deps.notifyManagers?.(admin, pid, `${text}\nNhân sự: ${p?.full_name || p?.acc || ''}`);
   }

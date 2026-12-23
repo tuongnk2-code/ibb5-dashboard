@@ -1,4 +1,4 @@
-// 🛡 BOT KIỂM DUYỆT – CHỐT 1: soát ngay sau khi quét data (anh Tường chốt 23/12/2026)
+// 🛡 FTQ AI (bot kiểm duyệt) – CHỐT 1: soát ngay sau khi quét data (anh Tường chốt 23/12/2026)
 // • Đủ: mọi lượt tìm đã chạy xong, không lỗi, có địa điểm. Thiếu → tự cho máy quét lại ĐÚNG phần thiếu, tối đa 2 lần (GM Scanner ≥ 3.9.4).
 // • Đúng địa bàn: địa bàn máy đã quét khớp lệnh /quet và không phải toàn địa điểm ngoài khu vực.
 // • Vẫn chưa đạt → giữ lại, chưa cho /gui phiên đó, báo nhân sự + Trưởng phòng một tin kèm lý do. Đạt thì cho qua.
@@ -49,8 +49,8 @@ const queueRescan = async (admin, pid, jobId) => checked(await admin.from('zm_co
 const nameOf = async (admin, pid) => { try { const p = checked(await admin.from('profiles').select('full_name,acc').eq('id', pid).maybeSingle()); return p?.acc || p?.full_name || ''; } catch { return ''; } };
 async function giveUp(admin, pid, f, v, n, reason, deps) {
   await recordScan(admin, row(pid, f, v, 'return', n, reason));
-  await deps.logEvent(admin, pid, 'gate', `Bot Kiểm duyệt trả về phiên quét: ${reason}`);
-  await deps.notifyManagers(admin, pid, `🛡 Bot Kiểm duyệt: phiên quét của ${await nameOf(admin, pid)} CHƯA ĐẠT\nLý do: ${reason}.${f.area ? '\nĐịa bàn: ' + f.area.slice(0, 200) : ''}\nBot đang giữ lại, chưa cho gửi tin phiên này.`);
+  await deps.logEvent(admin, pid, 'gate', `FTQ AI trả về phiên quét: ${reason}`);
+  await deps.notifyManagers(admin, pid, `🛡 FTQ AI: phiên quét của ${await nameOf(admin, pid)} CHƯA ĐẠT\nLý do: ${reason}.${f.area ? '\nĐịa bàn: ' + f.area.slice(0, 200) : ''}\nBot đang giữ lại, chưa cho gửi tin phiên này.`);
 }
 
 // Sự kiện 'done' / 'stopped' từ máy → dòng kết quả gắn vào tin báo cho nhân sự ('' = không thêm gì)
@@ -69,21 +69,21 @@ export async function scanCheck(admin, pid, dev, b, deps) {
   const v = judgeScan(f, command);
   if (v.ok || (n >= MAX_REDO && v.redo && !v.hard)) {   // hết 2 lần mà chỉ còn danh sách Google tải không hết: dữ liệu dùng được, cho qua và ghi lại
     await recordScan(admin, row(pid, f, v, 'pass', n, v.ok ? '' : `Google không tải hết danh sách ở ${v.missing} lượt tìm`));
-    return `🛡 Bot Kiểm duyệt: ĐẠT – đủ ${f.total - v.missing}/${f.total} lượt tìm, đúng địa bàn${f.outside ? `, đã loại ${f.outside} điểm ngoài khu vực` : ''}${n ? ` (sau ${n} lần quét lại)` : ''}${v.ok ? '' : `; ${v.missing} lượt Google không tải hết danh sách`}.`;
+    return `🛡 FTQ AI: ĐẠT – đủ ${f.total - v.missing}/${f.total} lượt tìm, đúng địa bàn${f.outside ? `, đã loại ${f.outside} điểm ngoài khu vực` : ''}${n ? ` (sau ${n} lần quét lại)` : ''}${v.ok ? '' : `; ${v.missing} lượt Google không tải hết danh sách`}.`;
   }
   if (v.redo && (!f.jobId || verLt(dev.version, RESCAN_VER))) {   // máy bản cũ chưa có lệnh quét lại: chỉ nhắc, không chặn việc đang làm
     await recordScan(admin, row(pid, f, v, 'alert', n, `${v.reason}; GM Scanner ${dev.version || 'bản cũ'} chưa tự quét lại được`));
-    return `🛡 Bot Kiểm duyệt: ${v.reason}. Cập nhật GM Scanner lên bản ${RESCAN_VER} để bot tự quét lại phần thiếu.`;
+    return `🛡 FTQ AI: ${v.reason}. Cập nhật GM Scanner lên bản ${RESCAN_VER} để bot tự quét lại phần thiếu.`;
   }
   if (v.redo && n < MAX_REDO) {
     await recordScan(admin, row(pid, f, v, 'redo', n + 1, v.reason));
     await queueRescan(admin, pid, f.jobId);
-    await deps.logEvent(admin, pid, 'gate', `Bot Kiểm duyệt: ${v.reason}, tự quét lại lần ${n + 1}/${MAX_REDO}`);
-    return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${v.reason}. Bot đang tự quét lại phần thiếu (lần ${n + 1}/${MAX_REDO}), bạn không cần làm gì, xong sẽ báo.`;
+    await deps.logEvent(admin, pid, 'gate', `FTQ AI: ${v.reason}, tự quét lại lần ${n + 1}/${MAX_REDO}`);
+    return `🛡 FTQ AI: CHƯA ĐẠT – ${v.reason}. Bot đang tự quét lại phần thiếu (lần ${n + 1}/${MAX_REDO}), bạn không cần làm gì, xong sẽ báo.`;
   }
   const reason = v.reason + (n ? ` sau ${n} lần quét lại` : '');
   await giveUp(admin, pid, f, v, n, reason, deps);
-  return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${reason}. Bot giữ lại phiên này, chưa cho gửi tin. Gõ lại /quet để quét mới.`;
+  return `🛡 FTQ AI: CHƯA ĐẠT – ${reason}. Bot giữ lại phiên này, chưa cho gửi tin. Gõ lại /quet để quét mới.`;
 }
 
 // Máy trả lời lệnh quét lại. Trả về tin cho nhân sự ('' = im lặng)
@@ -93,10 +93,10 @@ export async function rescanResult(admin, pid, cmd, result, deps) {
   const last = checked(await admin.from('zm_gate_checks').select('result,total,blocked,others,over').eq('profile_id', pid).eq('stage', 'scan').eq('job_id', jobId).order('id', { ascending: false }).limit(1))[0];
   if (last?.result !== 'redo') return '';
   const f = { jobId, total: last.total, outside: last.others, area: '' }, v = { missing: last.blocked };
-  if (result?.complete) { await recordScan(admin, row(pid, f, { missing: 0 }, 'pass', last.over, '')); return '🛡 Bot Kiểm duyệt: ĐẠT – phiên quét đã đủ, gõ lại /gui được rồi.'; }
+  if (result?.complete) { await recordScan(admin, row(pid, f, { missing: 0 }, 'pass', last.over, '')); return '🛡 FTQ AI: ĐẠT – phiên quét đã đủ, gõ lại /gui được rồi.'; }
   if (result?.skip) { await recordScan(admin, row(pid, f, v, 'return', last.over, reason)); return ''; }   // nhân sự đã chạy phiên khác: không cần báo TP
   await giveUp(admin, pid, f, v, last.over, `chưa quét lại được: ${reason}`, deps);
-  return `🛡 Bot Kiểm duyệt: chưa quét lại được phần thiếu – ${reason}. Gõ lại /quet để quét mới.`;
+  return `🛡 FTQ AI: chưa quét lại được phần thiếu – ${reason}. Gõ lại /quet để quét mới.`;
 }
 
 // Trước /gui: phiên quét gần nhất chưa đạt thì giữ lại. Data trang tính (tt) và phiên cũ (/gui 2 …) không liên quan.
@@ -105,10 +105,10 @@ export async function scanHold(admin, pid, dev, args) {
   if (/^(tt|thu\b)/.test(t) || (no && Number(no[1]) !== 1)) return '';
   const last = checked(await admin.from('zm_gate_checks').select('id,result,reason,job_id,over,created_at').eq('profile_id', pid).eq('stage', 'scan').not('job_id', 'like', 'auto-%').gte('created_at', new Date(Date.now() - 864e5).toISOString()).order('id', { ascending: false }).limit(1))[0];
   if (!last || !['redo', 'return'].includes(last.result)) return '';
-  if (last.result === 'return') return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – phiên quét gần nhất ${last.reason}.\nGõ /quet để quét mới, hoặc dùng phiên cũ hơn: /gui 2 … (xem số phiên bằng /lichsu).`;
+  if (last.result === 'return') return `🛡 FTQ AI: CHƯA ĐẠT – phiên quét gần nhất ${last.reason}.\nGõ /quet để quét mới, hoặc dùng phiên cũ hơn: /gui 2 … (xem số phiên bằng /lichsu).`;
   const s = dev?.status || {}, mine = String(s.id || '') === last.job_id, live = mine && ['running', 'paused', 'captcha'].includes(s.status);
   if (!live && Date.now() - Date.parse(last.created_at) > 3 * 60e3) await queueRescan(admin, pid, last.job_id);   // lệnh trước rơi mất (máy tắt giữa chừng): gửi lại
-  return `🛡 Bot Kiểm duyệt đang cho quét lại phần thiếu (${last.reason})${live && s.total ? ` – ${s.done}/${s.total}` : ''}. Xong sẽ báo, lúc đó gõ lại /gui.`
+  return `🛡 FTQ AI đang cho quét lại phần thiếu (${last.reason})${live && s.total ? ` – ${s.done}/${s.total}` : ''}. Xong sẽ báo, lúc đó gõ lại /gui.`
     + (live && s.status === 'captcha' ? '\nGoogle đang đòi xác minh: xác minh trên máy rồi gõ /tieptuc.' : live && s.status === 'paused' ? '\nPhiên đang tạm dừng: gõ /tieptuc.' : '');
 }
 

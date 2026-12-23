@@ -1,4 +1,4 @@
-// 🛡 BOT KIỂM DUYỆT – CHỐT 4: soát trong và sau khi gửi (anh Tường chốt 23/12/2026). Chạy 5 phút/lần (pg_cron zm-gate).
+// 🛡 FTQ AI (bot kiểm duyệt) – CHỐT 4: soát trong và sau khi gửi (anh Tường chốt 23/12/2026). Chạy 5 phút/lần (pg_cron zm-gate).
 // 1) Đồng bộ: chiến dịch đã cho gửi phải về dashboard, số liệu gửi không đứng lâu.
 // 2) Khớp danh sách: số khách trên dashboard khớp sổ liên hệ và số đã gửi; chiến dịch đang chạy không dính số vừa vào danh sách chặn.
 // 3) Phản hồi: đồng hồ 5/10/15 phút nhắc đủ mốc, sót thì nhắc bù (chỉ gọi lại đúng hàm nhắc sẵn có, không đổi quy tắc).
@@ -31,8 +31,8 @@ export const levelDue = mins => (mins >= REPLY_RULES.escalate + GRACE ? 3 : mins
 const write = async (admin, r) => { try { checked(await admin.from('zm_gate_checks').insert({ stage: 'after', tool: 'chot_care', source: 'maps', total: 0, blocked: 0, others: 0, over: 0, passed: 0, block_total: 0, ...r, reason: String(r.reason || '').slice(0, 300) })); } catch (e) { console.error('gate after log:', e.code || e.message); } };
 const whoIs = async (admin, pid) => { try { const p = checked(await admin.from('profiles').select('full_name,acc').eq('id', pid).maybeSingle()); return p?.acc || p?.full_name || ''; } catch { return ''; } };
 async function tellBoth(admin, pid, text, deps) {
-  await Promise.resolve(deps.notifyProfile(admin, pid, `🛡 Bot Kiểm duyệt\n${text}`)).catch(() => false);
-  await deps.notifyManagers(admin, pid, `🛡 Bot Kiểm duyệt: ${await whoIs(admin, pid)}\n${text}`);
+  await Promise.resolve(deps.notifyProfile(admin, pid, `🛡 FTQ AI\n${text}`)).catch(() => false);
+  await deps.notifyManagers(admin, pid, `🛡 FTQ AI: ${await whoIs(admin, pid)}\n${text}`);
 }
 
 export async function afterTick(admin, deps, { now = Date.now(), blocklist = loadBlocklist } = {}) {
@@ -63,7 +63,7 @@ export async function afterTick(admin, deps, { now = Date.now(), blocklist = loa
         if (verLt(d.version, RESYNC_VER)) {
           if (h.some(x => x.result === 'alert')) return;
           await write(admin, { ...row, result: 'alert' });
-          await Promise.resolve(deps.notifyProfile(admin, base.profile_id, `🛡 Bot Kiểm duyệt: ${what} – ${reason}.\nCập nhật GM Scanner lên bản ${RESYNC_VER} để bot tự đồng bộ lại.`)).catch(() => false);
+          await Promise.resolve(deps.notifyProfile(admin, base.profile_id, `🛡 FTQ AI: ${what} – ${reason}.\nCập nhật GM Scanner lên bản ${RESYNC_VER} để bot tự đồng bộ lại.`)).catch(() => false);
           return;
         }
       }
@@ -72,7 +72,7 @@ export async function afterTick(admin, deps, { now = Date.now(), blocklist = loa
       return;
     }
     await write(admin, { ...row, result: 'return', over: n }); out.told++;
-    await deps.logEvent(admin, base.profile_id, 'gate', `Bot Kiểm duyệt: ${what} – ${reason}`);
+    await deps.logEvent(admin, base.profile_id, 'gate', `FTQ AI: ${what} – ${reason}`);
     await tellBoth(admin, base.profile_id, `${what}: ${reason}.\nBot đã tự xử lý ${n} lần chưa được. Không có tin nào bị gửi lại.`, deps);
   }
   const resync = (pid, args) => async () => { checked(await admin.from('zm_commands').insert({ profile_id: pid, type: 'resync', args })); };
@@ -138,6 +138,6 @@ export async function tzFail(admin, pid, deps, now = Date.now()) {
     const base = { profile_id: pid, tool: 'top_zalo', others: KIND.sync, job_id: key, reason: 'máy theo dõi Top Zalo gửi dữ liệu nhưng dashboard chưa ghi được' };
     if (n < MAX_REDO) return void await write(admin, { ...base, result: 'redo', over: n + 1 });
     await write(admin, { ...base, result: 'return', over: n });
-    if (!h.some(x => x.result === 'return')) await deps.notifyManagers(admin, null, `🛡 Bot Kiểm duyệt: dữ liệu Top Zalo của ${await whoIs(admin, pid)} chưa ghi được lên dashboard hơn 10 phút.\nKhách trả lời có thể chưa được nhắc 5/10/15 phút. Đây là lỗi hệ thống, nhân sự không cần làm gì.`);
+    if (!h.some(x => x.result === 'return')) await deps.notifyManagers(admin, null, `🛡 FTQ AI: dữ liệu Top Zalo của ${await whoIs(admin, pid)} chưa ghi được lên dashboard hơn 10 phút.\nKhách trả lời có thể chưa được nhắc 5/10/15 phút. Đây là lỗi hệ thống, nhân sự không cần làm gì.`);
   } catch (e) { console.error('tz fail log:', e.code || e.message); }
 }

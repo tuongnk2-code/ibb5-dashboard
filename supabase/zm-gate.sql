@@ -1,4 +1,4 @@
--- Bot Kiểm duyệt (anh Tường chốt 23/12/2026): nhật ký mỗi lượt soát trước khi gửi Zalo (Chốt Care + Top Zalo).
+-- FTQ AI (anh Tường chốt 23/12/2026): nhật ký mỗi lượt soát trước khi gửi Zalo (Chốt Care + Top Zalo).
 -- Chỉ lưu SỐ LƯỢNG và kết quả, không lưu số điện thoại. Chỉ máy chủ (service role) đọc/ghi.
 -- Trang tính số chặn: khóa 'zm_blocklist' trong growth_settings {sheet_id, gid} – đặt trực tiếp trên Supabase, KHÔNG ghi link vào mã nguồn.
 create table if not exists public.zm_gate_checks(

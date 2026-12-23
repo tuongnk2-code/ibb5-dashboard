@@ -69,10 +69,10 @@ export async function importTopZaloFile(admin, { pid, chatId, doc, caption }, de
 
   const id = 'tz-' + Date.now();
   // Sổ liên hệ chung: số người khác đã nhắn trong 60 ngày → bỏ; số còn lại giữ chỗ cho nhân viên này
-  // Bot Kiểm duyệt loại số trong trang tính số chặn trước, rồi mới giữ chỗ
+  // FTQ AI loại số trong trang tính số chặn trước, rồi mới giữ chỗ
   const gate = await gateCheck(admin, { pid, phones: all.map(c => c.phone), tool: 'top_zalo', source: 'import', stage: 'file',
     reserve: async list => checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: id, p_tool: 'top_zalo', p_phones: list, p_days: REGISTRY_DAYS, p_commit: true })) }, deps);
-  if (!gate.ok) return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${gate.reason}. Chưa tạo chiến dịch, KHÔNG nạp file này vào Top Zalo. Gửi lại file sau ít phút.`;
+  if (!gate.ok) return `🛡 FTQ AI: CHƯA ĐẠT – ${gate.reason}. Chưa tạo chiến dịch, KHÔNG nạp file này vào Top Zalo. Gửi lại file sau ít phút.`;
   const ok = new Set(gate.allowed);
   const blocked = gate.others;
   const keep = all.filter(c => ok.has(c.phone));

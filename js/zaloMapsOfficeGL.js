@@ -226,7 +226,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     return g;
   }
 
-  // Bot Kiểm duyệt: robot đứng trên bệ giữa phòng, màu theo kết quả lượt soát gần nhất (xanh = đạt, đỏ = trả về)
+  // FTQ AI: robot đứng trên bệ giữa phòng, màu theo kết quả lượt soát gần nhất (xanh = đạt, đỏ = trả về)
   function gateMesh(x, z, v) {
     const g = new THREE.Group(), c = hex(v.color); g.position.set(x, 0, z);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.4, 6), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 })); base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
@@ -324,7 +324,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP giao việc → nhân sự
       else if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
-      else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua Bot Kiểm duyệt
+      else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua FTQ AI
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
     if (ch) pipeline(L, ch);

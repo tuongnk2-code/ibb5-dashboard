@@ -219,7 +219,7 @@ test('Tra Maps: cao ốc nhiều công ty chung số nhà → không lấy SĐT 
   assert.equal(mapsMatch(it, { name: 'DDT Global', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'high');
 });
 
-test('Bot Kiểm duyệt: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {
+test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {
   const { growthTick, recoverLookups } = await import('../api/_growth.js');
   const { provincesOfSlot } = await import('../js/growthProvinces.js');
   const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T08:05:00+07:00'), slugs = provincesOfSlot('08').map(p => p.slug);

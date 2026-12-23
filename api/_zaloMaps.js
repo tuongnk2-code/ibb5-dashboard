@@ -233,20 +233,20 @@ export async function telegramWebhook(req, res, adminOverride) {
       const me = await saleInfo(admin, pid), active = await listScripts(admin, { activeOnly: true });
       const lack = guiCodes(args).map(n => active.find(s => s.code === n)).filter(s => s && missingVars(s, me).length);
       const isTest = /^\s*th[uử]/i.test(args.normalize('NFC')), codes = guiCodes(args);
-      // Bot Kiểm duyệt – kịch bản: phải có trong Kho, đang bật, đúng công cụ, đúng nhóm khách (gửi thử thì không xét)
+      // FTQ AI – kịch bản: phải có trong Kho, đang bật, đúng công cụ, đúng nhóm khách (gửi thử thì không xét)
       if (!isTest) {
         const hold = await scanHold(admin, pid, dev, args);          // phiên quét gần nhất chưa đủ / sai địa bàn thì chưa cho gửi
         if (hold) { await reply(hold); return ok(); }
         const bad = codes.filter(n => !active.some(s => s.code === n && s.channels.includes(tool)));
-        if (bad.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – kịch bản ${bad.join(', ')} không có trong Kho kịch bản IBB5, đang tắt hoặc không dùng cho ${TOOLS[tool]}.\nGõ /kichban để lấy mã đúng rồi gửi lại lệnh.`); return ok(); }
+        if (bad.length) { await reply(`🛡 FTQ AI: CHƯA ĐẠT – kịch bản ${bad.join(', ')} không có trong Kho kịch bản IBB5, đang tắt hoặc không dùng cho ${TOOLS[tool]}.\nGõ /kichban để lấy mã đúng rồi gửi lại lệnh.`); return ok(); }
         const wrong = guiPairs(args).filter(([seg, n]) => (active.find(s => s.code === n)?.audience === 'partner') !== (seg === 'partner'));
-        if (wrong.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – kịch bản ${wrong.map(x => x[1]).join(', ')} không đúng nhóm khách (đối tác / khách hàng).\nGõ /kichban để chọn kịch bản đúng nhóm.`); return ok(); }
+        if (wrong.length) { await reply(`🛡 FTQ AI: CHƯA ĐẠT – kịch bản ${wrong.map(x => x[1]).join(', ')} không đúng nhóm khách (đối tác / khách hàng).\nGõ /kichban để chọn kịch bản đúng nhóm.`); return ok(); }
       } else {
         const phones = [...new Set((args.match(/(?:\+?84|0)\d{9}/g) || []).map(phoneOf).filter(Boolean))];
         const list = await gateBlocklist(admin, pid, { stage: 'test', tool, total: phones.length }, gateDeps);
-        if (list.error) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${list.error}.`); return ok(); }
+        if (list.error) { await reply(`🛡 FTQ AI: CHƯA ĐẠT – ${list.error}.`); return ok(); }
         const hit = phones.filter(p => list.phones.has(p));
-        if (hit.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${hit.join(', ')} nằm trong danh sách số chặn, không được gửi.`); return ok(); }
+        if (hit.length) { await reply(`🛡 FTQ AI: CHƯA ĐẠT – ${hit.join(', ')} nằm trong danh sách số chặn, không được gửi.`); return ok(); }
       }
       if (lack.length) { await reply(`⚠️ Kịch bản ${lack.map(s => s.code).join(', ')}: ${MISSING_HELP}`); return ok(); }
       c.args.kho = scriptsForDevice(await withImageUrls(admin, active), tool, me);
@@ -400,7 +400,7 @@ export function sendingActive(c, now = Date.now()) {
   if (!(age >= 0)) return false;
   return age <= 45 * 60e3 || (ok + bad > 0 && age <= 8 * 3600e3);
 }
-// Chiến dịch này đã qua Bot Kiểm duyệt: có lượt chốt ĐẠT cùng người, cùng công cụ, sát giờ tạo
+// Chiến dịch này đã qua FTQ AI: có lượt chốt ĐẠT cùng người, cùng công cụ, sát giờ tạo
 export const gatePassed = (rows, c) => (rows || []).some(r => ['send', 'file'].includes(r.stage) && r.result === 'pass' && r.profile_id === c.owner_id && r.tool === c.tool && Math.abs(Date.parse(r.created_at) - Date.parse(c.started_at)) < 10 * 60e3);
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
@@ -536,7 +536,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
         const id = Number(b.id);
         const c = checked(await admin.from('zm_commands').update({ status: 'done', done_at: new Date().toISOString(), result: { ok: !!b.result?.ok } }).eq('id', id).eq('profile_id', pid).select('chat_id,type,args,claimed_at').maybeSingle());
         let text = str(b.result?.text, 12000);
-        if (c && text && ['outreach', 'confirm'].includes(c.type)) {       // kết quả Bot Kiểm duyệt đi kèm câu trả lời
+        if (c && text && ['outreach', 'confirm'].includes(c.type)) {       // kết quả FTQ AI đi kèm câu trả lời
           const line = await gateSummary(admin, pid, c.claimed_at, c.type === 'outreach' ? 'plan' : 'send');
           if (line) text += '\n\n' + line;
         }
@@ -549,7 +549,7 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
       case 'event': {               // thông báo cho chính nhân viên (xong phiên quét, khách phản hồi…)
         await logEvent(admin, pid, b.kind || 'event', str(b.log || String(b.text || '').split('\n')[0], 300));
         let text = str(b.text, 12000);
-        if (['done', 'stopped'].includes(b.kind)) {              // Bot Kiểm duyệt soát phiên vừa quét
+        if (['done', 'stopped'].includes(b.kind)) {              // FTQ AI soát phiên vừa quét
           const line = await scanCheck(admin, pid, dev, b, gateDeps).catch(e => { console.error('gate scan:', e.code || e.message); return ''; });
           if (line) text = (/CHƯA ĐẠT/.test(line) ? text.replace(/\n→ Gõ \/xuat.*/, '') : text) + '\n\n' + line;
         }
