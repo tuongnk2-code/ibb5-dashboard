@@ -1,7 +1,7 @@
 .zm-office{margin:12px 0;border-radius:14px;overflow:hidden;border:1px solid #1f3f73;background:linear-gradient(160deg,#0c2347 0%,#123566 55%,#0f2d58 100%);color:#e8f1ff}
 .zm-office[hidden]{display:none!important}
 .zm-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #ffffff1f}
-.zm-head h3{margin:0;font-size:19px;letter-spacing:.3px}.zm-head p{margin:2px 0 0;font-size:12px;color:#a9c3ea}
+.zm-head h2{margin:2px 0 0;font-size:26px;line-height:1.15;color:#fff}.zm-eyebrow{display:block;font-size:11.5px;font-weight:800;letter-spacing:1.6px;color:#ff9a4d}
 .zm-head>div:nth-child(2){flex:1 1 220px}
 .zm-head>button{border:1px solid #ffffff40;background:#ffffff14;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}
 .zm-kpis{display:flex;gap:8px;flex-wrap:wrap}.zm-kpis button{font:inherit;text-align:left;color:inherit;cursor:pointer;transition:transform .15s,border-color .15s;background:#ffffff14;border:1px solid #ffffff24;border-radius:10px;padding:5px 11px;min-width:82px}

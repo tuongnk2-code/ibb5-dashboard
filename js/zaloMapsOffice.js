@@ -66,7 +66,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   const section = document.createElement('section');
   section.className = 'zm-office';
   section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true">${HERO_BOT}</div>
-   <div><h3>AI Zalo Maps</h3><p>Văn phòng ảo Digital Worker · 🗺 Quét Maps hoặc 📥 Nạp data → 📨 Gửi Zalo → 💬 Phản hồi</p></div>
+   <div><span class="zm-eyebrow">IBB5 · ĐIỀU HÀNH TỪ XA</span><h2>VP Digital Worker</h2></div>
    <div class="zm-kpis" data-zm-kpis></div><button type="button" data-zm="reload" title="Tải lại">↻</button></div>
    <p class="zm-msg" role="status" aria-live="polite"></p>
    <div class="zm-me" data-zm-me></div>
