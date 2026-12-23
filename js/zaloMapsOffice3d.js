@@ -135,14 +135,15 @@ export function gateLinks(gate, now = Date.now()) {
   }
   return [...out.values()];
 }
-export const ASSIGN_COLOR = '#fbbf24';   // đường Trưởng phòng giao việc → nhân sự
+export const ASSIGN_COLOR = '#fbbf24';   // đường Trưởng phòng / Trưởng bầy giao việc → nhân sự
 // Liên kết đang diễn ra của 1 nhân sự (dữ liệu thật, không suy đoán):
 // quét Maps lúc này · chiến dịch nạp data đang gửi · đang gửi qua Chốt Care / Top Zalo · có khách trả lời đang chờ
 export function linksOf(d) {
   const out = [], f = d.flow, dev = d.device;
+  // Trưởng phòng / Trưởng bầy giao việc chưa xong → đường tới từng nhân sự được giao
+  for (const a of d.assigns || []) out.push({ hub: 'assign', to: a.id, n: a.n, late: !!a.late });
   // Trưởng phòng: chỉ nối khi tương tác với nhân sự (giao việc chưa xong); phản hồi khách vẫn đi công cụ → Dashboard
   if (d.role === 'manager') {
-    for (const a of d.assigns || []) out.push({ hub: 'assign', to: a.id, n: a.n, late: !!a.late });
     if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
     return out;
   }
@@ -157,21 +158,24 @@ export function linksOf(d) {
 // Số người đang chạy ở từng trạm lúc này
 export function busyOf(desks) { const m = {}; for (const d of desks) for (const l of linksOf(d)) if (l.hub !== 'assign') m[l.hub] = (m[l.hub] || 0) + 1; return m; }
 // Đèn ở nhân vật: sáng khi nhân sự đang hoạt động hoặc đang được giao việc / nhận data hôm nay (dữ liệu thật). Không có gì → null (xám).
-// task = việc TP giao chưa xong · data = số khách/doanh nghiệp được phân hôm nay. Màu: theo máy đang nối → việc TP → data → hoạt động hôm nay.
-export function workLight(d, { task = 0, data = 0 } = {}) {
+// task = việc TP / TB giao chưa xong · data = số khách/doanh nghiệp được phân hôm nay. Màu: theo máy đang nối → việc TP → data → hoạt động hôm nay.
+export function workLight(d, { task = 0, data = 0, by = 'TP' } = {}) {
   const t = d.today || {}, why = [], online = !!d.device?.online || !!d.watch?.online;
   if (online) why.push('máy đang kết nối');
-  if (task) why.push(task + ' việc TP giao');
+  if (task) why.push(task + ` việc ${by} giao`);
   if (data) why.push(data + ' data được phân hôm nay');
   if (t.campaigns) why.push(t.campaigns + ' chiến dịch hôm nay');
   if (d.waiting || d.late) why.push((d.waiting || 0) + (d.late || 0) + ' khách chờ phản hồi');
   if (!why.length) return null;
   return { color: online ? '#5fb4ff' : task ? ASSIGN_COLOR : data ? '#a78bfa' : '#34d399', why };
 }
-// Việc TP giao + data được phân, gom theo từng nhân sự
+// Việc TP / TB giao + data được phân, gom theo từng nhân sự. by = ai giao: TP, TB hoặc cả hai
 export function workOf(desks, chan) {
   const m = new Map(), at = id => m.get(id) || m.set(id, { task: 0, data: 0 }).get(id);
-  for (const b of desks) if (b.role === 'manager') for (const a of b.assigns || []) at(a.id).task += a.n;
+  for (const b of desks) for (const a of b.assigns || []) {
+    const w = at(a.id), who = b.role === 'manager' ? 'TP' : 'TB';
+    w.task += a.n; w.late ||= !!a.late; w.by = !w.by || w.by === who ? who : 'TP + TB';
+  }
   for (const a of chan?.assignedTo || []) at(a.id).data += a.n;
   return m;
 }
@@ -297,7 +301,7 @@ export function office3d(desks, stateOf, chan = null, gate = null) {
   // đường liên kết: nguồn dữ liệu → bàn, bàn → công cụ gửi, trung tâm phản hồi → bàn
   out += links.map((l, i) => {
     const w = l.it.big ? 2.6 : 2.1, dk = P(l.it.x + w / 2, l.it.y + 0.4, 1.1), hb = HP[l.hub] && P(HP[l.hub][0], HP[l.hub][1], 0.9);
-    if (l.hub === 'assign') { const s = posOf(l.to); return s ? link('zm3l' + i, dk, P(s.x + 1.05, s.y + 0.4, 1.1), ASSIGN_COLOR, l.late) : ''; }   // TP giao việc → nhân sự
+    if (l.hub === 'assign') { const s = posOf(l.to); return s ? link('zm3l' + i, dk, P(s.x + 1.05, s.y + 0.4, 1.1), ASSIGN_COLOR, l.late) : ''; }   // TP / TB giao việc → nhân sự
     if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
     const toDesk = l.hub === 'maps' || l.hub === 'import';
     if (l.via && gate) { const gp = P(HP.gate[0], HP.gate[1], 0.9); return link('zm3l' + i, dk, gp, GATE.color) + link('zm3v' + i, gp, hb, GATE_PASS); }

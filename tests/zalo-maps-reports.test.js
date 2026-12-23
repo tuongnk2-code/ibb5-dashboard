@@ -183,10 +183,16 @@ test('Thanh lọc: chỉ một mốc thời gian sáng, đúng mốc đang áp d
 });
 
 test('Đèn nhân vật: sáng khi hoạt động / được giao việc / nhận data, còn lại tắt', async () => {
-  const { workLight, workOf } = await import('../js/zaloMapsOffice3d.js');
+  const { workLight, workOf, linksOf } = await import('../js/zaloMapsOffice3d.js');
   const desks = [{ id: 'm', role: 'manager', assigns: [{ id: 'a', n: 2 }] }, { id: 'a' }, { id: 'b' }, { id: 'c' }];
   const w = workOf(desks, { assignedTo: [{ id: 'b', n: 5 }] }), L = d => workLight(d, w.get(d.id));
   assert.deepEqual(L({ id: 'a' }).why, ['2 việc TP giao']);
+  // Trưởng bầy giao việc: cũng có đường nối, ghi rõ ai giao; TB vẫn giữ các đường chạy chiến dịch của mình
+  const tb = { id: 't', role: 'lead', assigns: [{ id: 'a', n: 1, late: true }, { id: 'b', n: 1, late: false }], device: { online: true, status: { status: 'running' } } };
+  assert.deepEqual(linksOf(tb).map(l => [l.hub, l.to]), [['assign', 'a'], ['assign', 'b'], ['maps', undefined]]);
+  const w2 = workOf([...desks, tb]);
+  assert.deepEqual(w2.get('a'), { task: 3, data: 0, late: true, by: 'TP + TB' });
+  assert.deepEqual(workLight({ id: 'b' }, w2.get('b')).why, ['1 việc TB giao']);
   assert.deepEqual(L({ id: 'b' }).why, ['5 data được phân hôm nay']);
   assert.equal(L({ id: 'c', today: { campaigns: 0 }, device: { online: false } }), null);
   assert.ok(L({ id: 'c', device: { online: true } }));

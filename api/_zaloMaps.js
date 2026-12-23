@@ -421,8 +421,8 @@ export async function officeData(admin, caller) {
     gateOffice(admin, dayStartVN()),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
-  // Trưởng phòng giao việc (mục Giao việc) cho nhân sự, nhân sự chưa báo xong → đường nối TP → nhân sự
-  const bossIds = profiles.filter(p => p.role === 'manager').map(p => p.id);
+  // Trưởng phòng / Trưởng bầy giao việc (mục Giao việc) cho nhân sự, nhân sự chưa báo xong → đường nối người giao → nhân sự
+  const bossIds = profiles.filter(p => p.role === 'manager' || p.role === 'lead').map(p => p.id);
   const openTasks = bossIds.length ? checked(await admin.from('staff_tasks').select('id,created_by,due_date,due_time').in('created_by', bossIds).is('cancelled_at', null)
     .gte('created_at', new Date(Date.now() - 14 * 86400e3).toISOString()).limit(500)) : [];
   const openAssign = openTasks.length ? checked(await admin.from('staff_task_assignees').select('task_id,assignee_id').in('task_id', openTasks.map(x => x.id)).is('done_at', null).limit(2000)) : [];
@@ -445,7 +445,7 @@ export async function officeData(admin, caller) {
       watch: w ? { online: watchOnline(w), last_seen: w.last_seen, status: w.status } : null,
       sync: syncState(d, w, mine),
       flow,
-      assigns: p.role === 'manager' ? assignsOf(p.id) : [],
+      assigns: bossIds.includes(p.id) ? assignsOf(p.id) : [],
       imports: mine.filter(c => c.source === 'import').length,
       waiting: waitRows.filter(r => ownerOf.get(r.campaign_id) === p.id).length,
       late: late.filter(r => ownerOf.get(r.campaign_id) === p.id).length,

@@ -225,7 +225,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     if (it.d.late) { const r = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), glow(0xff6b6b, { opacity: 0.8, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.userData.pulse = true; g.add(r); anim.push(r); }
     const dot = '#' + sc.toString(16).padStart(6, '0');
     const nosync = it.d.sync && !it.d.sync.ok ? `<em class="late" title="${(it.d.sync.miss || []).join(' · ')}">⚠ chưa đồng bộ</em>` : '';
-    const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.n} việc TP giao</em>` : it.data ? `<em class="data">📥 ${it.data} data</em>` : '';
+    const badge = nosync ? nosync : it.d.late ? `<em class="late">🚨 ${it.d.late} quá 15p</em>` : it.d.waiting ? `<em>⏳ ${it.d.waiting} chờ</em>` : it.task ? `<em class="task${it.task.late ? ' late' : ''}">📋 ${it.task.task} việc ${it.task.by} giao</em>` : it.data ? `<em class="data">📥 ${it.data} data</em>` : '';
     const lb = label(`${badge}<span><i style="background:${dot}"></i>${esc(shortAcc(it.d.acc || it.d.name))}</span>`, 'zm-gl-tag' + (it.big ? ' boss' : '') + (it.lit ? ' lit' : state === 'off' || state === 'none' ? ' dim' : ''), new THREE.Vector3(0, 1.95 * k + 0.15 + lift + (it.big ? 0.35 : 0), 0));
     lb.element.dataset.zmDesk = it.d.id; lb.element.title = [it.d.acc, it.d.name, ...(it.lit?.why || [])].filter(Boolean).join(' · ');
     if (it.lit) lb.element.style.setProperty('--lit', it.lit.color);
@@ -343,9 +343,8 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       const extra = k === 'reply' ? (n ? `${n} ${HUBS[k].sub}` : 'không có khách chờ') + (ch && !(ch.off || []).includes('business') ? ` · 📞 ${ch.biz?.phones || 0} DN có SĐT` : '') : st ? st.note : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
       dyn.add(hubMesh(k, L.HP[k][0], L.HP[k][1], st ? st.on : n > 0, extra));
     }
-    const given = new Map(links.filter(l => l.hub === 'assign').map(l => [l.to, l]));
     const work = workOf(desks, ch);
-    for (const it of L.items) { it.task = given.get(it.d.id) || null; it.data = work.get(it.d.id)?.data || 0; it.lit = workLight(it.d, work.get(it.d.id)); dyn.add(desk(it, stateOf(it.d).cls)); }
+    for (const it of L.items) { const w = work.get(it.d.id); it.task = w?.task ? w : null; it.data = w?.data || 0; it.lit = workLight(it.d, work.get(it.d.id)); dyn.add(desk(it, stateOf(it.d).cls)); }
     const hubTop = k => new THREE.Vector3(L.HP[k][0], 2.2, L.HP[k][1]);
     if (gate) {
       dyn.add(gateMesh(L.HP.gate[0], L.HP.gate[1], gateView(gate)));
@@ -353,7 +352,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     }
     for (const l of links) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
-      if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP giao việc → nhân sự
+      if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP / TB giao việc → nhân sự
       else if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
       else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua FTQ AI
