@@ -7,7 +7,7 @@
 # Khong dang nhap/dang xuat Zalo, khong doi tai khoan, khong di chuot / go phim (dung UI Automation cua Windows).
 param([switch]$Once, [switch]$SelfTest, [switch]$Drill, [string]$ProcName = 'TopZaloSupport')
 $ErrorActionPreference = 'Continue'
-$VERSION = '1.1.1'
+$VERSION = '1.2.0'
 $SB = 'https://qqmhcjoqubimhmggbtme.supabase.co'
 $ANON = 'sb_publishable_TpzkK7K1TMrvcjXO45OSgw_ye9HEP52'
 $API = 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=device'
@@ -15,6 +15,7 @@ $PKG = 'https://ibb5-dashboard.vercel.app/downloads/TheoDoiTopZalo/'
 $DIR = Join-Path $env:LOCALAPPDATA 'IBB5-TheoDoiTopZalo'
 $LOG = Join-Path $DIR 'troly-nhatky.txt'
 $IMG = Join-Path $DIR 'anh'
+$FILLED = Join-Path $DIR 'vua-dien.txt'   # so dong cho gui sau lan dien gan nhat cua tro ly
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Security
 Add-Type -Namespace IBB5 -Name W32 -MemberDefinition @'
@@ -297,6 +298,10 @@ function Do-Fill($job) {
   if ($msgs.Count) { $lines += '• Top Zalo báo: ' + ($msgs -join ' | ') }
   if ($added -ge 0 -and $added -lt $phones.Count) { $lines += "⚠️ Bảng chỉ thêm $added/$($phones.Count) số (Top Zalo tự lọc trùng hoặc số không hợp lệ) - kiểm tra lại trước khi chạy." }
   if ($note.Count) { $lines += '• Lưu ý: ' + ($note -join '; ') }
+  # Ghi lai so dong tro ly vua them: /chaytz chi chay khi bang khong con so nao khac
+  $pendNow = Get-Pending $uc
+  [IO.File]::WriteAllText($FILLED, [string]$pendNow)
+  if ($pendNow -lt 1) { $lines += '⚠️ Bảng không có số nào chờ gửi sau khi điền - /chaytz sẽ không chạy. Kiểm tra lại danh sách.' }
   $lines += '', 'Kiểm tra trên Top Zalo (tài khoản gửi, nội dung, ảnh) rồi gõ /chaytz để bấm Chạy gửi.'
   return @($true, ($lines -join "`n"))
 }
@@ -306,6 +311,14 @@ function Do-Run {
   $uc = Open-SendPage $main
   $start = Need $uc 'Phone_SendMessage_Start_btn'
   if (-not $start.Current.IsEnabled) { return @($false, '⚠️ Top Zalo đang chạy rồi (nút Chạy gửi đang khóa).') }
+  # Chi chay danh sach do tro ly dien: con nhieu so hon luc dien = co danh sach khac -> khong bam
+  $nDien = 0
+  if (Test-Path $FILLED) { [void][int]::TryParse(([IO.File]::ReadAllText($FILLED)).Trim(), [ref]$nDien) }
+  if ($nDien -lt 1) { return @($false, '⚠️ Trợ lý chưa điền danh sách nào nên không bấm Chạy gửi. Gõ /gui … rồi /xacnhan trước.') }
+  $pend = Get-Pending $uc
+  if ($pend -lt 0) { return @($false, '⚠️ Không đọc được cột Trạng thái của bảng Top Zalo - trợ lý không bấm Chạy gửi để an toàn.') }
+  if ($pend -eq 0) { return @($false, 'Danh sách trên Top Zalo đã gửi hết, không còn số nào chờ gửi.') }
+  if ($pend -gt $nDien) { return @($false, "⚠️ Bảng còn $pend số chờ gửi, nhiều hơn $nDien số trợ lý đã điền. Trợ lý không bấm Chạy gửi để tránh gửi nhầm danh sách khác.") }
   Click $start
   $msgs = @(Close-Dialogs)
   Start-Sleep -Seconds 4
