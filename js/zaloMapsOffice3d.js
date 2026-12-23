@@ -73,7 +73,7 @@ export const HUBS = {
   import:   { icon: '📥', name: 'Nạp data', sub: 'đang chạy', color: '#60a5fa' },
   chotcare: { icon: '💬', name: 'Chốt Care', sub: 'đang gửi', color: '#fb923c' },
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
-  reply:    { icon: '🖥', name: 'Dashboard · phản hồi', sub: 'khách chờ', color: '#f472b6' },
+  reply:    { icon: '🖥', name: 'Saver Dashboard', sub: 'khách chờ', color: '#f472b6' },
 };
 // 🛡 FTQ AI: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
 export const GATE = { icon: '🛡', name: 'FTQ AI', color: '#38bdf8' };

@@ -300,7 +300,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]), dash = new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]);
     if (bizOn) { dyn.add(linkMesh(top('src'), top('scan'), col)); dyn.add(linkMesh(top('scan'), dash, col)); dyn.add(linkMesh(dash, top('assign'), col)); }   // dữ liệu nạp vào trạm Dashboard · phản hồi rồi mới phân việc
     if (on('radar')) dyn.add(linkMesh(top('radar'), top('assign'), C.radar.color));
-    if (on('partners')) dyn.add(linkMesh(top('partners'), dash, C.partners.color));   // khách đối tác → Dashboard phản hồi
+    if (on('partners')) dyn.add(linkMesh(top('partners'), dash, C.partners.color));   // khách đối tác → Saver Dashboard
     // Phân nhân sự → robot nhân sự được giao hôm nay
     if (bizOn || on('radar')) for (const a of ch.assignedTo || []) { const it = L.items.find(x => x.d.id === a.id); if (it) dyn.add(linkMesh(top('assign'), new THREE.Vector3(it.x, it.big ? 1.6 : 1.25, it.z), col)); }
   }
