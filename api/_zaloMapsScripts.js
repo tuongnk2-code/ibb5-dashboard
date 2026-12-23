@@ -236,6 +236,11 @@ export async function scriptsApi(req, res, admin, caller) {
   catch (e) { if (e instanceof Error && !e.code) return fail(400, e.message); throw e; }
 }
 
+// [[nhóm, mã]] trong lệnh /gui: 'partner' (doitac) hoặc 'customer' (khtn, khcu)
+export function guiPairs(args) {
+  const t = String(args || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  return [...t.matchAll(/(doi\s*tac|khtn|kh\s*cu)\s*:?\s*(\d+)/g)].map(m => [/^doi/.test(m[1]) ? 'partner' : 'customer', Number(m[2])]);
+}
 // Mã kịch bản trong lệnh /gui (vd "1 doitac 5 khtn 3", "thu 3 0905…") – để chặn sớm kịch bản thiếu thông tin sale
 export function guiCodes(args) {
   const t = String(args || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/(?:\+?84|0)\d{9}/g, ' ');

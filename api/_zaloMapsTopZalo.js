@@ -33,7 +33,7 @@ export function planTz(items, contacts, now = Date.now()) {
 }
 
 export async function topZaloSync(admin, dev, b, deps) {
-  const { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS } = deps;
+  const { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS, gateManual } = deps;
   const pid = dev.profile_id, now = new Date().toISOString();
   checked(await admin.from('zm_devices').update({ last_seen: now, version: str(b.v, 20) || null, status: b.ok === false ? 'Không thấy Top Zalo' : 'Đang theo dõi' }).eq('id', dev.id));
   const res = { ok: true, rules: REPLY_RULES, synced: 0, replies: 0, handled: 0, blocked: 0 };
@@ -70,6 +70,9 @@ export async function topZaloSync(admin, dev, b, deps) {
   if (plan.missing.length) {
     const id = syncCampaignId(pid);
     const reg = checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: id, p_tool: 'top_zalo', p_phones: plan.missing.map(i => i.phone), p_days: REGISTRY_DAYS, p_commit: true }));
+    // Tin nhân sự tự gửi trong 24 giờ qua mà không qua hệ thống: báo ngay nếu có số chặn
+    const own = plan.missing.filter(i => i.own && i.mins != null && i.mins <= 1440).map(i => i.phone);
+    if (own.length && gateManual) await gateManual(admin, { pid, phones: own, tool: 'top_zalo' }, { logEvent, notifyProfile, notifyManagers });
     const okPhones = new Set(reg.filter(r => r.allowed).map(r => r.phone));
     res.blocked = plan.missing.length - okPhones.size;
     const add = plan.missing.filter(i => okPhones.has(i.phone));

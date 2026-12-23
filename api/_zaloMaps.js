@@ -9,9 +9,10 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { importTopZaloFile, importRepliesFile, isReplyCaption } from './_zaloMapsImport.js';
 import { topZaloSync, isWatch, TZ_NAME } from './_zaloMapsTopZalo.js';
 import { tzJob, tzBotCommand, tzBotOf, tzBotLine } from './_zaloMapsTzBot.js';
+import { gateCheck, gateManual, gateSummary, gateOffice, gateBlocklist } from './_zaloMapsGate.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
 import { listSheets, fetchSheet, sheetCommand, guiSheetNo, parseSheetFilters, filterSheet, deviceText, checkText, SHARE_HELP, MAX_ROWS, TEMPLATE_URL } from './_zaloMapsSheets.js';
-import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, MISSING_HELP } from './_zaloMapsScripts.js';
+import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, guiPairs, MISSING_HELP } from './_zaloMapsScripts.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -69,6 +70,7 @@ export async function notifyManagers(admin, exceptId, text) {
   const bosses = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
   for (const b of bosses) if (b.id !== exceptId) await notifyProfile(admin, b.id, text).catch(() => false);
 }
+const gateDeps = { logEvent, notifyManagers, notifyProfile };
 async function logEvent(admin, profileId, kind, text) {
   await admin.from('zm_events').insert({ profile_id: profileId, kind: str(kind, 30), text: str(text, 500) });
 }
@@ -188,7 +190,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (msg.document) {
       await reply('⏳ Đang đọc file danh sách…');
       const { telegram_bot_token: token } = await tgSecrets(admin);
-      const deps = { tg, tgFile, logEvent, token };
+      const deps = { tg, tgFile, logEvent, notifyManagers, token };
       await reply(isReplyCaption(msg.caption) ? await importRepliesFile(admin, { pid, doc: msg.document }, deps)
         : await importTopZaloFile(admin, { pid, chatId, doc: msg.document, caption: msg.caption }, deps));
       return ok();
@@ -199,7 +201,7 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/sdt') { await reply(await saleCommand(admin, pid, args)); return ok(); }
     if (cmd === '/trangtinh') { await reply(await sheetCommand(admin, pid, args)); return ok(); }
     if (cmd === '/xong') { await reply(await markHandled(admin, pid, args)); return ok(); }
-    if (cmd === '/chaytz' || cmd === '/dungtz') { await reply(await tzBotCommand(admin, pid, chatId, cmd, { checked })); return ok(); }
+    if (cmd === '/chaytz' || cmd === '/dungtz') { await reply(await tzBotCommand(admin, pid, chatId, cmd, { checked, gate: (n) => gateBlocklist(admin, pid, { stage: 'run', tool: 'top_zalo', total: n }, gateDeps) })); return ok(); }
     if (cmd === '/phanhoi') { await reply(args ? await recordManualReply(admin, pid, args) : await replySummary(admin, pid)); return ok(); }
     const dev = await activeDevice(admin, pid);
     if (cmd === '/congcu') { await reply(await setTool(admin, pid, dev, args)); return ok(); }
@@ -227,6 +229,20 @@ export async function telegramWebhook(req, res, adminOverride) {
     if (cmd === '/gui') {
       const me = await saleInfo(admin, pid), active = await listScripts(admin, { activeOnly: true });
       const lack = guiCodes(args).map(n => active.find(s => s.code === n)).filter(s => s && missingVars(s, me).length);
+      const isTest = /^\s*th[uử]/i.test(args.normalize('NFC')), codes = guiCodes(args);
+      // Bot Kiểm duyệt – kịch bản: phải có trong Kho, đang bật, đúng công cụ, đúng nhóm khách (gửi thử thì không xét)
+      if (!isTest) {
+        const bad = codes.filter(n => !active.some(s => s.code === n && s.channels.includes(tool)));
+        if (bad.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – kịch bản ${bad.join(', ')} không có trong Kho kịch bản IBB5, đang tắt hoặc không dùng cho ${TOOLS[tool]}.\nGõ /kichban để lấy mã đúng rồi gửi lại lệnh.`); return ok(); }
+        const wrong = guiPairs(args).filter(([seg, n]) => (active.find(s => s.code === n)?.audience === 'partner') !== (seg === 'partner'));
+        if (wrong.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – kịch bản ${wrong.map(x => x[1]).join(', ')} không đúng nhóm khách (đối tác / khách hàng).\nGõ /kichban để chọn kịch bản đúng nhóm.`); return ok(); }
+      } else {
+        const phones = [...new Set((args.match(/(?:\+?84|0)\d{9}/g) || []).map(phoneOf).filter(Boolean))];
+        const list = await gateBlocklist(admin, pid, { stage: 'test', tool, total: phones.length }, gateDeps);
+        if (list.error) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${list.error}.`); return ok(); }
+        const hit = phones.filter(p => list.phones.has(p));
+        if (hit.length) { await reply(`🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${hit.join(', ')} nằm trong danh sách số chặn, không được gửi.`); return ok(); }
+      }
       if (lack.length) { await reply(`⚠️ Kịch bản ${lack.map(s => s.code).join(', ')}: ${MISSING_HELP}`); return ok(); }
       c.args.kho = scriptsForDevice(await withImageUrls(admin, active), tool, me);
       const no = guiSheetNo(args);
@@ -379,16 +395,19 @@ export function sendingActive(c, now = Date.now()) {
   if (!(age >= 0)) return false;
   return age <= 45 * 60e3 || (ok + bad > 0 && age <= 8 * 3600e3);
 }
+// Chiến dịch này đã qua Bot Kiểm duyệt: có lượt chốt ĐẠT cùng người, cùng công cụ, sát giờ tạo
+export const gatePassed = (rows, c) => (rows || []).some(r => ['send', 'file'].includes(r.stage) && r.result === 'pass' && r.profile_id === c.owner_id && r.tool === c.tool && Math.abs(Date.parse(r.created_at) - Date.parse(c.started_at)) < 10 * 60e3);
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
   let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
   // Toàn bộ nhân sự và CTV (chỉ xem) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
   const ids = profiles.map(p => p.id);
-  const [devices, links, camps, events] = await Promise.all([
+  const [devices, links, camps, events, gate] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
     admin.from('zm_telegram_links').select('profile_id,tg_name,linked_at').in('profile_id', ids).then(checked),
     admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,sent_failed,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
+    gateOffice(admin, dayStartVN()),
   ]);
   const realCamps = camps.filter(c => !c.is_test);
   // Trưởng phòng giao việc (mục Giao việc) cho nhân sự, nhân sự chưa báo xong → đường nối TP → nhân sự
@@ -409,7 +428,7 @@ export async function officeData(admin, caller) {
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
     // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
     const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
-    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
+    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), gated: gatePassed(gate.rows, last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, team: teamOf(p), telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
       watch: w ? { online: watchOnline(w), last_seen: w.last_seen, status: w.status } : null,
@@ -427,7 +446,8 @@ export async function officeData(admin, caller) {
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   // Nhật ký có tên khách hàng → không gửi cho CTV
-  return { isManager, desks, campaigns, events: caller.role === 'ctv' ? [] : events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
+  const { rows: _rows, ...gateView } = gate;
+  return { isManager, desks, campaigns, gate: gateView, events: caller.role === 'ctv' ? [] : events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, watch: isWatch(d), online: isWatch(d) ? watchOnline(d) : online(d) })),
     rules: REPLY_RULES_LINES,
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };
@@ -488,6 +508,10 @@ export async function deviceAuth(req, admin) {
   return d || null;
 }
 
+// Lệnh /gui gần nhất lấy data từ trang tính (nạp data) hay từ phiên quét Maps
+async function sourceOf(admin, pid) {
+  try { const c = checked(await admin.from('zm_commands').select('text:args->>text').eq('profile_id', pid).eq('type', 'outreach').order('id', { ascending: false }).limit(1))[0]; return /^\s*tt/i.test(c?.text || '') ? 'import' : 'maps'; } catch { return 'maps'; }
+}
 // POST ?mode=device (header x-device-key) {op, ...}
 export async function deviceApi(req, res, { admin: adminOverride, ingest, growthLookup } = {}) {
   res.setHeader('Cache-Control', 'no-store');
@@ -505,8 +529,12 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
       }
       case 'result': {
         const id = Number(b.id);
-        const c = checked(await admin.from('zm_commands').update({ status: 'done', done_at: new Date().toISOString(), result: { ok: !!b.result?.ok } }).eq('id', id).eq('profile_id', pid).select('chat_id,type,args').maybeSingle());
-        const text = str(b.result?.text, 12000);
+        const c = checked(await admin.from('zm_commands').update({ status: 'done', done_at: new Date().toISOString(), result: { ok: !!b.result?.ok } }).eq('id', id).eq('profile_id', pid).select('chat_id,type,args,claimed_at').maybeSingle());
+        let text = str(b.result?.text, 12000);
+        if (c && text && ['outreach', 'confirm'].includes(c.type)) {       // kết quả Bot Kiểm duyệt đi kèm câu trả lời
+          const line = await gateSummary(admin, pid, c.claimed_at, c.type === 'outreach' ? 'plan' : 'send');
+          if (line) text += '\n\n' + line;
+        }
         if (c && text && !(c.type === 'lookup' && c.args?.auto && b.result?.ok)) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
         if (c && ['plan', 'confirm', 'outreach'].includes(c.type) && b.result?.ok) await logEvent(admin, pid, c.type, str(text.split('\n')[0], 200));
         return res.status(200).json({ ok: !!c });
@@ -526,13 +554,21 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
       }
       case 'reserve': {             // sổ liên hệ chung toàn phòng
         const phones = [...new Set((Array.isArray(b.phones) ? b.phones : []).map(phoneOf).filter(Boolean))].slice(0, 5000);
-        const tool = Object.hasOwn(TOOLS, b.tool) ? b.tool : dev.tool;
-        const rows = phones.length ? checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: str(b.campaignId, 40) || null, p_tool: tool, p_phones: phones, p_days: REGISTRY_DAYS, p_commit: b.commit === true })) : [];
-        const blocked = rows.filter(r => !r.allowed);
+        const tool = Object.hasOwn(TOOLS, b.tool) ? b.tool : dev.tool, campaignId = str(b.campaignId, 40) || null;
+        const reserve = async list => checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: campaignId, p_tool: tool, p_phones: list, p_days: REGISTRY_DAYS, p_commit: b.commit === true }));
+        let allowed = [], blocked = [];
+        if (phones.length && /^cc-/.test(campaignId || '')) {      // chiến dịch nhân sự tự chạy trên Chốt Care: đã chạy rồi, chỉ ghi nhận + báo nếu có số chặn
+          const rows = await reserve(phones);
+          allowed = rows.filter(r => r.allowed).map(r => r.phone); blocked = rows.filter(r => !r.allowed);
+          await gateManual(admin, { pid, phones, tool, campaign: '#' + campaignId.slice(3) }, gateDeps);
+        } else if (phones.length) {
+          const g = await gateCheck(admin, { pid, phones, tool, source: await sourceOf(admin, pid), stage: b.commit === true ? 'send' : 'plan', reserve }, gateDeps);
+          allowed = g.allowed; blocked = g.others;
+        }
         const owners = blocked.length ? checked(await admin.from('profiles').select('id,full_name').in('id', [...new Set(blocked.map(r => r.owner_id).filter(Boolean))])) : [];
         const byOwner = {};
         for (const r of blocked) { const n = (owners.find(o => o.id === r.owner_id) || {}).full_name || 'người khác'; byOwner[n] = (byOwner[n] || 0) + 1; }
-        return res.status(200).json({ ok: true, allowed: rows.filter(r => r.allowed).map(r => r.phone), blocked: blocked.length, byOwner });
+        return res.status(200).json({ ok: true, allowed, blocked: blocked.length, byOwner });
       }
       case 'scan': {                // khu vực vừa quét → bản đồ nhiệt
         const row = scanRow(b);
@@ -540,8 +576,8 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
         checked(await admin.from('zm_scans').upsert({ ...row, profile_id: pid }, { onConflict: 'profile_id,job_id' }));
         return res.status(200).json({ ok: true });
       }
-      case 'tzjob': return res.status(200).json(await tzJob(admin, dev, b, { checked, chatOf }));
-      case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS }));
+      case 'tzjob': return res.status(200).json(await tzJob(admin, dev, b, { checked, chatOf, gate: (n) => gateBlocklist(admin, pid, { stage: 'run', tool: 'top_zalo', total: n }, gateDeps) }));
+      case 'tz': return res.status(200).json(await topZaloSync(admin, dev, b, { checked, logEvent, notifyProfile, notifyManagers, REGISTRY_DAYS, gateManual }));
       case 'ingest': return ingest(req, res, admin, pid);
       case 'lookup': return res.status(200).json(await growthLookup(admin, pid, b));
       default: return fail(400, 'Thao tác không hợp lệ.');

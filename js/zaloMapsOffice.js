@@ -2,7 +2,7 @@
 // Nhân viên: thấy bàn của mình + nút liên kết Telegram / kết nối GM Scanner. Trưởng phòng: thấy cả phòng.
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
-import { office3d, busyOf } from './zaloMapsOffice3d.js';
+import { office3d, busyOf, gateView } from './zaloMapsOffice3d.js';
 import { CHANNELS, channelStates } from './growthModel.js';
 import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,15 +124,24 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
       glTried = true;
       try {
         const m = await import('./zaloMapsOfficeGL.js');
-        if (m.webglOk()) gl = m.createOfficeGL(box, { onDesk: id => showPop(id) });
+        if (m.webglOk()) gl = m.createOfficeGL(box, { onDesk: id => showPop(id), onGate: () => showPop('gate') });
       } catch (e) { console.warn('VP 3D WebGL:', e); gl = null; }
     }
     if (chan) chan.states = channelStates(chan.off, data, chan, busyOf(desks));   // một nguồn cho cả thanh công cụ và trạm 3D
     drawChannels();
-    if (gl) gl.update(desks, deskState, chan);
-    else box.innerHTML = office3d(desks, deskState, chan);
+    if (gl) gl.update(desks, deskState, chan, data.gate);
+    else box.innerHTML = office3d(desks, deskState, chan, data.gate);
+  }
+  function gateCard() {
+    const g = data?.gate || {}, v = gateView(g), acc = id => { const d = (data?.desks || []).find(x => x.id === id); return d ? d.acc || short(d.name) : ''; };
+    const RES = { pass: 'Đạt', return: 'Trả về', alert: 'Cảnh báo' };
+    return `<div class="zm-gate"><b>🛡 Bot Kiểm duyệt</b><small>${n(g.count)} số chặn tuyệt đối${g.at ? ' · đọc ' + ago(g.at) : ''}${g.odd ? ` · ⚠ ${n(g.odd)} ô SĐT ghi sai` : ''}</small>
+      ${v.steps.length ? `<ol>${v.steps.map(s => `<li class="${s.s}"><span>${esc(s.l)}</span><b>${esc(s.v)}</b></li>`).join('')}</ol>` : '<p>Hôm nay chưa có lượt soát nào.</p>'}
+      <small>Hôm nay: ${n(g.checks)} lượt · loại ${n(g.removed)} số chặn · trả về ${n(g.returned)}${g.alerts ? ` · cảnh báo ${n(g.alerts)}` : ''}</small>
+      ${(g.recent || []).slice(0, 5).map(r => `<div class="r ${esc(r.result)}"><time>${hhmm(r.created_at)}</time> ${esc(acc(r.profile_id))}<i>${RES[r.result] || ''}${r.stage === 'plan' ? ' (xem trước)' : ''} · ${n(r.passed)}/${n(r.total)}</i></div>`).join('')}</div>`;
   }
   function showPop(id) {
+    if (id === 'gate') { const box = $('[data-zm-pop]'); pop = 'gate'; box.hidden = false; box.innerHTML = '<button type="button" class="x" data-zm="pop-close" aria-label="Đóng">✕</button>' + gateCard(); return; }
     const d = (data?.desks || []).find(x => x.id === id), box = $('[data-zm-pop]');
     pop = d ? id : null; box.hidden = !d;
     if (d) box.innerHTML = `<button type="button" class="x" data-zm="pop-close" aria-label="Đóng">✕</button><p class="who">${esc(d.name)}</p>` + deskCard(d);
@@ -197,6 +206,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
   section.addEventListener('click', e => {
     const g = e.target.closest('[data-zm-desk]');
     if (g) { showPop(g.dataset.zmDesk); return; }
+    if (e.target.closest('[data-zm-gate]')) { showPop('gate'); return; }
     const r = e.target.closest('[data-zr]');
     if (r && applyRange(range, r)) reloadTab();
   });

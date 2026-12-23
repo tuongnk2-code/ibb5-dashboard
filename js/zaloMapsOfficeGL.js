@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
+import { HUBS, GATE, gateView, gateLinks, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 
@@ -31,7 +31,7 @@ function layout(desks, pipe) {
   const items = U.seats.map(s => ({ ...s, big: false })), zones = U.zones;
   const dash = [2.4, 0.9], zAt = a => U.front + (U.zBack - U.front) * a;
   boss.forEach((d, i) => items.push({ d, x: -4.4 - i * 2.8, z: 0.2, rot: 0.35, big: true }));
-  const HP = { maps: [-hx, zAt(0.82)], import: [-hx, zAt(0.3)], chotcare: [hx, zAt(0.82)], topzalo: [hx, zAt(0.3)], reply: dash };
+  const HP = { maps: [-hx, zAt(0.82)], import: [-hx, zAt(0.3)], chotcare: [hx, zAt(0.82)], topzalo: [hx, zAt(0.3)], reply: dash, gate: [0, zAt(0.52)] };
   const W = 2 * (hx + SIDE / 2), D = zmax - zmin, cz = (zmin + zmax) / 2;
   for (const it of items) it.z -= cz;
   for (const z of zones) z.z -= cz;
@@ -43,7 +43,7 @@ function layout(desks, pipe) {
 }
 
 
-export function createOfficeGL(host, { onDesk } = {}) {
+export function createOfficeGL(host, { onDesk, onGate } = {}) {
   host.classList.add('zm-gl');
   host.innerHTML = `<div class="zm-gl-view"></div>
     <div class="zm-gl-tools" role="toolbar" aria-label="Điều khiển góc nhìn">
@@ -226,6 +226,21 @@ export function createOfficeGL(host, { onDesk } = {}) {
     return g;
   }
 
+  // Bot Kiểm duyệt: robot đứng trên bệ giữa phòng, màu theo kết quả lượt soát gần nhất (xanh = đạt, đỏ = trả về)
+  function gateMesh(x, z, v) {
+    const g = new THREE.Group(), c = hex(v.color); g.position.set(x, 0, z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.4, 6), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 })); base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.04, 6), mat(0x223149, { emissive: c, emissiveIntensity: v.live ? 0.6 : 0.25 })); top.position.y = 0.42; g.add(top);
+    const bot = robot(v.live && v.last?.result !== 'pass' ? 'warn' : 'scan', 1.7, { color: v.color }); bot.position.y = 0.44; bot.userData.y = 0.44; g.add(bot); anim.push(bot);
+    // vòng quét chạy quanh bot
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.045, 8, 48, Math.PI * 1.5), glow(v.color)); ring.rotation.x = Math.PI / 2; ring.position.y = 1.5; ring.userData.spin = v.live ? 3 : 1; g.add(ring); anim.push(ring);
+    const pl = new THREE.PointLight(c, v.live ? 4 : 2, 9); pl.position.y = 2.4; g.add(pl);
+    g.add(label(`<b>${GATE.icon}</b>`, 'zm-gl-icon', new THREE.Vector3(0, 4, 0)));
+    const lb = label(`<b>${esc(GATE.name)}</b><small style="color:${v.color}">${esc(v.extra)}</small>`, 'zm-gl-hub on gate', new THREE.Vector3(0, -0.05, 2.1)); lb.element.dataset.zmGate = '1'; g.add(lb);
+    g.traverse(o => { o.userData.gate = true; });
+    return g;
+  }
+
   // trạm của dây chuyền kênh: bệ nhỏ + biểu tượng nổi; tắt → xám, không quay
   function stationMesh(icon, name, extra, color, on, busy, x, z) {
     const g = new THREE.Group(), c = on ? color : '#56637a'; g.position.set(x, 0, z);
@@ -277,7 +292,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
     return g;
   }
 
-  function update(desks, stateOf, ch = null) {
+  function update(desks, stateOf, ch = null, gate = null) {
     const L = layout(desks, !!ch);
     const shape = `${L.W}x${L.D}`;
     if (shape !== key) { buildRoom(L); key = shape; }
@@ -300,11 +315,16 @@ export function createOfficeGL(host, { onDesk } = {}) {
     const work = workOf(desks, ch);
     for (const it of L.items) { it.task = given.get(it.d.id) || null; it.data = work.get(it.d.id)?.data || 0; it.lit = workLight(it.d, work.get(it.d.id)); dyn.add(desk(it, stateOf(it.d).cls)); }
     const hubTop = k => new THREE.Vector3(L.HP[k][0], 2.2, L.HP[k][1]);
+    if (gate) {
+      dyn.add(gateMesh(L.HP.gate[0], L.HP.gate[1], gateView(gate)));
+      for (const l of gateLinks(gate)) dyn.add(linkMesh(hubTop(l.from), hubTop(l.to), l.color, l.late));
+    }
     for (const l of links) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
       if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP giao việc → nhân sự
       else if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
+      else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua Bot Kiểm duyệt
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
     if (ch) pipeline(L, ch);
@@ -352,11 +372,12 @@ export function createOfficeGL(host, { onDesk } = {}) {
     // nhãn tên nằm trên cùng: xoay giữ chuột nên sự kiện click không tới nhãn → tự dò phần tử dưới con trỏ
     const tag = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest?.('[data-zm-desk]')).find(Boolean);
     if (tag) { onDesk?.(tag.dataset.zmDesk); return; }
+    if (document.elementsFromPoint(e.clientX, e.clientY).some(el => el.closest?.('[data-zm-gate]'))) { onGate?.(); return; }
     const r = labels.domElement.getBoundingClientRect();
     ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ptr, camera);
-    const hit = ray.intersectObjects(dyn.children, true).find(h => h.object.userData.deskId);
-    if (hit && onDesk) onDesk(hit.object.userData.deskId);
+    const hit = ray.intersectObjects(dyn.children, true).find(h => h.object.userData.deskId || h.object.userData.gate);
+    if (hit?.object.userData.gate) onGate?.(); else if (hit && onDesk) onDesk(hit.object.userData.deskId);
   });
 
   // ---- kích thước & vòng vẽ (chỉ chạy khi đang nhìn thấy) ----
@@ -387,7 +408,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
           const fast = s === 'scan';
           u.arm.rotation.z = 2.5 + Math.sin(t * (fast ? 7 : 3.2) + ph) * (fast ? 0.4 : 0.3);
           u.head.rotation.y = Math.sin(t * (fast ? 2.2 : 0.8) + ph) * (fast ? 0.35 : 0.18);
-          o.position.y = fast ? Math.abs(Math.sin(t * 6 + ph)) * 0.05 : Math.sin(t * 1.6 + ph) * 0.015;
+          o.position.y = (u.y || 0) + (fast ? Math.abs(Math.sin(t * 6 + ph)) * 0.05 : Math.sin(t * 1.6 + ph) * 0.015);
           if (s === 'warn') u.chest.visible = u.chestRing.visible = Math.sin(t * 8) > -0.3;
         }
       }
@@ -404,7 +425,7 @@ export function createOfficeGL(host, { onDesk } = {}) {
   loop();
 
   return {
-    update(desks, stateOf, ch) { update(desks, stateOf, ch); if (!raf) loop(); },
+    update(desks, stateOf, ch, gate) { update(desks, stateOf, ch, gate); if (!raf) loop(); },
     wake() { resize(); if (!raf) loop(); },
     dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); disposeGroup(dyn); disposeGroup(room); renderer.dispose(); controls.dispose(); host.innerHTML = ''; },
   };

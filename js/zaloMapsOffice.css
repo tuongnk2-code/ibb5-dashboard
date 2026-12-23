@@ -244,3 +244,8 @@
 .zm-ch :is(button,span).on i{background:var(--c)}
 .zm-gl-zone.p{color:#c4b5fd;border-color:#a78bfa80}
 .zm-gl-hub.dim,.zm-gl-icon.dim{opacity:.45}
+.zm-gl-hub.gate{pointer-events:auto;cursor:pointer;border-color:#38bdf8}
+.zm-gate{color:#fff;font-size:12px}.zm-gate>b{display:block;font-size:14px;margin-right:28px}.zm-gate small{display:block;color:#bcd2f2;font-size:11px;margin:2px 0 6px}
+.zm-gate ol{list-style:none;margin:0 0 6px;padding:0;counter-reset:g}.zm-gate li{counter-increment:g;display:flex;justify-content:space-between;gap:8px;padding:4px 8px;margin-bottom:3px;border-radius:7px;background:#ffffff12;border-left:3px solid #64748b}
+.zm-gate li span::before{content:counter(g) '. '}.zm-gate li.ok{border-color:#22c55e}.zm-gate li.bad{border-color:#ff6b6b;background:#ff6b6b26}
+.zm-gate .r{display:flex;gap:6px;padding:2px 0;font-size:11px}.zm-gate .r i{margin-left:auto;font-style:normal;color:#86efac}.zm-gate .r:is(.return,.alert) i{color:#ff9b9b}

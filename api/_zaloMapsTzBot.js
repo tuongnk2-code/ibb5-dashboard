@@ -35,20 +35,33 @@ export function tzFillArgs(b) {
 }
 
 // POST ?mode=device {op:'tzjob'} từ GM Scanner (Top Zalo) sau /xacnhan
-export async function tzJob(admin, dev, b, { checked, chatOf }) {
+export async function tzJob(admin, dev, b, { checked, chatOf, gate }) {
   const bot = await tzBotOf(admin, checked, dev.profile_id);
   if (!botOnline(bot)) return { ok: true, queued: false, reason: bot ? 'Trợ lý Top Zalo đang tắt' : 'Chưa cài Trợ lý Top Zalo' };
   const { args, error } = tzFillArgs(b);
   if (error) return { ok: false, error };
+  if (gate) {                    // Bot Kiểm duyệt: soát lại lần nữa ngay trước khi điền vào Top Zalo
+    const list = await gate(args.phones.length);
+    if (list.error) return { ok: true, queued: false, reason: 'Bot Kiểm duyệt: ' + list.error };
+    args.phones = args.phones.filter(p => !list.phones.has(p));
+    if (!args.phones.length) return { ok: false, error: 'Mọi số đều nằm trong danh sách chặn.' };
+  }
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, chat_id: await chatOf(admin, dev.profile_id), type: 'tz_fill', args }));
   return { ok: true, queued: true };
 }
 
 // /chaytz, /dungtz trên Telegram
-export async function tzBotCommand(admin, pid, chatId, cmd, { checked }) {
+export async function tzBotCommand(admin, pid, chatId, cmd, { checked, gate }) {
   const bot = await tzBotOf(admin, checked, pid);
   if (!botOnline(bot)) return tzBotLine(bot) + '\nKiểm tra máy có Top Zalo: đã bật, đã cài "Theo dõi + Trợ lý Top Zalo".';
   const type = cmd === '/chaytz' ? 'tz_run' : 'tz_stop';
+  if (type === 'tz_run' && gate) {   // danh sách trợ lý vừa điền có số mới bị đưa vào trang tính chặn không?
+    const last = checked(await admin.from('zm_commands').select('args').eq('profile_id', pid).eq('type', 'tz_fill').order('id', { ascending: false }).limit(1))[0];
+    const phones = last?.args?.phones || [], list = await gate(phones.length);
+    if (list.error) return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${list.error}.`;
+    const hit = phones.filter(p => list.phones.has(p));
+    if (hit.length) return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${hit.length} số trong Top Zalo vừa được đưa vào danh sách chặn: ${hit.slice(0, 20).join(', ')}.\nXóa các số này trên Top Zalo rồi gõ lại /chaytz.`;
+  }
   checked(await admin.from('zm_commands').insert({ profile_id: pid, chat_id: chatId, type, args: {} }));
   return type === 'tz_run' ? '⏳ Đã gửi lệnh "Chạy gửi" tới Trợ lý Top Zalo…' : '⏳ Đã gửi lệnh "Dừng gửi" tới Trợ lý Top Zalo…';
 }

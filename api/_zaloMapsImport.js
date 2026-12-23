@@ -6,6 +6,8 @@
 // Chốt Care: GM Scanner tự nhận chiến dịch nhân viên tạo tay trên Chốt Care (xem outreach.js trong extension).
 import * as XLSX from 'xlsx';
 
+import { gateCheck } from './_zaloMapsGate.js';
+
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max);
 const toKey = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
@@ -67,15 +69,19 @@ export async function importTopZaloFile(admin, { pid, chatId, doc, caption }, de
 
   const id = 'tz-' + Date.now();
   // Sổ liên hệ chung: số người khác đã nhắn trong 60 ngày → bỏ; số còn lại giữ chỗ cho nhân viên này
-  const reg = checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: id, p_tool: 'top_zalo', p_phones: all.map(c => c.phone), p_days: REGISTRY_DAYS, p_commit: true }));
-  const ok = new Set(reg.filter(r => r.allowed).map(r => r.phone));
-  const blocked = reg.filter(r => !r.allowed);
+  // Bot Kiểm duyệt loại số trong trang tính số chặn trước, rồi mới giữ chỗ
+  const gate = await gateCheck(admin, { pid, phones: all.map(c => c.phone), tool: 'top_zalo', source: 'import', stage: 'file',
+    reserve: async list => checked(await admin.rpc('zm_reserve', { p_owner: pid, p_campaign: id, p_tool: 'top_zalo', p_phones: list, p_days: REGISTRY_DAYS, p_commit: true })) }, deps);
+  if (!gate.ok) return `🛡 Bot Kiểm duyệt: CHƯA ĐẠT – ${gate.reason}. Chưa tạo chiến dịch, KHÔNG nạp file này vào Top Zalo. Gửi lại file sau ít phút.`;
+  const ok = new Set(gate.allowed);
+  const blocked = gate.others;
   const keep = all.filter(c => ok.has(c.phone));
   const byOwner = {};
   if (blocked.length) {
     const owners = checked(await admin.from('profiles').select('id,full_name').in('id', [...new Set(blocked.map(r => r.owner_id).filter(Boolean))]));
     for (const r of blocked) { const n = (owners.find(o => o.id === r.owner_id) || {}).full_name || 'người khác'; byOwner[n] = (byOwner[n] || 0) + 1; }
   }
+  if (!keep.length && all.length !== blocked.length) return gate.line + ' Không tạo chiến dịch.';
   if (!keep.length) return `⚠️ Cả ${all.length} số trong file đều đã có người khác trong phòng nhắn trong 60 ngày (${Object.entries(byOwner).map(([n, c]) => `${n}: ${c}`).join(', ')}). Không tạo chiến dịch.`;
 
   const name = str(caption, 120) || fileName.replace(/\.(xlsx|xls|csv)$/i, '');
@@ -88,9 +94,10 @@ export async function importTopZaloFile(admin, { pid, chatId, doc, caption }, de
   await deps.logEvent(admin, pid, 'import', `Nạp ${keep.length} số vào Top Zalo – ${name}`);
 
   const lines = [`📥 Đã nạp chiến dịch Top Zalo: ${name}`, `• ${keep.length} số được nhận và giữ chỗ cho bạn`];
-  if (all.length - keep.length) lines.push(`• Bỏ ${blocked.length} số đã có người khác nhắn trong 60 ngày (${Object.entries(byOwner).map(([n, c]) => `${n}: ${c}`).join(', ')})`);
+  lines.push(gate.line);
+  if (blocked.length) lines.push(`• Bỏ ${blocked.length} số đã có người khác nhắn trong 60 ngày (${Object.entries(byOwner).map(([n, c]) => `${n}: ${c}`).join(', ')})`);
   if (parsed.landline) lines.push(`• Bỏ qua ${parsed.landline} số bàn (Zalo không nhắn được)`);
-  if (blocked.length) {
+  if (all.length > keep.length) {
     const sheet = XLSX.utils.aoa_to_sheet([['Số điện thoại', 'Tên'], ...keep.map(c => [c.phone, c.name])]);
     sheet['!cols'] = [{ wch: 16 }, { wch: 36 }];
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, 'Danh sách');

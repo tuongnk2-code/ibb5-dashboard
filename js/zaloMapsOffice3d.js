@@ -75,6 +75,38 @@ export const HUBS = {
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
   reply:    { icon: '🖥', name: 'Dashboard · phản hồi', sub: 'khách chờ', color: '#f472b6' },
 };
+// 🛡 Bot Kiểm duyệt: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
+export const GATE = { icon: '🛡', name: 'Bot Kiểm duyệt', color: '#38bdf8' };
+const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 10 * 60e3;
+const nf = v => Number(v || 0).toLocaleString('vi-VN');
+// gate = officeData.gate → trạng thái trạm + 4 bước của lượt soát gần nhất (dữ liệu thật)
+export function gateView(gate, now = Date.now()) {
+  const g = gate || {}, r = (g.recent || [])[0], live = !!r && now - Date.parse(r.created_at) < GATE_LIVE;
+  const noList = r?.result === 'return' && !r.block_total;
+  const steps = r ? [
+    { l: r.source === 'import' ? 'Nạp data' : 'Quét data', s: 'ok', v: nf(r.total) + ' số' },
+    { l: 'Đối chiếu số chặn', s: noList ? 'bad' : r.result === 'alert' ? 'bad' : 'ok', v: noList ? 'không đọc được' : (r.result === 'alert' ? 'phát hiện ' : 'loại ') + nf(r.blocked) },
+    { l: 'Lọc trùng', s: noList ? '' : 'ok', v: noList ? '–' : 'loại ' + nf(r.others) },
+    { l: r.result === 'pass' ? 'Đạt, đi tiếp' : r.result === 'alert' ? 'Cảnh báo' : 'Trả về', s: r.result === 'pass' ? 'ok' : 'bad', v: r.result === 'pass' ? nf(r.passed) + ' số' : 'không gửi' },
+  ] : [];
+  if (r?.result === 'alert') steps[3].v = 'đã báo TP';
+  const color = !live ? GATE.color : r.result === 'pass' ? GATE_PASS : GATE_BACK;
+  const extra = !live ? `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`
+    : r.result === 'pass' ? `✓ Đạt · loại ${nf(r.blocked)} số chặn · ${nf(r.passed)} số đi tiếp`
+    : r.result === 'alert' ? `⛔ ${nf(r.blocked)} số chặn trong chiến dịch tự chạy` : noList ? '✕ Trả về · không đọc được trang tính số chặn' : '✕ Trả về · không còn số hợp lệ';
+  return { live, color, extra, steps, last: r || null };
+}
+// Đường đi của các lượt soát trong 10 phút qua: nguồn → bot → công cụ gửi (đạt) hoặc bot → nguồn (trả về, đỏ)
+export function gateLinks(gate, now = Date.now()) {
+  const out = new Map();
+  for (const r of gate?.recent || []) {
+    if (now - Date.parse(r.created_at) >= GATE_LIVE || r.stage === 'manual') continue;
+    const src = r.source === 'import' ? 'import' : 'maps', tool = r.tool === 'top_zalo' ? 'topzalo' : 'chotcare', put = (from, to, color, late) => out.set(from + to, out.get(from + to) || { from, to, color, late });
+    put(src, 'gate', GATE.color, false);
+    if (r.result === 'pass') { if (r.stage !== 'plan') put('gate', tool, GATE_PASS, false); } else put('gate', src, GATE_BACK, true);
+  }
+  return [...out.values()];
+}
 export const ASSIGN_COLOR = '#fbbf24';   // đường Trưởng phòng giao việc → nhân sự
 // Liên kết đang diễn ra của 1 nhân sự (dữ liệu thật, không suy đoán):
 // quét Maps lúc này · chiến dịch nạp data đang gửi · đang gửi qua Chốt Care / Top Zalo · có khách trả lời đang chờ
@@ -89,7 +121,7 @@ export function linksOf(d) {
   if (dev?.online && dev.status?.status === 'running') out.push({ hub: 'maps' });
   const sending = !!f && f.active !== false && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
   if (sending && f.source === 'import') out.push({ hub: 'import' });
-  if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare' });
+  if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', ...(f.gated ? { via: 'gate' } : {}) });   // đã qua Bot Kiểm duyệt: đường gửi đi vòng qua bot
   // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý
   if (d.waiting || d.late) out.push({ hub: 'reply', from: (f?.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', late: !!d.late, n: (d.waiting || 0) + (d.late || 0) });
   return out;
@@ -116,10 +148,10 @@ export function workOf(desks, chan) {
   return m;
 }
 const R3 = 1.15;                                         // bán kính bệ trung tâm
-function hub(key, x, y, n, extra, lit = n > 0) {
-  const h = HUBS[key], [cx, cy] = P(x, y, 0), [tx, ty] = P(x, y, 0.38), rx = 1.2247 * R3 * S, ry = 0.7071 * R3 * S;
+function hub(key, x, y, n, extra, lit = n > 0, h = HUBS[key]) {
+  const [cx, cy] = P(x, y, 0), [tx, ty] = P(x, y, 0.38), rx = 1.2247 * R3 * S, ry = 0.7071 * R3 * S;
   const on = lit, col = key === 'reply' || on ? h.color : '#56637a';
-  const [ix, iy] = P(x, y, 1.9);
+  const [ix, iy] = P(x, y, 1.9), bw = Math.max(128, String(extra || "").length * 5.6 + 18);
   return `<g class="zm3-hub${on ? ' on' : ''}">
     <ellipse cx="${cx}" cy="${cy}" rx="${rx * 1.55}" ry="${ry * 1.55}" fill="${col}" opacity="${on ? 0.22 : 0.08}" filter="url(#zm3-blur)"/>
     <path d="M${cx - rx},${cy} L${tx - rx},${ty} A${rx},${ry} 0 0 0 ${tx + rx},${ty} L${cx + rx},${cy} A${rx},${ry} 0 0 1 ${cx - rx},${cy}Z" fill="#1a2536"/>
@@ -128,7 +160,7 @@ function hub(key, x, y, n, extra, lit = n > 0) {
     <ellipse cx="${tx}" cy="${ty}" rx="${rx * 0.45}" ry="${ry * 0.45}" fill="${col}" opacity="${on ? 0.55 : 0.2}"/>
     <path d="M${tx - rx * 0.45},${ty} L${ix - 20},${iy} L${ix + 20},${iy} L${tx + rx * 0.45},${ty}Z" fill="url(#zm3-beam)" style="color:${col}" opacity="${on ? 0.55 : 0.18}"/>
     <g class="zm3-holo"><circle cx="${ix}" cy="${iy}" r="21" fill="#0d1b2ee6" stroke="${col}" stroke-width="2.5"/><text x="${ix}" y="${iy + 7}" text-anchor="middle" font-size="20">${h.icon}</text></g>
-    <g transform="translate(${cx},${cy + ry * 1.55 + 14})"><rect x="-64" y="-12" width="128" height="${extra ? 34 : 22}" rx="11" fill="#0d1b2ef0" stroke="${col}"/>
+    <g transform="translate(${cx},${cy + ry * 1.55 + 14})"><rect x="${-bw / 2}" y="-12" width="${bw}" height="${extra ? 34 : 22}" rx="11" fill="#0d1b2ef0" stroke="${col}"/>
       <text x="0" y="3" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${h.name}</text>
       ${extra ? `<text x="0" y="17" text-anchor="middle" font-size="10" font-weight="700" fill="${col}">${esc(extra)}</text>` : ''}</g>
   </g>`;
@@ -170,7 +202,7 @@ export function uSeats(staff) {
 }
 
 // desks: dữ liệu officeData.desks · stateOf: deskState
-export function office3d(desks, stateOf, chan = null) {
+export function office3d(desks, stateOf, chan = null, gate = null) {
   const work = workOf(desks, chan);
   const boss = desks.filter(d => d.role === 'manager'), staff = desks.filter(d => d.role !== 'manager');
   const U = uSeats(staff), K = 1.3, SIDE = 7, x0 = SIDE + 0.6, y0 = 2.6;
@@ -219,7 +251,7 @@ export function office3d(desks, stateOf, chan = null) {
   const items = U.seats.map(s => ({ d: s.d, x: ux(s.x) - 1.05, y: uy(s.z) - 0.55, big: false }));
   boss.forEach((d, i) => items.push({ d, x: midX - 5 + i * 3.4, y: D - 4.4, big: true }));
   const midY = a => y0 + inD * a;
-  const HP = { maps: [SIDE / 2 - 0.3, midY(0.22)], import: [SIDE / 2 - 0.3, midY(0.78)], chotcare: [W - SIDE / 2 + 0.3, midY(0.22)], topzalo: [W - SIDE / 2 + 0.3, midY(0.78)], reply: [midX + 3.2, D - 3.6] };
+  const HP = { maps: [SIDE / 2 - 0.3, midY(0.22)], import: [SIDE / 2 - 0.3, midY(0.78)], chotcare: [W - SIDE / 2 + 0.3, midY(0.22)], topzalo: [W - SIDE / 2 + 0.3, midY(0.78)], reply: [midX + 3.2, D - 3.6], gate: [midX, midY(0.52)] };
   const count = {}, waitTotal = desks.reduce((s, d) => s + (d.waiting || 0) + (d.late || 0), 0);
   const links = [];
   for (const it of items) for (const l of linksOf(it.d)) { count[l.hub] = (count[l.hub] || 0) + 1; links.push({ ...l, it }); }
@@ -229,6 +261,8 @@ export function office3d(desks, stateOf, chan = null) {
     const extra = k === 'reply' ? (waitTotal ? `${waitTotal} ${HUBS[k].sub}` : 'không có khách chờ') : st ? st.note : n ? `${n} người ${HUBS[k].sub}` : 'chưa có ai';
     out += hub(k, HP[k][0], HP[k][1], k === 'reply' ? waitTotal : n, extra, st ? st.on : undefined);
   }
+  const gv = gateView(gate);
+  if (gate) out += hub('gate', HP.gate[0], HP.gate[1], 1, gv.extra, true, { ...GATE, color: gv.color }).replace('<g class="', '<g data-zm-gate="1" style="cursor:pointer" class="');
   items.sort((a, b) => (a.x + a.y) - (b.x + b.y));
   const drawn = items.map(it => desk(it.d, it.x, it.y, stateOf(it.d), it.big, workLight(it.d, work.get(it.d.id))));
   out += drawn.map(x => x.body).join('');
@@ -238,8 +272,10 @@ export function office3d(desks, stateOf, chan = null) {
     if (l.hub === 'assign') { const s = posOf(l.to); return s ? link('zm3l' + i, dk, P(s.x + 1.05, s.y + 0.4, 1.1), ASSIGN_COLOR, l.late) : ''; }   // TP giao việc → nhân sự
     if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
     const toDesk = l.hub === 'maps' || l.hub === 'import';
+    if (l.via && gate) { const gp = P(HP.gate[0], HP.gate[1], 0.9); return link('zm3l' + i, dk, gp, GATE.color) + link('zm3v' + i, gp, hb, GATE_PASS); }
     return link('zm3l' + i, toDesk ? hb : dk, toDesk ? dk : hb, HUBS[l.hub].color, l.late);
   }).join('');
+  out += gateLinks(gate).map((l, i) => link('zm3g' + i, P(...HP[l.from], 0.9), P(...HP[l.to], 0.9), l.color, l.late)).join('');
   out += drawn.map(x => x.label).join('');   // nhãn vẽ sau cùng: không bị bàn khác che
   // khung nhìn
   const xs = [P(0, D)[0], P(W, 0)[0]], top = P(0, 0, H)[1] - 10, bottom = P(W, D)[1] + 10;

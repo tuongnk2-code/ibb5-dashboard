@@ -50,6 +50,8 @@ test('device API refuses unknown keys and reports shared-registry blocks', async
   const key = 'zm_' + 'k'.repeat(40), hash = createHash('sha256').update(key).digest('hex');
   const tables = { zm_devices: [{ id: 'd1', profile_id: 'p1', tool: 'chot_care', key_hash: hash }], profiles: [{ id: 'p2', full_name: 'Nguyễn B' }],
     __rpc: a => a.p_phones.map(ph => ({ phone: ph, allowed: ph !== '0905000111', owner_id: ph === '0905000111' ? 'p2' : 'p1' })) };
+  tables.growth_settings = [{ key: 'zm_blocklist', value: { sheet_id: 'x'.repeat(30), gid: '0' } }];
+  globalThis.fetch = async () => new Response('Stt,SDT\n1,905999999\n', { headers: { 'content-type': 'text/csv' } });
   let res = resMock();
   await deviceApi({ method: 'POST', headers: { 'x-device-key': 'zm_' + 'x'.repeat(40) }, body: { op: 'hello' } }, res, { admin: admin(tables) });
   assert.equal(res.code, 401);
