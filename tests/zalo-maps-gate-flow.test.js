@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lookupCheck, assignCheck, radarCheck, leadCheck, lookupOdd } from '../api/_zaloMapsGateFlow.js';
-import { gateView, gateLinks, flowBad } from '../js/zaloMapsOffice3d.js';
+import { gateView, gateLinks, flowState } from '../js/zaloMapsOffice3d.js';
 
 function db(t) {
   return { t, from(name) {
@@ -62,5 +62,16 @@ test('3D: trạm FTQ nói đúng quy trình đang soát, chặng chưa đạt th
   const r = { stage: 'lookup', result: 'redo', total: 40, blocked: 9, others: 0, passed: 31, over: 1, created_at: at };
   assert.match(gateView({ recent: [r] }).extra, /Tra Google Maps · thiếu 9, đang tự làm lại/);
   assert.deepEqual(gateLinks({ recent: [r] }), []);
-  assert.equal(flowBad({ recent: [r] }, 'lookup'), true); assert.equal(flowBad({ recent: [{ ...r, result: 'pass' }, r] }, 'lookup'), false); assert.equal(flowBad({ recent: [r] }, 'assign'), false);
+  assert.equal(flowState({ recent: [r] }, null, 'lookup'), 'bad'); assert.equal(flowState({ recent: [{ ...r, result: 'pass' }, r] }, null, 'lookup'), 'pass');
+});
+
+test('3D: đường chỉ hiện khi FTQ đang làm việc với quy trình đó', () => {
+  const now = Date.now(), day = new Date(now + 7 * 3600e3).toISOString().slice(0, 10), t = m => new Date(now - m * 60e3).toISOString();
+  const S = (slot, stage, gate = { recent: [] }) => flowState(gate, { daily: { date: day, slots: { 14: slot } } }, stage, now), done = { queue: [], crawled: t(60), detail: t(50) };
+  for (const s of ['auto', 'lookup', 'assign', 'radar', 'lead']) { assert.equal(S({ ...done, looked: t(1) }, s), '', s); assert.equal(flowState({ recent: [] }, null, s, now), ''); }
+  assert.equal(S({ queue: ['Hue'] }, 'auto'), 'run'); assert.equal(S({ queue: ['Hue'] }, 'lookup'), '');
+  assert.equal(S({ ...done, lookup: { queued: 40, at: t(3) } }, 'lookup'), 'run'); assert.equal(S({ ...done, lookup: { queued: 40, at: t(3) } }, 'auto'), '');
+  assert.equal(S({ ...done, lookup: { wait: 'busy', at: t(1) } }, 'lookup'), 'run'); assert.equal(S({ ...done, lookup: { wait: 'device', at: t(1) } }, 'lookup'), '');
+  const g = m => ({ recent: [{ stage: 'assign', result: 'pass', created_at: t(m) }] });
+  assert.equal(S(done, 'assign', g(2)), 'pass'); assert.equal(S(done, 'assign', g(6)), '');
 });

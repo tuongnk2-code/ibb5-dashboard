@@ -85,11 +85,11 @@ test('3D: đường đi qua bot theo kết quả thật', () => {
   assert.deepEqual(gateLinks({ recent: [row] }, now).map(l => l.from + '>' + l.to), ['import>gate', 'gate>topzalo']);
   assert.deepEqual(gateLinks({ recent: [{ ...row, result: 'return' }] }, now).map(l => [l.to, l.late]), [['gate', false], ['import', true]]);
   assert.deepEqual(gateLinks({ recent: [row] }, now + 3600e3), []);
-  const tay = { ...row, stage: 'manual', profile_id: 'p', blocked: 0, created_at: new Date(now - 20 * 60e3).toISOString() };   // chạy tay: soát sau khi gửi, giữ 30 phút
+  const tay = { ...row, stage: 'manual', profile_id: 'p', blocked: 0, created_at: new Date(now - 4 * 60e3).toISOString() };   // chạy tay: soát sau khi gửi, giữ 5 phút
   assert.deepEqual(gateLinks({ recent: [tay] }, now).map(l => l.from + '>' + l.to), ['topzalo>gate', 'gate>reply']);
   assert.deepEqual(gateLinks({ recent: [{ ...tay, result: 'alert' }] }, now).map(l => [l.to, l.late]), [['gate', false], ['topzalo', true]]);
   assert.deepEqual(manualRuns({ recent: [tay, tay, row] }, now), [{ id: 'p', hub: 'topzalo' }]);
-  assert.deepEqual([gateLinks({ recent: [tay] }, now + 15 * 60e3), manualRuns({ recent: [tay] }, now + 15 * 60e3)], [[], []]);
+  assert.deepEqual([gateLinks({ recent: [tay] }, now + 2 * 60e3), manualRuns({ recent: [tay] }, now + 2 * 60e3)], [[], []]);
   assert.match(gateView({ recent: [tay] }, now).extra, /soát sau gửi/); assert.doesNotMatch(gateView({ recent: [tay] }, now).extra, /đi tiếp/);
   assert.match(gateView({ recent: [row] }, now).extra, /Đạt · loại 2 số chặn · 7 số/);
   assert.match(gateView({ count: 165 }, now).extra, /165 số chặn/);

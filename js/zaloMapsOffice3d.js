@@ -77,8 +77,8 @@ export const HUBS = {
 };
 // 🛡 FTQ AI: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
 export const GATE = { icon: '🛡', name: 'FTQ AI', color: '#38bdf8' };
-const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 10 * 60e3, MANUAL_LIVE = 30 * 60e3;   // chạy tay: máy theo dõi đồng bộ thưa hơn nên giữ đường nối 30 phút
-const gateLive = (r, now) => now - Date.parse(r.created_at) < (r.stage === 'manual' ? MANUAL_LIVE : GATE_LIVE);
+const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 5 * 60e3;   // anh Tường chốt 24/12/2026: đường nối chỉ hiện khi FTQ AI đang làm việc với quy trình đó → giữ 5 phút sau mỗi lượt soát rồi tắt
+const gateLive = (r, now) => now - Date.parse(r.created_at) < GATE_LIVE;
 // Chiến dịch nhân sự chạy tay trên Chốt Care / Top Zalo: tin đã đi rồi bot mới đối chiếu được số chặn
 function manualView(r, live, rest) {
   const ok = r.result === 'pass', tool = r.tool === 'top_zalo' ? 'Top Zalo' : 'Chốt Care';
@@ -105,8 +105,16 @@ function flowView(r, live, rest) {
   const extra = (ok ? '✓ ' : redo ? '↻ ' : '✕ ') + FLOW_LABEL[r.stage] + ' · ' + (ok ? `đạt ${nf(r.passed)}/${nf(r.total)}${unit}` : redo ? `thiếu ${nf(r.blocked)}, đang tự làm lại` : r.blocked ? `thiếu ${nf(r.blocked)}${unit}` : 'cần xem lại');
   return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
 }
-// Lượt soát gần nhất của một quy trình (10 phút qua) có đang chưa đạt không → đường nối đỏ
-export const flowBad = (gate, stage, now = Date.now()) => { const r = (gate?.recent || []).find(x => stage === 'auto' ? x.stage === 'scan' && x.auto : x.stage === stage); return !!r && r.result !== 'pass' && gateLive(r, now); };
+// Chặng nào của kênh tự động đang có FTQ AI làm việc: 'run' = đang chạy · 'pass' / 'bad' = vừa soát xong (5 phút) · '' = không có gì, không vẽ đường
+export function flowState(gate, chan, stage, now = Date.now()) {
+  const r = (gate?.recent || []).find(x => stage === 'auto' ? x.stage === 'scan' && x.auto : x.stage === stage);
+  if (r && gateLive(r, now)) return ['redo', 'return'].includes(r.result) ? 'bad' : 'pass';
+  const day = new Date(now + 7 * 3600e3).toISOString().slice(0, 10), slot = chan?.daily?.date === day ? Object.values(chan.daily.slots || {}).find(x => !x.looked) : null;
+  if (!slot) return '';
+  if (stage === 'auto') return slot.queue?.length || !slot.crawled || !slot.detail ? 'run' : '';                       // đang đọc cổng nguồn / ngành chính
+  if (stage === 'lookup') return (slot.lookup?.queued || slot.lookup?.wait === 'busy') && now - Date.parse(slot.lookup.at) < 20 * 60e3 ? 'run' : '';   // máy đang tra Maps (đợi máy, Google hỏi xác minh thì không vẽ)
+  return '';
+}
 // Lượt soát ngay sau khi quét data: đủ chưa, đúng địa bàn không
 function scanView(r, live, rest) {
   const u = r.auto ? 'tỉnh' : 'lượt tìm', area = /sai địa bàn/.test(r.reason || ''), ok = r.result === 'pass', redo = r.result === 'redo';
@@ -152,7 +160,7 @@ export function gateView(gate, now = Date.now()) {
     : r.result === 'alert' ? `⛔ ${nf(r.blocked)} số chặn trong chiến dịch tự chạy` : noList ? '✕ Trả về · không đọc được trang tính số chặn' : '✕ Trả về · không còn số hợp lệ';
   return { live, color, extra, steps, last: r || null };
 }
-// Đường đi của các lượt soát trong 10 phút qua: nguồn → bot → công cụ gửi (đạt) hoặc bot → nguồn (trả về, đỏ)
+// Đường đi của các lượt soát trong 5 phút qua: nguồn → bot → công cụ gửi (đạt) hoặc bot → nguồn (trả về, đỏ)
 export function gateLinks(gate, now = Date.now()) {
   const out = new Map();
   for (const r of gate?.recent || []) {
@@ -165,7 +173,7 @@ export function gateLinks(gate, now = Date.now()) {
   }
   return [...out.values()];
 }
-// Nhân sự vừa chạy tay (30 phút qua) → công cụ gửi: tin đi thẳng, không qua bot trước
+// Nhân sự vừa chạy tay (5 phút qua) → công cụ gửi: tin đi thẳng, không qua bot trước
 export function manualRuns(gate, now = Date.now()) {
   const out = new Map();
   for (const r of gate?.recent || []) if (r.stage === 'manual' && r.profile_id && gateLive(r, now)) { const hub = r.tool === 'top_zalo' ? 'topzalo' : 'chotcare'; out.set(r.profile_id + hub, { id: r.profile_id, hub }); }

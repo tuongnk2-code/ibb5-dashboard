@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, GATE, gateView, gateLinks, manualRuns, flowBad, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
+import { HUBS, GATE, gateView, gateLinks, manualRuns, flowState, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 import { avoid, overlaps, blink } from './zaloMapsLabelAvoid.js';
@@ -285,7 +285,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     g.add(label(`<b>${esc(name)}</b><small style="color:${c}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : ' dim'), new THREE.Vector3(0, -0.05, 1.5)));
     return g;
   }
-  // Mọi chặng của kênh tự động đều đi qua FTQ AI: chặng nào lượt soát gần nhất chưa đạt thì đường đó màu đỏ
+  // Đường của kênh tự động chỉ hiện khi FTQ AI đang làm việc với chặng đó; lượt soát chưa đạt thì đường đỏ và không đi tiếp
   function pipeline(L, ch, gate) {
     const off = new Set(ch.off || []), on = k => !off.has(k), b = ch.biz || {}, today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     const st = ch.daily?.date === today ? ch.daily.slots || {} : {};
@@ -305,9 +305,8 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     const bot = gate && new THREE.Vector3(L.HP.gate[0], 2.2, L.HP.gate[1]), drawn = new Set();
     const go = (id, a, b, color, bad, lift) => { if (!drawn.has(id)) { drawn.add(id); dyn.add(linkMesh(a, b, color, bad, lift)); } };
     const via = (from, a, to, b, color, stage) => {
-      if (!bot) return go(from + to, a, b, color);
-      const bad = flowBad(gate, stage);
-      go(from + 'gate', a, bot, color, bad); go('gate' + to, bot, b, '#22c55e', false, 1.6);
+      const s = bot && flowState(gate, ch, stage); if (!s) return;
+      go(from + 'gate', a, bot, color, s === 'bad'); if (s !== 'bad') go('gate' + to, bot, b, '#22c55e', false, 1.6);
     };
     if (bizOn) { via('src', top('src'), 'scan', top('scan'), col, 'auto'); via('scan', top('scan'), 'dash', dash, col, 'lookup'); via('dash', dash, 'assign', top('assign'), col, 'assign'); }   // cổng nguồn → tra Maps → Dashboard → phân việc, chặng nào cũng qua bot
     if (on('radar')) via('radar', top('radar'), 'assign', top('assign'), C.radar.color, 'radar');
