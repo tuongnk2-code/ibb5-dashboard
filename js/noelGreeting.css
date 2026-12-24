@@ -1,0 +1,11 @@
+dialog.noel-greeting{box-sizing:border-box;position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:radial-gradient(circle at 50% 30%,#12305a,#061022 75%);color:#fff;overflow:hidden}
+dialog.noel-greeting[open]{display:grid;place-items:center}
+.noel-greeting .noel-card{position:relative;width:min(100vw,calc(100dvh*10/9));aspect-ratio:10/9;container-type:inline-size}
+.noel-greeting video{display:block;width:100%;height:100%}
+.noel-greeting .noel-wish{position:absolute;left:0;right:0;top:26.1%;text-align:center;white-space:nowrap;font-family:'Palatino Linotype',Palatino,Georgia,'Times New Roman',serif;font-style:italic;font-size:0;line-height:1.35;text-shadow:0 2px 10px #000;pointer-events:none}
+.noel-greeting .noel-wish span{display:inline-block;font-size:2.9cqw}
+.noel-greeting .noel-wish b{color:#ffe9b8;font-weight:700}
+.noel-greeting .noel-close{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid #ffe9b899;border-radius:10px;background:#061022b3;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.noel-greeting .noel-close:hover{background:#12305a}
+.noel-greeting .noel-close:focus-visible{outline:3px solid #ffe9b8;outline-offset:2px}
+.noel-greeting p{position:absolute;left:16px;bottom:max(12px,env(safe-area-inset-bottom));margin:0;padding:5px 10px;border-radius:8px;background:#061022b3;font-size:12px;color:#ffe9b8}
