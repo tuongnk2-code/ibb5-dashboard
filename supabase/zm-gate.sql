@@ -72,3 +72,8 @@ select cron.schedule('zm-gate', '*/5 0-14 * * *', $$
   select net.http_post(url := 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=gatetick',
     headers := jsonb_build_object('Content-Type','application/json','x-growth-secret', c.secret), body := '{}'::jsonb, timeout_milliseconds := 60000)
   from public.growth_cron c where c.singleton $$);
+
+-- Chốt 5 – các quy trình còn lại (24/12/2026): 'lookup' tra Google Maps cho DN mới · 'assign' phân việc · 'radar' Radar nhà mới · 'lead' khách từ link đối tác.
+-- blocked = còn thiếu, others = số nằm trong danh sách chặn (riêng radar: số tin đọc được).
+alter table public.zm_gate_checks drop constraint if exists zm_gate_checks_stage_check;
+alter table public.zm_gate_checks add constraint zm_gate_checks_stage_check check (stage in ('scan','plan','send','file','run','test','manual','after','lookup','assign','radar','lead'));

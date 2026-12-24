@@ -65,7 +65,7 @@ export async function gateBlocklist(admin, pid, base, deps, opts = {}) {
   catch (e) {
     const reason = failText(e.message);
     let told = [];
-    try { told = checked(await admin.from('zm_gate_checks').select('id').eq('result', 'return').neq('stage', 'scan').neq('stage', 'after').eq('block_total', 0).gte('created_at', new Date(Date.now() - 30 * 60e3).toISOString()).limit(1)); } catch { /* chỉ để tránh báo dồn */ }
+    try { told = checked(await admin.from('zm_gate_checks').select('id').eq('result', 'return').in('stage', ['plan', 'send', 'file', 'run', 'test']).eq('block_total', 0).gte('created_at', new Date(Date.now() - 30 * 60e3).toISOString()).limit(1)); } catch { /* chỉ để tránh báo dồn */ }
     await record(admin, { profile_id: pid, stage: 'send', tool: 'chot_care', source: 'maps', ...base, result: 'return', blocked: 0, passed: 0, block_total: 0, reason });
     await deps.logEvent?.(admin, pid, 'gate', `FTQ AI trả về: ${reason}`);
     if (!told.length) await deps.notifyManagers?.(admin, null, `🛡 FTQ AI đang CHẶN mọi chiến dịch\n${reason}.\nMở lại trang tính là tự chạy lại bình thường.`);
@@ -126,10 +126,11 @@ export async function gateOffice(admin, since) {
   ]);
   const scans = rows.filter(r => r.stage === 'scan');
   const after = rows.filter(r => r.stage === 'after'), num = k => after.filter(r => r.result === k).length;
-  const real = rows.filter(r => !['plan', 'scan', 'after'].includes(r.stage));           // /gui rồi /xacnhan là một chiến dịch: chỉ đếm lượt chốt
+  const real = rows.filter(r => ['send', 'file', 'run', 'test', 'manual'].includes(r.stage));           // /gui rồi /xacnhan là một chiến dịch: chỉ đếm lượt chốt
   return { count: cfg?.value?.count || 0, odd: cfg?.value?.odd || 0, at: cfg?.value?.at || null, checks: real.length, removed: real.filter(r => r.stage !== 'manual').reduce((s, r) => s + r.blocked, 0),
     returned: real.filter(r => r.result === 'return').length, alerts: real.filter(r => r.result === 'alert').length, 
     scans: { pass: scans.filter(r => r.result === 'pass').length, redo: scans.filter(r => r.result === 'redo').length, back: scans.filter(r => r.result === 'return').length },
     after: { pass: num('pass'), redo: num('redo'), back: num('return') + num('alert') },
-    recent: rows.slice(0, 12).map(({ job_id, ...r }) => ({ ...r, auto: /^auto-/.test(job_id || '') })), rows: real };
+    flow: Object.fromEntries(['lookup', 'assign', 'radar', 'lead'].map(k => { const l = rows.filter(r => r.stage === k); return [k, { n: l.length, pass: l.filter(r => r.result === 'pass').length, redo: l.filter(r => r.result === 'redo').length, back: l.filter(r => ['return', 'alert'].includes(r.result)).length, held: l.reduce((s, r) => s + (k === 'radar' ? 0 : r.others), 0) }]; })),
+    recent: rows.slice(0, 40).map(({ job_id, ...r }) => ({ ...r, auto: /^auto-/.test(job_id || '') })), rows: real };
 }

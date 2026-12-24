@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from './_supabaseAdmin.js';
 import { teamOf } from '../js/dailyReportModel.js';
 import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
 import { redoSlot, wrongProvince, recordScan, MAX_REDO } from './_zaloMapsGateScan.js';
+import { flowLog, assignCheck, radarCheck, leadCheck } from './_zaloMapsGateFlow.js';
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, newsPlace, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
   PARTNER_KIND, ITEM_STATUS, carePatch, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
@@ -27,17 +28,21 @@ const markRefreshed = (admin, key, extra = {}) => admin.from('growth_settings').
 
 // ---- Làm mới nguồn (tự chạy khi có người mở tab, tối đa 6 giờ/lần) ----
 export async function refreshNews(admin, fetcher = fetch) {
-  const found = new Map();
-  await Promise.all(NEWS_QUERIES.map(async q => {
+  const found = new Map(); let left = [...NEWS_QUERIES];
+  for (let i = 0; i < 2 && left.length; i++) { const bad = []; await Promise.all(left.map(async q => {      // FTQ AI: nguồn nào lỗi thì đọc lại ngay một lần
     try {
-      const xml = await (await fetcher(newsUrl(q), { headers: UA, signal: AbortSignal.timeout(12000) })).text();
+      const r = await fetcher(newsUrl(q), { headers: UA, signal: AbortSignal.timeout(12000) });
+      if (r.status >= 400) throw new Error('nguồn trả lỗi ' + r.status);
+      const xml = await r.text();
       for (const it of parseRss(xml)) { const s = newsSignal(it); if (s && !found.has(it.url)) found.set(it.url, { it, s }); }
-    } catch { /* bỏ qua truy vấn lỗi */ }
-  }));
+    } catch { bad.push(q); }
+  })); left = bad; }
   const rows = [...found.values()].map(({ it, s }) => ({ kind: 'news', ext_id: sha(it.url).slice(0, 32), title: str(it.title, 300), url: str(it.url, 1000), place: str(s.place, 120) || null,
     score: s.score, info: { tags: s.tags, qty: s.qty, source: it.source }, published_at: Number.isNaN(Date.parse(it.published)) ? null : new Date(it.published).toISOString() }));
   if (rows.length) checked(await admin.from('growth_items').upsert(rows, { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
-  await markRefreshed(admin, 'growth_refresh_news', { n: rows.length });
+  const fails = Number((await getSetting(admin, 'growth_refresh_news'))?.fails) || 0;
+  const gate = await radarCheck(admin, { total: NEWS_QUERIES.length, failed: left.length, found: rows.length, fails }, (id, text) => notifyProfile(admin, id, text)).catch(e => { console.error('gate radar:', e.message); return {}; });
+  await markRefreshed(admin, 'growth_refresh_news', { n: rows.length, ...(gate.again ? { fails: fails + 1, at: new Date(Date.now() - REFRESH_MS + 30 * 60e3).toISOString() } : {}) });   // còn nguồn lỗi: 30 phút nữa đọc lại
   return rows.length;
 }
 // Đọc trang nguồn có giãn nhịp; nguồn chặn (429) hoặc lỗi thì BÁO LỖI để lượt sau đọc lại, không coi là "không có DN mới"
@@ -133,10 +138,11 @@ export async function recoverLookups(admin, now = Date.now()) {
     .filter(c => now - Date.parse(c.created_at) > 20 * 60e3);
   for (const c of stuck) {
     checked(await admin.from('zm_commands').update({ status: 'expired' }).eq('id', c.id));
-    if (c.args?.auto) continue;
+    if (c.args?.auto) { await flowLog(admin, { profile_id: c.profile_id, stage: 'lookup', job_id: 'lookup-' + c.id, result: 'redo', over: 1, total: (c.args.items || []).length, blocked: (c.args.items || []).length, reason: 'máy im quá 20 phút, gửi lại phần chưa tra' }); continue; }
     const ids = (c.args?.items || []).map(i => i.id), n = c.args?.redo || 0;
     const left = ids.length ? checked(await admin.from('growth_items').select('id,info').in('id', ids)).filter(i => !i.info?.maps).map(i => i.id) : [];
     if (!left.length) continue;
+    await flowLog(admin, { profile_id: c.profile_id, stage: 'lookup', job_id: 'lookup-' + c.id, result: n < MAX_REDO ? 'redo' : 'return', over: Math.min(n + 1, MAX_REDO), total: ids.length, blocked: left.length, passed: ids.length - left.length, reason: `máy im quá 20 phút, còn ${left.length} DN chưa tra` });
     if (n < MAX_REDO) checked(await admin.from('zm_commands').insert({ profile_id: c.profile_id, chat_id: c.chat_id || null, type: 'lookup', args: { items: c.args.items.filter(i => left.includes(i.id)), redo: n + 1 } }));
     else await notifyProfile(admin, c.profile_id, `🛡 FTQ AI: còn ${left.length} doanh nghiệp chưa tra được Google Maps sau ${n} lần gửi lại. Kiểm tra máy đang mở GM Scanner rồi bấm tra lại trên dashboard.`).catch(() => false);
   }
@@ -190,6 +196,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         x.detailTries = (x.detailTries || 0) + 1;
         if (!ok && x.detailTries < 20) { out.push(s.key + ': đang đọc ngành chính'); break; }
         x.detail = new Date().toISOString();
+        if (!ok) await bot({ job_id: `auto-${s.key}-${today}`, result: 'alert', total: slugs.length, blocked: 0, others: 0, passed: slugs.length, over: 0, reason: 'chưa đọc hết ngành chính của DN mới sau 20 lượt' });
       }
       if (x.looked) continue;
       const r = await autoLookup(admin, slugs);
@@ -349,6 +356,11 @@ export async function growthUser(req, res, admin, caller) {
     }
     if (b.status) { if (!Object.hasOwn(ITEM_STATUS, b.status)) return fail(400, 'Trạng thái không hợp lệ.'); if (!canAssign(caller) && item.owner_id !== caller.id) return fail(403, 'Mục này không phải của bạn.'); patch.status = b.status; }
     if (b.note !== undefined) patch.note = str(b.note, 500);
+    if (b.owner && b.owner !== item.owner_id) {      // FTQ AI soát trước khi giao
+      const g = await assignCheck(admin, String(b.owner), [item]);
+      if (g.error) return fail(503, g.error);
+      if (g.held) return fail(409, '🛡 FTQ AI: số của doanh nghiệp này nằm trong danh sách chặn, không giao.');
+    }
     const row = checked(await admin.from('growth_items').update(patch).eq('id', item.id).select().single());
     if (b.owner && b.owner !== caller.id) {
       const where = row.kind === 'business' ? `🏢 DOANH NGHIỆP MỚI THÀNH LẬP\n${row.title}\n📍 ${row.place || ''}${row.info?.industry ? '\nNgành: ' + row.info.industry.name : ''}\n${row.info?.maps?.phone ? '\n📞 ' + row.info.maps.phone + ' (Maps ghi tên: ' + row.info.maps.name + ')' : ''}\nLiên hệ xong, cập nhật tình trạng ở dashboard → Doanh nghiệp mới.\nTìm trên Maps: https://www.google.com/maps/search/${encodeURIComponent(row.title + ' ' + (row.place || provinceName(row.province)))}`
@@ -379,13 +391,17 @@ export async function growthUser(req, res, admin, caller) {
     if (caller.role !== 'manager') return fail(403, 'Chỉ Trưởng phòng được giao doanh nghiệp mới cho nhân sự.');
     const ids = [...new Set((b.ids || []).map(Number).filter(Boolean))].slice(0, 200), owner = String(b.owner || '');
     if (!ids.length || !owner) return fail(400, 'Chọn doanh nghiệp và người nhận.');
-    const rows = checked(await admin.from('growth_items').select('id,title,place,province,status,info').eq('kind', 'business').in('id', ids));
+    const all = checked(await admin.from('growth_items').select('id,title,place,province,status,info').eq('kind', 'business').in('id', ids));
+    const gate = await assignCheck(admin, owner, all);     // FTQ AI soát trước khi giao
+    if (gate.error) return fail(503, gate.error);
+    if (gate.held && !gate.ok.length) return fail(409, '🛡 FTQ AI: các doanh nghiệp này đều có số nằm trong danh sách chặn, không giao.');
+    const rows = gate.ok;
     for (const r of rows) checked(await admin.from('growth_items').update({ owner_id: owner, status: r.status === 'new' ? 'assigned' : r.status, updated_at: new Date().toISOString() }).eq('id', r.id));
     if (owner !== caller.id) {
       const lines = rows.slice(0, 15).map((r, i) => `${i + 1}. ${r.title}${r.info?.maps?.phone ? ' · 📞 ' + r.info.maps.phone + ' (Maps: ' + r.info.maps.name + ')' : ''}\n   📍 ${r.place || provinceName(r.province)}`);
       await notifyProfile(admin, owner, `🏢 DOANH NGHIỆP MỚI ĐƯỢC GIAO: ${rows.length}\n${lines.join('\n')}${rows.length > 15 ? '\n…' : ''}\n\nXem đủ và cập nhật tình trạng sau khi gọi: dashboard → Doanh nghiệp mới.`).catch(() => false);
     }
-    return res.status(200).json({ assigned: rows.length });
+    return res.status(200).json({ assigned: rows.length, held: gate.held });
   }
   if (b.op === 'channel') {                  // TP bật/tắt một kênh tự động
     if (caller.role !== 'manager') return fail(403, 'Chỉ Trưởng phòng bật/tắt kênh.');
@@ -460,7 +476,8 @@ export async function growthPublic(req, res, adminOverride) {
     await admin.rpc('zm_reserve', { p_owner: p.owner_id, p_campaign: cid, p_tool: dev[0]?.tool || 'chot_care', p_phones: [phone], p_days: 60, p_commit: true }).then(() => null, () => null);
     checked(await admin.from('growth_leads').insert({ partner_id: p.id, owner_id: p.owner_id, name: name || null, phone, need: need || null, address: address || null, contact_id: contact.id, ip_hash: ip }));
     await admin.from('zm_events').insert({ profile_id: p.owner_id, kind: 'reply', text: `Khách mới từ ${src}` });
-    await notifyProfile(admin, p.owner_id, `🎯 KHÁCH MỚI TỪ ${PARTNER_KIND[p.kind].toUpperCase()}\n${name || 'Khách'} · ${phone}${address ? '\n📍 ' + address : ''}\n💬 ${need || 'Cần tư vấn'}\nNguồn: ${p.name}${p.ref ? ' (HĐ ' + p.ref + ')' : ''}\n\nGọi/nhắn khách trong ${REPLY_RULES.remind1} phút. Xử lý xong gõ: /xong ${phone}`).catch(() => false);
+    const warn = await leadCheck(admin, p.owner_id, phone).catch(e => { console.error('gate lead:', e.message); return ''; });
+    await notifyProfile(admin, p.owner_id, `🎯 KHÁCH MỚI TỪ ${PARTNER_KIND[p.kind].toUpperCase()}\n${name || 'Khách'} · ${phone}${address ? '\n📍 ' + address : ''}\n💬 ${need || 'Cần tư vấn'}\nNguồn: ${p.name}${p.ref ? ' (HĐ ' + p.ref + ')' : ''}\n\nGọi/nhắn khách trong ${REPLY_RULES.remind1} phút. Xử lý xong gõ: /xong ${phone}${warn}`).catch(() => false);
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('growth public:', e.code || e.message);
@@ -478,7 +495,7 @@ export async function growthLookupResult(admin, pid, body) {
     const r = list.find(x => Number(x.id) === it.id) || {};
     const p = r.place ? { name: str(r.place.name, 200), address: str(r.place.address, 300), phone: str(r.place.phone, 30), category: str(r.place.category, 120), status: str(r.place.status, 60), url: str(r.place.url, 600) } : null;
     const m = mapsMatch(it, p);
-    const maps = m.level === 'none' ? { found: false, at: new Date().toISOString(), seen: p?.name || null, by: pid }
+    const maps = m.level === 'none' ? { found: false, at: new Date().toISOString(), seen: p?.name || str(r.seen, 200) || null, by: pid }
       : { found: true, level: m.level, score: m.score, ...p, at: new Date().toISOString(), by: pid };
     if (maps.found) found++;
     checked(await admin.from('growth_items').update({ info: { ...(it.info || {}), maps }, updated_at: new Date().toISOString() }).eq('id', it.id));

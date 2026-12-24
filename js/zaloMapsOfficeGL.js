@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, GATE, gateView, gateLinks, manualRuns, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
+import { HUBS, GATE, gateView, gateLinks, manualRuns, flowBad, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 import { avoid, overlaps, blink } from './zaloMapsLabelAvoid.js';
@@ -285,7 +285,8 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     g.add(label(`<b>${esc(name)}</b><small style="color:${c}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : ' dim'), new THREE.Vector3(0, -0.05, 1.5)));
     return g;
   }
-  function pipeline(L, ch) {
+  // Mọi chặng của kênh tự động đều đi qua FTQ AI: chặng nào lượt soát gần nhất chưa đạt thì đường đó màu đỏ
+  function pipeline(L, ch, gate) {
     const off = new Set(ch.off || []), on = k => !off.has(k), b = ch.biz || {}, today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     const st = ch.daily?.date === today ? ch.daily.slots || {} : {};
     const running = Object.values(st).find(x => !x.looked);
@@ -301,17 +302,24 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     dyn.add(stationMesh(C.radar.icon, C.radar.name, on('radar') ? `${ch.radar?.today || 0} tin mới hôm nay` : 'đang tắt', C.radar.color, on('radar'), false, P.radar[0], P.radar[1]));
     dyn.add(stationMesh(C.partners.icon, C.partners.name, on('partners') ? `${ch.partners?.active || 0} link · ${ch.partners?.leads || 0} khách hôm nay` : 'đang tắt', C.partners.color, on('partners'), false, P.partners[0], P.partners[1]));
     const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]), dash = new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]);
-    if (bizOn) { dyn.add(linkMesh(top('src'), top('scan'), col)); dyn.add(linkMesh(top('scan'), dash, col)); dyn.add(linkMesh(dash, top('assign'), col)); }   // dữ liệu nạp vào trạm Dashboard · phản hồi rồi mới phân việc
-    if (on('radar')) dyn.add(linkMesh(top('radar'), top('assign'), C.radar.color));
-    if (on('partners')) dyn.add(linkMesh(top('partners'), dash, C.partners.color));   // khách đối tác → Saver Dashboard
+    const bot = gate && new THREE.Vector3(L.HP.gate[0], 2.2, L.HP.gate[1]), drawn = new Set();
+    const go = (id, a, b, color, bad, lift) => { if (!drawn.has(id)) { drawn.add(id); dyn.add(linkMesh(a, b, color, bad, lift)); } };
+    const via = (from, a, to, b, color, stage) => {
+      if (!bot) return go(from + to, a, b, color);
+      const bad = flowBad(gate, stage);
+      go(from + 'gate', a, bot, color, bad); go('gate' + to, bot, b, '#22c55e', false, 1.6);
+    };
+    if (bizOn) { via('src', top('src'), 'scan', top('scan'), col, 'auto'); via('scan', top('scan'), 'dash', dash, col, 'lookup'); via('dash', dash, 'assign', top('assign'), col, 'assign'); }   // cổng nguồn → tra Maps → Dashboard → phân việc, chặng nào cũng qua bot
+    if (on('radar')) via('radar', top('radar'), 'assign', top('assign'), C.radar.color, 'radar');
+    if (on('partners')) via('partners', top('partners'), 'dash', dash, C.partners.color, 'lead');   // khách đối tác → Saver Dashboard
     // Phân nhân sự → robot nhân sự được giao hôm nay
     if (bizOn || on('radar')) for (const a of ch.assignedTo || []) { const it = L.items.find(x => x.d.id === a.id); if (it) dyn.add(linkMesh(top('assign'), new THREE.Vector3(it.x, it.big ? 1.6 : 1.25, it.z), col)); }
   }
 
   // đường cong phát sáng + các hạt chạy theo hướng dữ liệu đi
-  function linkMesh(a, b, color, late) {
+  function linkMesh(a, b, color, late, lift = 0) {
     const g = new THREE.Group(), c = late ? 0xff6b6b : hex(color).getHex();
-    const mid = new THREE.Vector3((a.x + b.x) / 2, 3 + a.distanceTo(b) * 0.12, (a.z + b.z) / 2);
+    const mid = new THREE.Vector3((a.x + b.x) / 2, 3 + lift + a.distanceTo(b) * 0.12, (a.z + b.z) / 2);
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.035, 6, false), glow(c, { opacity: 0.85 })));
     g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.12, 8, false), glow(c, { opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending })));
@@ -358,11 +366,13 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
       if (l.hub === 'assign') { const s = L.items.find(x => x.d.id === l.to); if (s) dyn.add(linkMesh(dk, new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), ASSIGN_COLOR, l.late)); }   // TP / TB giao việc → nhân sự
       else if (l.hub === 'reply') dyn.add(linkMesh(hubTop(l.from), hubTop('reply'), HUBS.reply.color, l.late));        // công cụ gửi → Dashboard
+      else if (l.hub === 'maps' && gate) { dyn.add(linkMesh(hubTop('maps'), hubTop('gate'), HUBS.maps.color)); dyn.add(linkMesh(hubTop('gate'), dk, '#22c55e')); }   // data quét qua FTQ AI rồi mới về nhân sự
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
       else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua FTQ AI
+      else if (gate) { dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color)); if (!gateLinks(gate).some(x => x.from === l.hub && x.to === 'gate')) dyn.add(linkMesh(hubTop(l.hub), hubTop('gate'), GATE.color)); }   // chạy tay: gửi trước, bot soát sau
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
-    if (ch) pipeline(L, ch);
+    if (ch) pipeline(L, ch, gate);
     // robot Trưởng phòng nằm thêm ở lớp 1: vẽ lại sau cùng nên đường nối, hạt chạy, robot khác không che được
     dyn.updateMatrixWorld(true); bosses = []; tags = []; tagTick = 0;
     dyn.children.forEach(g => {

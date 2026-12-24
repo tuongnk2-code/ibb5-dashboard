@@ -13,6 +13,7 @@ import { tzJob, tzBotCommand, tzBotOf, tzBotLine } from './_zaloMapsTzBot.js';
 import { afterTick, tzFail } from './_zaloMapsGateAfter.js';
 import { gateCheck, gateManual, gateSummary, gateOffice, gateBlocklist } from './_zaloMapsGate.js';
 import { scanCheck, scanHold, rescanResult } from './_zaloMapsGateScan.js';
+import { lookupCheck } from './_zaloMapsGateFlow.js';
 import { REPLY_RULES, REPLY_RULES_LINES } from '../js/zaloMapsRules.js';
 import { listSheets, fetchSheet, sheetCommand, guiSheetNo, parseSheetFilters, filterSheet, deviceText, checkText, SHARE_HELP, MAX_ROWS, TEMPLATE_URL } from './_zaloMapsSheets.js';
 import { listScripts, scriptsText, scriptDetail, scriptsForDevice, withImageUrls, saleInfo, saleCommand, missingVars, guiCodes, guiPairs, MISSING_HELP } from './_zaloMapsScripts.js';
@@ -548,6 +549,10 @@ export async function deviceApi(req, res, { admin: adminOverride, ingest, growth
         }
         if (c?.type === 'resync') text = '';          // bot tự đồng bộ lại: im lặng, lượt soát sau tự xét kết quả
         if (c?.type === 'rescan') text = await rescanResult(admin, pid, c, b.result, gateDeps);
+        if (c?.type === 'lookup') {                   // FTQ AI soát lượt tra Google Maps vừa xong
+          const line = await lookupCheck(admin, pid, id, c, b.result, gateDeps).catch(e => { console.error('gate lookup:', e.code || e.message); return ''; });
+          if (line && text) text += '\n\n' + line;
+        }
         if (c && text && !(c.type === 'lookup' && c.args?.auto && b.result?.ok)) await tgText(admin, c.chat_id || await chatOf(admin, pid), text);
         if (c && ['plan', 'confirm', 'outreach'].includes(c.type) && b.result?.ok) await logEvent(admin, pid, c.type, str(text.split('\n')[0], 200));
         return res.status(200).json({ ok: !!c });

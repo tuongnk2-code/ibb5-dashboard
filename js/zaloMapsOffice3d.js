@@ -92,6 +92,21 @@ function manualView(r, live, rest) {
   return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
 }
 const nf = v => Number(v || 0).toLocaleString('vi-VN');
+// Quy trình ngoài gửi tin: tra Maps cho DN mới, phân việc, Radar, khách từ link đối tác
+export const FLOW_LABEL = { lookup: 'Tra Google Maps', assign: 'Phân nhân sự', radar: 'Radar nhà mới', lead: 'Khách từ đối tác' };
+function flowView(r, live, rest) {
+  const ok = r.result === 'pass', redo = r.result === 'redo', unit = { lookup: ' DN', assign: ' mục', radar: ' nguồn', lead: ' khách' }[r.stage], held = r.stage === 'radar' ? 0 : r.others;
+  const steps = [
+    { l: FLOW_LABEL[r.stage], s: 'ok', v: nf(r.total) + unit },
+    { l: 'Đủ dữ liệu', s: r.blocked ? 'bad' : 'ok', v: r.blocked ? 'thiếu ' + nf(r.blocked) : 'đủ' },
+    r.stage === 'radar' ? { l: 'Tin đọc được', s: 'ok', v: nf(r.others) + ' tin' } : { l: 'Đối chiếu số chặn', s: held ? 'bad' : 'ok', v: held ? 'giữ ' + nf(held) + ' số' : r.block_total ? 'không có' : 'không có số cần soát' },
+    { l: ok ? 'Đạt, đi tiếp' : redo ? 'Tự làm lại' : r.result === 'alert' ? 'Cảnh báo' : 'Chưa đạt', s: ok ? 'ok' : 'bad', v: ok ? nf(r.passed) + unit : redo ? `lần ${r.over}/2` : 'xem nhật ký' },
+  ];
+  const extra = (ok ? '✓ ' : redo ? '↻ ' : '✕ ') + FLOW_LABEL[r.stage] + ' · ' + (ok ? `đạt ${nf(r.passed)}/${nf(r.total)}${unit}` : redo ? `thiếu ${nf(r.blocked)}, đang tự làm lại` : r.blocked ? `thiếu ${nf(r.blocked)}${unit}` : 'cần xem lại');
+  return { live, color: !live ? GATE.color : ok ? GATE_PASS : GATE_BACK, extra: live ? extra : rest, steps, last: r };
+}
+// Lượt soát gần nhất của một quy trình (10 phút qua) có đang chưa đạt không → đường nối đỏ
+export const flowBad = (gate, stage, now = Date.now()) => { const r = (gate?.recent || []).find(x => stage === 'auto' ? x.stage === 'scan' && x.auto : x.stage === stage); return !!r && r.result !== 'pass' && gateLive(r, now); };
 // Lượt soát ngay sau khi quét data: đủ chưa, đúng địa bàn không
 function scanView(r, live, rest) {
   const u = r.auto ? 'tỉnh' : 'lượt tìm', area = /sai địa bàn/.test(r.reason || ''), ok = r.result === 'pass', redo = r.result === 'redo';
@@ -120,6 +135,7 @@ function afterView(r, live, rest) {
 export function gateView(gate, now = Date.now()) {
   const g = gate || {}, r = (g.recent || [])[0], live = !!r && gateLive(r, now);
   if (r?.stage === 'manual') return manualView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
+  if (FLOW_LABEL[r?.stage]) return flowView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
   if (r?.stage === 'scan') return scanView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
   if (r?.stage === 'after') return afterView(r, live, `${nf(g.count)} số chặn · hôm nay soát ${nf(g.checks)} lượt, loại ${nf(g.removed)} số`);
   const noList = r?.result === 'return' && !r.block_total;
@@ -140,7 +156,7 @@ export function gateView(gate, now = Date.now()) {
 export function gateLinks(gate, now = Date.now()) {
   const out = new Map();
   for (const r of gate?.recent || []) {
-    if (!gateLive(r, now)) continue;
+    if (!gateLive(r, now) || r.auto || FLOW_LABEL[r.stage]) continue;      // dây chuyền kênh tự động có đường riêng qua bot
     const src = r.source === 'import' ? 'import' : 'maps', tool = r.tool === 'top_zalo' ? 'topzalo' : 'chotcare', put = (from, to, color, late) => out.set(from + to, out.get(from + to) || { from, to, color, late });
     if (r.stage === 'after' || r.stage === 'manual') { put(tool, 'gate', GATE.color, false); if (r.result === 'pass') put('gate', 'reply', GATE_PASS, false); else put('gate', tool, GATE_BACK, true); continue; }   // công cụ gửi → bot → Dashboard
     put(src, 'gate', GATE.color, false);
@@ -325,6 +341,7 @@ export function office3d(desks, stateOf, chan = null, gate = null) {
     if (l.hub === 'reply') return link('zm3l' + i, P(HP[l.from][0], HP[l.from][1], 0.9), hb, HUBS.reply.color, l.late);   // công cụ gửi → Dashboard
     const toDesk = l.hub === 'maps' || l.hub === 'import';
     if (l.via && gate) { const gp = P(HP.gate[0], HP.gate[1], 0.9); return link('zm3l' + i, dk, gp, GATE.color) + link('zm3v' + i, gp, hb, GATE_PASS); }
+    if (gate && l.hub === 'maps') { const gp = P(...HP.gate, 0.9); return link('zm3l' + i, hb, gp, HUBS.maps.color) + link('zm3v' + i, gp, dk, GATE_PASS); }   // data quét qua bot rồi mới về nhân sự
     return link('zm3l' + i, toDesk ? hb : dk, toDesk ? dk : hb, HUBS[l.hub].color, l.late);
   }).join('');
   out += manualRuns(gate).map((m, i) => { const it = posOf(m.id); return it && !links.some(l => l.it === it && l.hub === m.hub) ? link('zm3m' + i, P(it.x + 1.05, it.y + 0.4, 1.1), P(...HP[m.hub], 0.9), HUBS[m.hub].color) : ''; }).join('');

@@ -2,7 +2,7 @@
 // Nhân viên: thấy bàn của mình + nút liên kết Telegram / kết nối GM Scanner. Trưởng phòng: thấy cả phòng.
 import { getSession } from './auth.js';
 import './zaloMapsOffice.css';
-import { office3d, busyOf, gateView } from './zaloMapsOffice3d.js';
+import { office3d, busyOf, gateView, FLOW_LABEL } from './zaloMapsOffice3d.js';
 import { CHANNELS, channelStates } from './growthModel.js';
 import { rangeBar, applyRange, statsTable, exportStatsXlsx, createScanMap } from './zaloMapsReports.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,7 +140,8 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
       <small>Hôm nay: ${n(g.checks)} lượt · loại ${n(g.removed)} số chặn · trả về ${n(g.returned)}${g.alerts ? ` · cảnh báo ${n(g.alerts)}` : ''}</small>
       ${sc.pass || sc.redo || sc.back ? `<small>Soát data quét: đạt ${n(sc.pass)} · cho quét lại ${n(sc.redo)} · giữ lại ${n(sc.back)}</small>` : ''}
       ${af.pass || af.redo || af.back ? `<small>Soát sau gửi: đạt ${n(af.pass)} · tự xử lý ${n(af.redo)} · báo lệch ${n(af.back)}</small>` : ''}
-      ${(g.recent || []).slice(0, 5).map(r => `<div class="r ${esc(r.result)}"><time>${hhmm(r.created_at)}</time> ${esc(acc(r.profile_id))}<i>${r.stage === 'after' ? { pass: 'Đạt', redo: 'Tự xử lý', return: 'Báo TP', alert: 'Nhắc máy' }[r.result] || '' : RES[r.result] || ''}${r.stage === 'plan' ? ' (xem trước)' : r.stage === 'scan' ? ' · data quét' : r.stage === 'after' ? ' · sau gửi' : r.stage === 'manual' ? ' · chạy tay, soát sau gửi' : ''} · ${n(r.passed)}/${n(r.total)}</i></div>`).join('')}</div>`;
+      ${Object.entries(FLOW_LABEL).filter(([k]) => g.flow?.[k]?.n).map(([k, l]) => { const f = g.flow[k]; return `<small>${l}: đạt ${n(f.pass)}${f.redo ? ` · tự làm lại ${n(f.redo)}` : ''}${f.back ? ` · chưa đạt ${n(f.back)}` : ''}${f.held ? ` · giữ ${n(f.held)} số chặn` : ''}</small>`; }).join('')}
+      ${(g.recent || []).slice(0, 5).map(r => `<div class="r ${esc(r.result)}"><time>${hhmm(r.created_at)}</time> ${esc(acc(r.profile_id))}<i>${r.stage === 'after' ? { pass: 'Đạt', redo: 'Tự xử lý', return: 'Báo TP', alert: 'Nhắc máy' }[r.result] || '' : RES[r.result] || ''}${r.stage === 'plan' ? ' (xem trước)' : r.stage === 'scan' ? ' · data quét' : r.stage === 'after' ? ' · sau gửi' : r.stage === 'manual' ? ' · chạy tay, soát sau gửi' : FLOW_LABEL[r.stage] ? ' · ' + FLOW_LABEL[r.stage] : ''} · ${n(r.passed)}/${n(r.total)}</i></div>`).join('')}</div>`;
   }
   function showPop(id) {
     if (id === 'gate') { const box = $('[data-zm-pop]'); pop = 'gate'; box.hidden = false; box.innerHTML = '<button type="button" class="x" data-zm="pop-close" aria-label="Đóng">✕</button>' + gateCard(); return; }

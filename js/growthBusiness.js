@@ -200,7 +200,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
         if (!owner) return msg('Chọn nhân sự nhận việc.', true);
         if (ids.length > 200) return msg('Mỗi lần giao tối đa 200 doanh nghiệp. Lọc bớt rồi giao tiếp.', true);
         b.disabled = true;
-        try { const r = await api('', { op: 'assign-many', ids, owner }); picked.clear(); await load(); draw(); msg(`Đã giao ${n(r.assigned)} DN cho ${accOf(owner)}, nhân sự nhận 1 tin Telegram gộp.`); } finally { b.disabled = false; }
+        try { const r = await api('', { op: 'assign-many', ids, owner }); picked.clear(); await load(); draw(); msg(`Đã giao ${n(r.assigned)} DN cho ${accOf(owner)}, nhân sự nhận 1 tin Telegram gộp.${r.held ? ` 🛡 FTQ AI giữ lại ${n(r.held)} DN có số trong danh sách chặn.` : ''}`); } finally { b.disabled = false; }
         return;
       }
       if (has('run')) { b.disabled = true; msg('Đang chạy ca ' + d.bzRun + 'h (có thể mất 1–2 phút)…'); const r = await api('', { op: 'run-now', slot: d.bzRun }); await load(); draw(); return msg((r.steps || []).join(' · ') || r.skip || 'Đã chạy.'); }
