@@ -18,9 +18,9 @@ Cập nhật 23/12/2026 · GM Scanner 3.9.8 · Trợ lý Top Zalo 1.2.1. Làm **
 ## 1. Cài GM Scanner (ai cũng làm)
 
 1. Trên máy tính, đăng nhập dashboard → **Nhân Sự Số → AI Zalo** → bấm **⬇ GM Scanner**.
-2. Giải nén vào ổ C, được thư mục `C:\GMScanner`. **Không xóa, không đổi chỗ** thư mục này về sau.
+2. Bấm chuột phải file zip → **Extract All** → giải nén vào ổ C, được file **1-BAM-VAO-DAY-DE-CAI-DAT** và thư mục `GMScanner`. **Không xóa, không đổi chỗ** thư mục này về sau.
 3. Chrome mở `chrome://extensions` → bật **Chế độ dành cho nhà phát triển** → **Tải tiện ích đã giải nén** → chọn thư mục `GMScanner`.
-4. Trong thư mục `GMScanner`, bấm đúp **CAP-NHAT-GM-SCANNER** (.bat) **một lần** để bật tự tải bản mới. Thấy "XONG" là được.
+4. Bấm đúp **1-BAM-VAO-DAY-DE-CAI-DAT** **một lần** để bật tự tải bản mới. Thấy "XONG" là được.
 5. Mở GM Scanner, đăng nhập bằng tài khoản Trưởng phòng cấp.
 6. Trên dashboard bấm **Liên kết Telegram** → nhắn mã cho bot: `/lienket <mã 6 số>` (hết hạn sau 10 phút).
 7. Trên dashboard bấm **＋ Kết nối GM Scanner** → **Sao chép** mã. Trong GM Scanner bấm **📱 Telegram** → dán mã → bật **Điều khiển từ xa** → **Lưu**.
@@ -36,7 +36,7 @@ Cập nhật 23/12/2026 · GM Scanner 3.9.8 · Trợ lý Top Zalo 1.2.1. Làm **
 
 ## 3. Top Zalo
 
-1. Trên dashboard bấm **⬇ AI đồng bộ** → giải nén → bấm đúp **CAI-DAT.bat**.
+1. Trên dashboard bấm **⬇ AI đồng bộ** → giải nén → bấm đúp **1-BAM-VAO-DAY-DE-CAI-DAT**. Không cần mở thư mục `KHONG-BAM-file-he-thong`.
 2. Trên dashboard bấm **＋ Kết nối Top Zalo** → sao chép mã → dán vào cửa sổ cài đặt.
    **Đây là mã khác với mã GM Scanner**, không dán lẫn nhau.
 3. Trợ lý tự chạy mỗi khi mở máy và tự cập nhật. Khi gửi phải **mở sẵn Top Zalo và vào tài khoản gửi**.

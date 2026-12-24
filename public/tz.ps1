@@ -11,7 +11,8 @@ Invoke-WebRequest "$base/gm.ps1" -OutFile "$tmp\gm.ps1" -UseBasicParsing
 Write-Host '=== 2/3 Cai AI dong bo (Theo doi + Tro ly Top Zalo) ===' -ForegroundColor Cyan
 Invoke-WebRequest "$base/downloads/TheoDoiTopZalo.zip" -OutFile "$tmp\tz.zip" -UseBasicParsing
 Expand-Archive "$tmp\tz.zip" "$tmp\pkg" -Force
-& powershell -NoProfile -ExecutionPolicy Bypass -File "$tmp\pkg\cai-dat.ps1"
+$caidat = Get-ChildItem "$tmp\pkg" -Recurse -Filter cai-dat.ps1 | Select-Object -First 1
+& powershell -NoProfile -ExecutionPolicy Bypass -File $caidat.FullName
 Write-Host '=== 3/3 Kiem tra chi doc man hinh Top Zalo (khong bam, khong dien) ===' -ForegroundColor Cyan
 $t = Join-Path $env:LOCALAPPDATA 'IBB5-TheoDoiTopZalo\troly-topzalo.ps1'
 if (Test-Path $t) { & powershell -NoProfile -ExecutionPolicy Bypass -File $t -SelfTest } else { Write-Host 'Chua cai xong tro ly.' -ForegroundColor Red }

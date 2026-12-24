@@ -82,7 +82,19 @@ test('Bộ cài tải từ dashboard cùng phiên bản và đủ file như gói
   const info = JSON.parse(readFileSync(new URL('update.json', DIR), 'utf8'));
   const zip = await JSZip.loadAsync(readFileSync(new URL('../public/downloads/QuetGoogleMaps.zip', import.meta.url)));
   assert.equal(JSON.parse(await zip.file('GMScanner/manifest.json').async('string')).version, info.version);
-  assert.deepEqual(Object.values(zip.files).filter(f => !f.dir).map(f => f.name).sort(), info.files.map(f => 'GMScanner/' + f.path).sort());
+  assert.deepEqual(Object.values(zip.files).filter(f => !f.dir).map(f => f.name).sort(), ['1-BAM-VAO-DAY-DE-CAI-DAT.bat', ...info.files.map(f => 'GMScanner/' + f.path)].sort());
+});
+
+test('Bộ cài mở ra chỉ có một file để bấm, file đó gọi đúng file có thật trong gói', async () => {
+  for (const name of ['QuetGoogleMaps', 'TheoDoiTopZalo']) {
+    const zip = await JSZip.loadAsync(readFileSync(new URL(`../public/downloads/${name}.zip`, import.meta.url))), all = Object.keys(zip.files);
+    assert.deepEqual(all.filter(n => !n.includes('/')), ['1-BAM-VAO-DAY-DE-CAI-DAT.bat'], name);
+    const bat = await zip.file('1-BAM-VAO-DAY-DE-CAI-DAT.bat').async('string'), refs = [...bat.matchAll(/%~dp0([^"]+)"/g)].map(m => m[1].replace(/\\/g, '/'));
+    assert.equal(refs.length, 2); for (const r of refs) assert.ok(zip.file(r), r);
+    assert.ok(!/[^\r]\n/.test(bat)); assert.ok(!/[^\x00-\x7f]/.test(bat));
+  }
+  const zip = await JSZip.loadAsync(readFileSync(new URL('../public/downloads/TheoDoiTopZalo.zip', import.meta.url)));
+  for (const f of ['cai-dat.ps1', 'theodoi-topzalo.ps1', 'troly-topzalo.ps1']) assert.ok(zip.file('KHONG-BAM-file-he-thong/' + f), f);
 });
 
 test('Nút ⟳ Nâng cấp chỉ hiện khi bản mới đã nằm sẵn trong thư mục cài', async () => {

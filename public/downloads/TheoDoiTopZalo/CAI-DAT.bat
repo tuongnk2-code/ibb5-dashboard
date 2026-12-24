@@ -1,3 +1,0 @@
-@echo off
-echo Cai dat Theo doi Top Zalo (IBB5)...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0cai-dat.ps1"
