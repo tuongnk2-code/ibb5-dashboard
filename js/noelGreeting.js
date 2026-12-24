@@ -1,8 +1,8 @@
 import './noelGreeting.css';
 
-// Thiệp Noel thay màn hình động viên, chỉ trong đúng ngày này (giờ Việt Nam).
-export const NOEL_DAY='2026-12-24';
-export const isNoelDay=day=>day===NOEL_DAY;
+// Thiệp Noel thay màn hình động viên, chỉ trong các ngày này (giờ Việt Nam).
+export const NOEL_DAYS=['2026-12-24','2026-12-25'];
+export const isNoelDay=day=>NOEL_DAYS.includes(day);
 let shown=false;
 export function showNoelGreeting(day,name,fallback=()=>{}){
  if(!isNoelDay(day)||shown||document.querySelector('.noel-greeting'))return false;
