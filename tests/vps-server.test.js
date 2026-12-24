@@ -35,3 +35,17 @@ test('Máy chủ riêng: API, trang chủ, lỗi 400/404/413/500', async () => {
     assert.equal(await st('/api/echo', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x'.repeat(5e6) }).catch(() => 413), 413);
   } finally { app.closeAllConnections(); app.close(); await rm(dir, { recursive: true, force: true }); }
 });
+function khoGia(files) {                     // giả lập Supabase Storage
+  const m = new Map(Object.entries(files));
+  return { m, storage: { listBuckets: async () => ({ data: [{ id: 'b' }] }), from: () => ({
+    list: async (dir, { limit, offset }) => { const s = new Map(); for (const k of m.keys()) if (!dir || k.startsWith(dir + '/')) { const r = (dir ? k.slice(dir.length + 1) : k).split('/'); s.set(r[0], r.length > 1 ? { name: r[0], id: null } : { name: r[0], id: k, metadata: { mimetype: 'text/plain' } }); } return { data: [...s.values()].slice(offset, offset + limit) }; },
+    download: async p => ({ data: new Blob([m.get(p)]) }), upload: async (p, d) => { m.set(p, await d.text()); return { data: {} }; } }) } };
+}
+test('Chép tệp sang máy chủ mới: đủ thư mục con, quá 100 tệp, phát hiện tệp hỏng', async () => {
+  const { copyAll } = await import('../deploy/vps/chuyen-tep.mjs');
+  const src = { 'a/b/x.txt': 'Hòa', 'y.txt': '1' }; for (let i = 0; i < 205; i++) src['n/' + i] = String(i);
+  const from = khoGia(src), to = khoGia({});
+  assert.equal(await copyAll(from, to, () => {}), 207); assert.deepEqual(Object.fromEntries(to.m), src);
+  const hong = khoGia({}), goc = hong.storage.from; hong.storage.from = () => ({ ...goc(), download: async () => ({ data: new Blob(['sai']) }) });
+  await assert.rejects(copyAll(khoGia({ a: '1' }), hong, () => {}), /không khớp/);
+});

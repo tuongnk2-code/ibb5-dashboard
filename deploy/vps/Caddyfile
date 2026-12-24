@@ -1,0 +1,15 @@
+{$PROXY_DOMAIN} {
+	encode zstd gzip
+	# Các đường dẫn Supabase mà trình duyệt nhân viên cần; phần quản trị (/pg, /mcp, studio) không mở ra ngoài
+	@supabase path /auth/v1/* /rest/v1/* /storage/v1/*
+	handle @supabase {
+		reverse_proxy api-gw:8000
+	}
+	handle {
+		reverse_proxy app:3000
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

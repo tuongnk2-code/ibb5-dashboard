@@ -10,7 +10,7 @@ const phoneOf = v => { let d = String(v ?? '').replace(/\D/g, ''); if (d.startsW
 
 export const MAX_SHEETS = 5, MAX_ROWS = 4000, MAX_BYTES = 5 * 1024 * 1024;
 // Mẫu trang tính chung IBB5 (anh Tường chốt 21/12/2026) – tải trên dashboard → 📚 Kho Kịch Bản → "⬇ Mẫu chung"
-export const TEMPLATE_URL = 'https://ibb5-dashboard.vercel.app/downloads/IBB5-Mau-data-khach-hang.xlsx';
+export const TEMPLATE_URL = (process.env.PUBLIC_ORIGIN || 'https://ibb5-dashboard.vercel.app') + '/downloads/IBB5-Mau-data-khach-hang.xlsx';
 export const SEGMENTS = { customer: 'KHTN', partner: 'Đối tác', old: 'KH cũ' };
 export const SHARE_HELP = 'Mở trang tính → Chia sẻ → "Quyền truy cập chung": Bất kỳ ai có đường liên kết → Người xem.';
 

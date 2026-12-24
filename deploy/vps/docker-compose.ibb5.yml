@@ -1,0 +1,57 @@
+# Thêm vào bộ Supabase tự cài chính thức: tắt phần dashboard không dùng để nhẹ RAM, thêm web IBB5 và Caddy (HTTPS).
+services:
+  api-gw:
+    ports: !reset []            # không mở cổng ra Internet, chỉ Caddy gọi vào
+  realtime:
+    profiles: ["khong-dung"]
+  supavisor:
+    profiles: ["khong-dung"]
+  studio:
+    profiles: ["quan-tri"]
+  meta:
+    profiles: ["quan-tri"]
+  functions:
+    mem_limit: 768m
+    volumes:
+      - /opt/ibb5/app/supabase/functions/ibb5-phone-push:/home/deno/functions/ibb5-phone-push:ro
+      - /opt/ibb5/app/js:/home/js:ro
+  app:
+    container_name: ibb5-app
+    image: node:24-alpine
+    restart: unless-stopped
+    init: true
+    working_dir: /app
+    user: node
+    command: ["node", "deploy/vps/server.mjs"]
+    mem_limit: 1g
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      TZ: UTC                   # giống Vercel, tránh lệch ngày
+      SUPABASE_URL: http://api-gw:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      PUBLIC_ORIGIN: ${SITE_URL}
+    env_file:
+      - path: /opt/ibb5/app.env
+        required: false
+    volumes:
+      - /opt/ibb5/app:/app:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+  caddy:
+    container_name: ibb5-caddy
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      PROXY_DOMAIN: ${PROXY_DOMAIN}
+    volumes:
+      - /opt/ibb5/app/deploy/vps/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

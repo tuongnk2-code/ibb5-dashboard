@@ -16,7 +16,7 @@ import { REPLY_RULES } from '../js/zaloMapsRules.js';
 const checked = r => { if (r.error) throw r.error; return r.data; };
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, max);
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
-const ORIGIN = 'https://ibb5-dashboard.vercel.app';
+const ORIGIN = process.env.PUBLIC_ORIGIN || 'https://ibb5-dashboard.vercel.app';
 const UA = { 'User-Agent': 'Mozilla/5.0 (IBB5-Dashboard; noi bo FPT Telecom Da Nang)' };
 const REFRESH_MS = 6 * 3600e3;
 
