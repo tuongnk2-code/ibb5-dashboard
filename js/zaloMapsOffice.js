@@ -20,8 +20,8 @@ export function flowSteps(d) {
   const imp = !scanning && f?.source === 'import';
   const labels = imp ? ['📥 Nạp data', '📨 Gửi tin', '💬 Phản hồi'] : ['🗺 Quét Maps', '📨 Gửi Zalo', '💬 Phản hồi'];
   if (scanning) return { imp, steps: labels.map((l, i) => ({ l, s: i === 0 ? 'on' : '' })) };
-  const sentDone = f.sent != null && f.phones && f.sent >= f.phones;
-  const sendTxt = f.sent != null ? `${n(f.sent)}/${n(f.phones)}` : n(f.phones);
+  const sentDone = !f.live && f.sent != null && f.phones && f.sent >= f.phones;
+  const sendTxt = f.live ? `${n(f.phones)} · đang chạy` : f.sent != null ? `${n(f.sent)}/${n(f.phones)}` : n(f.phones);
   return { imp, steps: [
     { l: labels[0], s: 'done', v: n(f.phones) + ' số' },
     { l: labels[1], s: sentDone ? 'done' : 'on', v: sendTxt },

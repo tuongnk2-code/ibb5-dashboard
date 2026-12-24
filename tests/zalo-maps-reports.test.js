@@ -199,3 +199,16 @@ test('Đèn nhân vật: sáng khi hoạt động / được giao việc / nhậ
   assert.ok(L({ id: 'c', today: { campaigns: 1 }, device: { online: false } }));
   assert.ok(L({ id: 'c', waiting: 1 }));
 });
+
+test('Nhân sự tự nạp data chạy Top Zalo: 95/95 vẫn là đang chạy khi còn khách mới về', async () => {
+  const { selfRunning } = await import('../api/_zaloMaps.js'), { linksOf } = await import('../js/zaloMapsOffice3d.js');
+  const now = Date.parse('2026-12-24T08:42:00Z'), t = m => new Date(now - m * 60e3).toISOString(), c = (m, by = 'Máy theo dõi Top Zalo') => ({ created_by: by, updated_at: t(m) });
+  assert.equal(selfRunning(c(12), null, now), true); assert.equal(selfRunning(c(25), null, now), false); assert.equal(selfRunning(c(1, 'DNG.A'), null, now), false);
+  assert.equal(selfRunning(c(40), { bot_seen: t(0), bot_status: { running: true } }, now), true);
+  assert.equal(selfRunning(c(12), { bot_seen: t(0), bot_status: { running: false } }, now), false);
+  assert.equal(selfRunning(c(12), { bot_seen: t(0), bot_status: { found: true } }, now), true);        // trợ lý không thấy nút Chạy gửi: theo nhịp khách về
+  assert.equal(selfRunning(c(40), { bot_seen: t(9), bot_status: { running: true } }, now), false);     // trợ lý mất kết nối: không tin trạng thái cũ
+  const f = { source: 'import', tool: 'top_zalo', phones: 95, sent: 95 };
+  assert.deepEqual(linksOf({ role: 'staff', flow: { ...f, active: true, live: true } }).map(l => l.hub), ['import', 'topzalo']);
+  assert.deepEqual(linksOf({ role: 'staff', flow: { ...f, active: false, live: false } }), []);
+});

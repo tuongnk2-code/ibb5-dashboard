@@ -407,6 +407,14 @@ export function sendingActive(c, now = Date.now()) {
   if (!(age >= 0)) return false;
   return age <= 45 * 60e3 || (ok + bad > 0 && age <= 8 * 3600e3);
 }
+// Chiến dịch nhân sự TỰ nạp data và chạy trên Top Zalo (máy theo dõi tự đồng bộ): không biết trước tổng số, số gửi luôn bằng số khách
+// → nhận biết bằng nhịp gửi thật: 20 phút qua còn khách mới đồng bộ về. Trợ lý đọc được nút Chạy gửi thì theo nút đó (đã dừng: chỉ giữ thêm 5 phút).
+export function selfRunning(c, watch, now = Date.now()) {
+  if (c?.created_by !== 'Máy theo dõi Top Zalo') return false;
+  const bot = watch?.bot_seen && now - Date.parse(watch.bot_seen) < 90e3 ? watch.bot_status?.running : undefined;
+  if (bot === true) return true;
+  return now - Date.parse(c.updated_at) < (bot === false ? 5 : 20) * 60e3;
+}
 // Chiến dịch này đã qua FTQ AI: có lượt chốt ĐẠT cùng người, cùng công cụ, sát giờ tạo
 export const gatePassed = (rows, c) => (rows || []).some(r => ['send', 'file'].includes(r.stage) && r.result === 'pass' && r.profile_id === c.owner_id && r.tool === c.tool && Math.abs(Date.parse(r.created_at) - Date.parse(c.started_at)) < 10 * 60e3);
 export async function officeData(admin, caller) {
@@ -415,9 +423,9 @@ export async function officeData(admin, caller) {
   // Toàn bộ nhân sự và CTV (chỉ xem) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
   const ids = profiles.map(p => p.id);
   const [devices, links, camps, events, gate] = await Promise.all([
-    admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at').in('profile_id', ids).is('revoked_at', null).then(checked),
+    admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at,bot_seen,bot_status').in('profile_id', ids).is('revoked_at', null).then(checked),
     admin.from('zm_telegram_links').select('profile_id,tg_name,linked_at').in('profile_id', ids).then(checked),
-    admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,sent_failed,started_at').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
+    admin.from('outreach_campaigns').select('id,owner_id,tool,source,name,is_test,phones_count,sent_success,sent_failed,started_at,updated_at,created_by').in('owner_id', ids).gte('started_at', dayStartVN()).then(checked),
     admin.from('zm_events').select('profile_id,kind,text,created_at').in('profile_id', ids).order('created_at', { ascending: false }).limit(40).then(checked),
     gateOffice(admin, dayStartVN()),
   ]);
@@ -439,8 +447,9 @@ export async function officeData(admin, caller) {
     const d = devices.filter(x => x.profile_id === p.id && !isWatch(x)).sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))[0] || null;
     const mine = realCamps.filter(c => c.owner_id === p.id), mineIds = new Set(mine.map(c => c.id));
     // Dây chuyền của chiến dịch gần nhất hôm nay: quét Maps hoặc nạp data → gửi tin → phản hồi
-    const last = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
-    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: sendingActive(last), gated: gatePassed(gate.rows, last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
+    const byNew = [...mine].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)), self = byNew.find(c => selfRunning(c, w));
+    const last = self && !(byNew[0] && sendingActive(byNew[0])) ? self : byNew[0];      // chiến dịch tự chạy còn đang gửi được ưu tiên hơn chiến dịch đã xong
+    const flow = last ? { source: last.source || 'maps', tool: last.tool, name: last.name, phones: last.phones_count || 0, sent: last.sent_success, active: last === self || sendingActive(last), live: last === self, gated: gatePassed(gate.rows, last), replies: replies.filter(r => r.campaign_id === last.id).length } : null;
     return { id: p.id, name: p.full_name, acc: p.acc, role: p.role, team: teamOf(p), telegram: !!links.find(l => l.profile_id === p.id),
       device: d ? { online: online(d), last_seen: d.last_seen, tool: d.tool, status: d.status, version: d.version } : null,
       watch: w ? { online: watchOnline(w), last_seen: w.last_seen, status: w.status } : null,

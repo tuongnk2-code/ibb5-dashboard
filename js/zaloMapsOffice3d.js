@@ -192,7 +192,7 @@ export function linksOf(d) {
     return out;
   }
   if (dev?.online && dev.status?.status === 'running') out.push({ hub: 'maps' });
-  const sending = !!f && f.active !== false && (f.sent == null ? f.phones > 0 : f.sent < f.phones);
+  const sending = !!f && f.active !== false && (f.live === true || (f.sent == null ? f.phones > 0 : f.sent < f.phones));   // live = tự chạy trên Top Zalo, còn khách mới đồng bộ về
   if (sending && f.source === 'import') out.push({ hub: 'import' });
   if (sending) out.push({ hub: (f.tool || dev?.tool) === 'top_zalo' ? 'topzalo' : 'chotcare', ...(f.gated ? { via: 'gate' } : {}) });   // đã qua FTQ AI: đường gửi đi vòng qua bot
   // khách trả lời: từ công cụ gửi (Chốt Care / Top Zalo) về Dashboard – nơi ghi nhận & nhắc xử lý

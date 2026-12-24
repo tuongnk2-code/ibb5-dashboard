@@ -368,7 +368,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
       else if (l.hub === 'maps' && gate) { dyn.add(linkMesh(hubTop('maps'), hubTop('gate'), HUBS.maps.color)); dyn.add(linkMesh(hubTop('gate'), dk, '#22c55e')); }   // data quét qua FTQ AI rồi mới về nhân sự
       else if (l.hub === 'maps' || l.hub === 'import') dyn.add(linkMesh(hubTop(l.hub), dk, HUBS[l.hub].color));    // nguồn dữ liệu → bàn
       else if (l.via && gate) { dyn.add(linkMesh(dk, hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop(l.hub), '#22c55e')); }   // chiến dịch đã qua FTQ AI
-      else if (gate) { dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color)); if (!gateLinks(gate).some(x => x.from === l.hub && x.to === 'gate')) dyn.add(linkMesh(hubTop(l.hub), hubTop('gate'), GATE.color)); }   // chạy tay: gửi trước, bot soát sau
+      else if (gate) { dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color)); if (!gateLinks(gate).some(x => x.from === l.hub && x.to === 'gate')) { dyn.add(linkMesh(hubTop(l.hub), hubTop('gate'), GATE.color)); dyn.add(linkMesh(hubTop('gate'), hubTop('reply'), '#22c55e')); } }   // chạy tay: gửi trước, bot soát sau
       else dyn.add(linkMesh(dk, hubTop(l.hub), HUBS[l.hub].color));                                              // bàn → công cụ gửi
     }
     if (ch) pipeline(L, ch, gate);
