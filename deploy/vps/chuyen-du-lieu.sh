@@ -3,16 +3,24 @@
 #   bash chuyen-du-lieu.sh thu    → chạy thử: tắt lịch tự động, Telegram và thông báo điện thoại để không nhắn trùng
 #   bash chuyen-du-lieu.sh that   → chuyển thật: bật đầy đủ (chỉ chạy khi đã ngừng ghi ở hệ thống cũ)
 # Dữ liệu trên máy chủ này bị thay hoàn toàn, nên luôn sao lưu trước. Chuỗi kết nối gõ tại chỗ, không lưu lại.
-set -euo pipefail
+set -euo pipefail; trap 'echo "LỖI ở dòng $LINENO, đã dừng. Chụp màn hình gửi Claude."' ERR
 MODE=${1:-}; [[ $MODE == thu || $MODE == that ]] || { echo "Dùng: chuyen-du-lieu.sh thu | that"; exit 1; }
 umask 077; SB=/opt/ibb5/supabase; APP=/opt/ibb5/app; W=$(mktemp -d /opt/ibb5/chuyen.XXXX); trap 'rm -rf "$W"' EXIT; cd "$W"
-read -rsp "Chuỗi kết nối Supabase cũ (Connect → Session pooler): " OLD; echo; [[ $OLD == postgres*://* ]] || { echo "Chuỗi không đúng."; exit 1; }
+REF=${OLD_REF:-qqmhcjoqubimhmggbtme}; OLD="postgresql://postgres.$REF@${OLD_HOST:-aws-0-eu-west-1.pooler.supabase.com}:5432/postgres?sslmode=require"; export OLD_URL="https://$REF.supabase.co"
 IMG=$(docker inspect -f '{{.Config.Image}}' supabase-db)
-cu()  { docker run --rm -i --network host -e PGURL="$OLD" -v "$W:/w" -w /w --entrypoint sh "$IMG" -c "$1"; }
+cu()  { docker run --rm -i --network host -e PGURL="$OLD" -e PGPASSWORD -v "$W:/w" -w /w --entrypoint sh "$IMG" -c "$1"; }
 moi() { docker exec -i supabase-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 
+# Cửa sổ lệnh có thể bọc nội dung dán bằng ESC[200~ … ESC[201~ → lọc bỏ, kèm khoảng trắng và ký tự điều khiển
+loc() { LC_ALL=C sed -E 's/\x1b\[20[01]~//g' | LC_ALL=C tr -cd '!-~'; }
+echo; echo "Dán mã rồi Enter. Màn hình không hiện chữ là bình thường. Mã không được lưu lại."
+for lan in 1 2 3 4 5 6; do read -rsp "Mật khẩu cơ sở dữ liệu Supabase cũ: " PGPASSWORD; echo; PGPASSWORD=$(loc <<<"$PGPASSWORD"); export PGPASSWORD; echo "   Nhận ${#PGPASSWORD} ký tự, đang thử..."; [[ -n $PGPASSWORD ]] || continue
+  cu 'psql "$PGURL" -qAtc "select 1"' >/dev/null 2>"$W/loi" && { echo "   Đúng."; break; }; echo "   Chưa vào được: $(tail -1 "$W/loi" | grep -o 'FATAL.*' || echo 'lỗi kết nối')"; [[ $lan -lt 6 ]] || exit 1; sleep 3; done
+OLD_KEY=""   # chạy thử không hỏi khóa (tệp tải lên chép sau); CHEP_TEP=1 hoặc chế độ thật thì hỏi
+if [[ $MODE == that || "${CHEP_TEP:-}" == 1 ]]; then for lan in 1 2 3; do read -rsp "2) Khóa quản trị (service_role hoặc sb_secret) của Supabase cũ: " OLD_KEY; echo; OLD_KEY=$(loc <<<"$OLD_KEY"); export OLD_KEY
+  docker exec -i -e OLD_URL -e OLD_KEY ibb5-app node --input-type=module -e "import{createClient}from'@supabase/supabase-js';const r=await createClient(process.env.OLD_URL,process.env.OLD_KEY,{auth:{persistSession:false}}).storage.listBuckets();process.exit(r.data?.length?0:1)" >/dev/null 2>&1 </dev/null && { echo "   Đúng."; break; }; echo "   Khóa chưa đúng."; [[ $lan -lt 3 ]] || exit 1; done; fi
+
 echo "== 1/6 Đọc hệ thống cũ"
-cu 'psql "$PGURL" -qAtc "select 1"' >/dev/null
 cu 'pg_dump "$PGURL" --schema-only --no-owner --schema=public --schema=private > schema.sql'
 cu 'pg_dump "$PGURL" --data-only --no-owner --schema=public --schema=private > data.sql'
 cu 'pg_dump "$PGURL" --data-only --no-owner --column-inserts -t auth.users -t auth.identities > auth.sql'
@@ -52,9 +60,7 @@ sed -i -E '/^\\(un)?restrict /d' data.sql auth.sql
 moi < nap.sql >/dev/null
 
 echo "== 4/6 Chép tệp tải lên"
-read -rsp "Khóa service_role của Supabase cũ: " OLD_KEY; echo
-read -rp "Địa chỉ Supabase cũ (https://….supabase.co): " OLD_URL
-docker exec -i -e OLD_URL="$OLD_URL" -e OLD_KEY="$OLD_KEY" ibb5-app node deploy/vps/chuyen-tep.mjs
+if [[ -n $OLD_KEY ]]; then docker exec -i -e OLD_URL -e OLD_KEY ibb5-app node deploy/vps/chuyen-tep.mjs; else echo "Bỏ qua ở lần thử này (chép sau)."; fi
 
 echo "== 5/6 Lịch tự động"
 if [[ $MODE == that ]]; then sed -i 's#https://ibb5-dashboard.vercel.app/#http://app:3000/#g' cron.sql; moi < cron.sql >/dev/null; echo "Đã bật $(moi -c 'select count(*) from cron.job') lịch."; else echo "Chạy thử: để tắt."; fi
