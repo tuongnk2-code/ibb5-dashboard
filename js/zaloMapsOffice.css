@@ -144,7 +144,9 @@
 .zm-gl-hub{pointer-events:none;text-align:center;background:#0d1b2ef0;border:1px solid #ffffff40;border-radius:12px;padding:3px 10px;color:#fff;font-size:12px;white-space:nowrap}
 .zm-gl-hub b{display:block}.zm-gl-hub small{display:block;font-size:10.5px;font-weight:700}
 .zm-gl-hub.on{box-shadow:0 0 14px #ffffff33}
-.zm-gl-icon{pointer-events:none;font-size:22px;filter:drop-shadow(0 0 6px #000)}
+.zm-gl-icon{pointer-events:none;z-index:0!important}
+.zm-gl-icon b{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#8b9ab0;border:2px solid #56637a;box-shadow:0 3px 8px #000a;font-size:23px;line-height:1;font-weight:400}
+.zm-gl-icon.lit b{background:#f4f8ff;border-color:var(--c,#38bdf8);box-shadow:0 0 12px var(--c,#38bdf8),0 3px 8px #000a}
 .zm-gl-zone{pointer-events:none;font-size:11px;font-weight:900;letter-spacing:2px;opacity:.9}.zm-gl-zone.g{color:#34d399}.zm-gl-zone.o{color:#fb923c}
 .zm-gl-labels .zm-gl-tag,.zm-gl-labels .zm-gl-hub,.zm-gl-labels .zm-gl-icon,.zm-gl-labels .zm-gl-zone{transform:scale(var(--zs,1))}
 .zm-gl-tag{transform-origin:center bottom}

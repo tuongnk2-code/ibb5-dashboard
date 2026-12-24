@@ -69,14 +69,14 @@ function desk(d, x, y, st, big, lit) {
 
 // ---- 5 trung tâm: 2 nguồn dữ liệu · 2 công cụ gửi · 1 xử lý phản hồi ----
 export const HUBS = {
-  maps:     { icon: '🗺', name: 'Google Maps', sub: 'đang quét', color: '#34d399' },
+  maps:     { icon: '🗺️', name: 'Google Maps', sub: 'đang quét', color: '#34d399' },
   import:   { icon: '📥', name: 'Nạp data', sub: 'đang chạy', color: '#60a5fa' },
   chotcare: { icon: '💬', name: 'Chốt Care', sub: 'đang gửi', color: '#fb923c' },
   topzalo:  { icon: '📨', name: 'Top Zalo', sub: 'đang gửi', color: '#22d3ee' },
   reply:    { icon: '🖥', name: 'Saver Dashboard', sub: 'khách chờ', color: '#f472b6' },
 };
 // 🛡 FTQ AI: trạm giữa phòng, đứng giữa nguồn data và công cụ gửi
-export const GATE = { icon: '🛡', name: 'FTQ AI', color: '#38bdf8' };
+export const GATE = { icon: '🛡️', name: 'FTQ AI', color: '#38bdf8' };
 const GATE_PASS = '#22c55e', GATE_BACK = '#ff6b6b', GATE_LIVE = 5 * 60e3;   // anh Tường chốt 24/12/2026: đường nối chỉ hiện khi FTQ AI đang làm việc với quy trình đó → giữ 5 phút sau mỗi lượt soát rồi tắt
 const gateLive = (r, now) => now - Date.parse(r.created_at) < GATE_LIVE;
 // Chiến dịch nhân sự chạy tay trên Chốt Care / Top Zalo: tin đã đi rồi bot mới đối chiếu được số chặn

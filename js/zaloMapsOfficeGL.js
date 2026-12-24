@@ -253,13 +253,13 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), mat(h.color, { emissive: c, emissiveIntensity: on ? 1.2 : 0.4, metalness: 0.4, roughness: 0.2, flatShading: true }));
     core.position.y = 2.2; core.userData.float = true; g.add(core); anim.push(core);
     if (on) { const pl = new THREE.PointLight(c, 3, 8); pl.position.y = 1.8; g.add(pl); }
-    g.add(label(`<b>${h.icon}</b>`, 'zm-gl-icon' + (dead ? ' dim' : ''), new THREE.Vector3(0, 3.05, 0)));
+    g.add(label(`<b style="--c:${h.color}">${h.icon}</b>`, 'zm-gl-icon' + (dead ? ' dim' : on ? ' lit' : ''), new THREE.Vector3(0, 3.1, 0)));
     g.add(label(`<b>${esc(h.name)}</b><small style="color:${h.color}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : dead ? ' dim' : ''), new THREE.Vector3(0, -0.05, 1.9)));
     return g;
   }
 
   // FTQ AI: robot đứng trên bệ giữa phòng, màu theo kết quả lượt soát gần nhất (xanh = đạt, đỏ = trả về)
-  function gateMesh(x, z, v) {
+  function gateMesh(x, z, v, lit) {
     const g = new THREE.Group(), c = hex(v.color); g.position.set(x, 0, z);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.4, 6), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 })); base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.04, 6), mat(0x223149, { emissive: c, emissiveIntensity: v.live ? 0.6 : 0.25 })); top.position.y = 0.42; g.add(top);
@@ -267,21 +267,22 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     // vòng quét chạy quanh bot
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.045, 8, 48, Math.PI * 1.5), glow(v.color)); ring.rotation.x = Math.PI / 2; ring.position.y = 1.5; ring.userData.spin = v.live ? 3 : 1; g.add(ring); anim.push(ring);
     const pl = new THREE.PointLight(c, v.live ? 4 : 2, 9); pl.position.y = 2.4; g.add(pl);
-    g.add(label(`<b>${GATE.icon}</b>`, 'zm-gl-icon', new THREE.Vector3(0, 4, 0)));
+    g.add(label(`<b style="--c:${v.color}">${GATE.icon}</b>`, 'zm-gl-icon' + (lit ? ' lit' : ''), new THREE.Vector3(0, 4.3, 0)));
     const lb = label(`<b>${esc(GATE.name)}</b><small style="color:${v.color}">${esc(v.extra)}</small>`, 'zm-gl-hub on gate', new THREE.Vector3(0, -0.05, 2.1)); lb.element.dataset.zmGate = '1'; g.add(lb);
     g.traverse(o => { o.userData.gate = true; });
     return g;
   }
 
   // trạm của dây chuyền kênh: bệ nhỏ + biểu tượng nổi; tắt → xám, không quay
-  function stationMesh(icon, name, extra, color, on, busy, x, z) {
-    const g = new THREE.Group(), c = on ? color : '#56637a'; g.position.set(x, 0, z);
+  // Nguyên tắc (anh Tường): trạm nào đang hoạt động thì sáng đèn. on = kênh đang bật · lit = đang chạy lúc này
+  function stationMesh(icon, name, extra, color, on, busy, x, z, lit = false) {
+    const g = new THREE.Group(), c = on ? color : '#56637a', lamp = on && lit; g.position.set(x, 0, z);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.32, 40), mat(0x1a2536, { metalness: 0.5, roughness: 0.35 })); base.position.y = 0.16; base.castShadow = true; g.add(base);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.04, 40), mat(0x223149, { emissive: hex(c), emissiveIntensity: on ? 0.45 : 0.05 })); top.position.y = 0.34; g.add(top);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.035, 8, 48), glow(c, { opacity: on ? 1 : 0.35 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; ring.userData.spin = on ? (busy ? 3 : 1.2) : 0; g.add(ring); if (on) anim.push(ring);
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mat(c, { emissive: hex(c), emissiveIntensity: on ? 1.1 : 0.2, flatShading: true })); core.position.y = 2.2; core.userData.float = on; g.add(core); if (on) anim.push(core);
-    if (on && busy) { const pl = new THREE.PointLight(hex(c), 2.2, 6); pl.position.y = 1.4; g.add(pl); }
-    g.add(label(`<b>${icon}</b>`, 'zm-gl-icon' + (on ? '' : ' dim'), new THREE.Vector3(0, 2.75, 0)));
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.04, 40), mat(0x223149, { emissive: hex(c), emissiveIntensity: lamp ? 0.6 : 0.05 })); top.position.y = 0.34; g.add(top);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.035, 8, 48), glow(c, { opacity: lamp ? 1 : 0.35 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; ring.userData.spin = lamp ? (busy ? 3 : 1.2) : 0; g.add(ring); if (lamp) anim.push(ring);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mat(c, { emissive: hex(c), emissiveIntensity: lamp ? 1.1 : 0.15, flatShading: true })); core.position.y = 2.2; core.userData.float = lamp; g.add(core); if (lamp) anim.push(core);
+    if (lamp) { const pl = new THREE.PointLight(hex(c), 2.2, 6); pl.position.y = 1.4; g.add(pl); }
+    g.add(label(`<b style="--c:${c}">${icon}</b>`, 'zm-gl-icon' + (lamp ? ' lit' : on ? '' : ' dim'), new THREE.Vector3(0, 2.6, 0)));
     g.add(label(`<b>${esc(name)}</b><small style="color:${c}">${esc(extra)}</small>`, 'zm-gl-hub' + (on ? ' on' : ' dim'), new THREE.Vector3(0, -0.05, 1.5)));
     return g;
   }
@@ -295,12 +296,13 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     const P = L.PS, bizOn = on('business'), col = C.business.color;
     const S = [
       ['src', '🌐', 'Cổng nguồn 34 tỉnh', `+${b.crawled || 0} DN hôm nay · ${slotTxt}`, !!running?.queue?.length],
-      ['scan', '🗺', 'Quét Google Maps', ch.tpOnline ? `GM Scanner TP · ${b.looked || 0} đã tra` : 'máy TP đang tắt – chạy bù khi mở', !!running && !running.queue?.length],
+      ['scan', '🗺️', 'Quét Google Maps', ch.tpOnline ? `GM Scanner TP · ${b.looked || 0} đã tra` : 'máy TP đang tắt – chạy bù khi mở', !!running && !running.queue?.length],
       ['assign', '👥', 'Phân nhân sự', `${b.assigned || 0} việc đã giao hôm nay`, false],
     ];
-    for (const [k, icon, name, extra, busy] of S) dyn.add(stationMesh(icon, name, bizOn ? extra : 'đang tắt', col, bizOn, busy, P[k][0], P[k][1]));
-    dyn.add(stationMesh(C.radar.icon, C.radar.name, on('radar') ? `${ch.radar?.today || 0} tin mới hôm nay` : 'đang tắt', C.radar.color, on('radar'), false, P.radar[0], P.radar[1]));
-    dyn.add(stationMesh(C.partners.icon, C.partners.name, on('partners') ? `${ch.partners?.active || 0} link · ${ch.partners?.leads || 0} khách hôm nay` : 'đang tắt', C.partners.color, on('partners'), false, P.partners[0], P.partners[1]));
+    const lit = { src: !!flowState(gate, ch, 'auto'), scan: !!flowState(gate, ch, 'lookup'), assign: !!flowState(gate, ch, 'assign') || !!ch.assignedTo?.length };
+    for (const [k, icon, name, extra, busy] of S) dyn.add(stationMesh(icon, name, bizOn ? extra : 'đang tắt', col, bizOn, busy, P[k][0], P[k][1], lit[k]));
+    dyn.add(stationMesh(C.radar.icon, C.radar.name, on('radar') ? `${ch.radar?.today || 0} tin mới hôm nay` : 'đang tắt', C.radar.color, on('radar'), false, P.radar[0], P.radar[1], !!flowState(gate, ch, 'radar')));
+    dyn.add(stationMesh(C.partners.icon, C.partners.name, on('partners') ? `${ch.partners?.active || 0} link · ${ch.partners?.leads || 0} khách hôm nay` : 'đang tắt', C.partners.color, on('partners'), false, P.partners[0], P.partners[1], !!flowState(gate, ch, 'lead')));
     const top = k => new THREE.Vector3(P[k][0], 1.9, P[k][1]), dash = new THREE.Vector3(L.HP.reply[0], 2.2, L.HP.reply[1]);
     const bot = gate && new THREE.Vector3(L.HP.gate[0], 2.2, L.HP.gate[1]), drawn = new Set();
     const go = (id, a, b, color, bad, lift) => { if (!drawn.has(id)) { drawn.add(id); dyn.add(linkMesh(a, b, color, bad, lift)); } };
@@ -354,7 +356,7 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     for (const it of L.items) { const w = work.get(it.d.id); it.task = w?.task ? w : null; it.data = w?.data || 0; it.lit = workLight(it.d, work.get(it.d.id)); dyn.add(desk(it, stateOf(it.d).cls)); }
     const hubTop = k => new THREE.Vector3(L.HP[k][0], 2.2, L.HP[k][1]);
     if (gate) {
-      dyn.add(gateMesh(L.HP.gate[0], L.HP.gate[1], gateView(gate)));
+      dyn.add(gateMesh(L.HP.gate[0], L.HP.gate[1], gateView(gate), gateView(gate).live || ['auto', 'lookup', 'assign', 'radar', 'lead'].some(s => flowState(gate, ch, s)) || links.some(l => ['maps', 'chotcare', 'topzalo'].includes(l.hub))));
       for (const l of gateLinks(gate)) dyn.add(linkMesh(hubTop(l.from), hubTop(l.to), l.color, l.late));
       for (const m of manualRuns(gate)) {                       // nhân sự chạy tay → công cụ gửi
         const s = L.items.find(x => x.d.id === m.id);
