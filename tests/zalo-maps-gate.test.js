@@ -5,7 +5,7 @@ import { blockPhones, loadBlocklist, resetGateCache, gateCheck, gateManual } fro
 import { deviceApi, gatePassed } from '../api/_zaloMaps.js';
 import { guiPairs } from '../api/_zaloMapsScripts.js';
 import { tzBotCommand } from '../api/_zaloMapsTzBot.js';
-import { gateView, gateLinks, linksOf } from '../js/zaloMapsOffice3d.js';
+import { gateView, gateLinks, linksOf, manualRuns } from '../js/zaloMapsOffice3d.js';
 
 const CSV = ',,,\nStt,Đơn Vị Cập Nhật,SDT,Ghi Chú\n1,IBB5,905000111,"chửi, không quan tâm"\n2,IBB5,0905 000 222,\n3,IBB5,84905000333 - 0905000444,\n4,IBB5,9112345678,gõ sai\n5,,,\n';
 const sheet = (text = CSV, type = 'text/csv', ok = true) => async () => ({ ok, status: ok ? 200 : 500, headers: { get: () => type }, text: async () => text });
@@ -85,6 +85,12 @@ test('3D: đường đi qua bot theo kết quả thật', () => {
   assert.deepEqual(gateLinks({ recent: [row] }, now).map(l => l.from + '>' + l.to), ['import>gate', 'gate>topzalo']);
   assert.deepEqual(gateLinks({ recent: [{ ...row, result: 'return' }] }, now).map(l => [l.to, l.late]), [['gate', false], ['import', true]]);
   assert.deepEqual(gateLinks({ recent: [row] }, now + 3600e3), []);
+  const tay = { ...row, stage: 'manual', profile_id: 'p', blocked: 0, created_at: new Date(now - 20 * 60e3).toISOString() };   // chạy tay: soát sau khi gửi, giữ 30 phút
+  assert.deepEqual(gateLinks({ recent: [tay] }, now).map(l => l.from + '>' + l.to), ['topzalo>gate', 'gate>reply']);
+  assert.deepEqual(gateLinks({ recent: [{ ...tay, result: 'alert' }] }, now).map(l => [l.to, l.late]), [['gate', false], ['topzalo', true]]);
+  assert.deepEqual(manualRuns({ recent: [tay, tay, row] }, now), [{ id: 'p', hub: 'topzalo' }]);
+  assert.deepEqual([gateLinks({ recent: [tay] }, now + 15 * 60e3), manualRuns({ recent: [tay] }, now + 15 * 60e3)], [[], []]);
+  assert.match(gateView({ recent: [tay] }, now).extra, /soát sau gửi/); assert.doesNotMatch(gateView({ recent: [tay] }, now).extra, /đi tiếp/);
   assert.match(gateView({ recent: [row] }, now).extra, /Đạt · loại 2 số chặn · 7 số/);
   assert.match(gateView({ count: 165 }, now).extra, /165 số chặn/);
   assert.equal(linksOf({ role: 'staff', today: {}, flow: { source: 'maps', tool: 'top_zalo', phones: 5, sent: 1, gated: true } })[0].via, 'gate');

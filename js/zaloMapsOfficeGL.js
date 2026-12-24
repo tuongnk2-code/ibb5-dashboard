@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HUBS, GATE, gateView, gateLinks, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
+import { HUBS, GATE, gateView, gateLinks, manualRuns, linksOf, ASSIGN_COLOR, TEAM_COLOR, uSeats, workLight, workOf } from './zaloMapsOffice3d.js';
 import { CHANNELS } from './growthModel.js';
 import { SLOTS_DAILY } from './growthProvinces.js';
 import { avoid, overlaps, blink } from './zaloMapsLabelAvoid.js';
@@ -349,6 +349,10 @@ export function createOfficeGL(host, { onDesk, onGate } = {}) {
     if (gate) {
       dyn.add(gateMesh(L.HP.gate[0], L.HP.gate[1], gateView(gate)));
       for (const l of gateLinks(gate)) dyn.add(linkMesh(hubTop(l.from), hubTop(l.to), l.color, l.late));
+      for (const m of manualRuns(gate)) {                       // nhân sự chạy tay → công cụ gửi
+        const s = L.items.find(x => x.d.id === m.id);
+        if (s && !links.some(l => l.it === s && l.hub === m.hub)) dyn.add(linkMesh(new THREE.Vector3(s.x, s.big ? 1.6 : 1.25, s.z), hubTop(m.hub), HUBS[m.hub].color));
+      }
     }
     for (const l of links) {
       const dk = new THREE.Vector3(l.it.x, l.it.big ? 1.6 : 1.25, l.it.z);
