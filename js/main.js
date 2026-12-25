@@ -405,7 +405,7 @@ function unresolved(){const asof=el('pendAsOf').value;return pendingNetContracts
 function pending(){return pendingFollowupContracts(distinct,notes,el('pendAsOf').value);}
 function status(x){const d=(notes[x.id]||{}).expected,asof=el('pendAsOf').value;if(!d)return 'missing';return d===asof?'due':d<asof?'overdue':'waiting'}
 const RESULTS=['Chưa Online','Đã Online','Dự Kiến Hủy','Hủy'];
-const REASONS=['chưa thống nhất với người nhà','Nhà KH đang xây dựng chưa xong','Kh muốn hẹn ngày đó','Đang còn cước đối thủ','Kh chưa chuyển vào ở','Không có lịch tích hẹn sớm hơn','Not hạ tầng','Chờ đầu tư hạ tầng','KH chưa đồng ý PHM','KH chưa đồng ý cước','Hủy lên lại','Khác'];
+const REASONS=['chưa thống nhất với người nhà','Nhà KH đang xây dựng chưa xong','Kh muốn hẹn ngày đó','Đang còn cước đối thủ','Kh chưa chuyển vào ở','Không có lịch tích hẹn sớm hơn','Not hạ tầng','Chờ đầu tư hạ tầng','KH chưa đồng ý PHM','KH chưa đồng ý cước','Hủy lên lại','Chốt Hủy','Khác'];
 const TIME_SLOTS=['8h - 10h','10h - 12h','13h30 - 15h30','15h30 - 17h30'];
 const SOURCES=['FaceBook ADS','FaceBook Free','Web','Thị Trường','Tờ Dán','KH Cũ','Đại Lý','Telesale','Top ZaLo','SMS','Khác'];
 const fields=['id','staff','customer','created','result','cancelReason','expected','timeSlot','action','source'];

@@ -109,6 +109,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           const reasonFilter=page.locator('.ph-filter[data-field="action"]');
           assert.equal(await reasonFilter.locator('option[value="Hủy lên lại"]').count(),1,'standard re-sign reason remains available');
           assert.equal(await page.locator('#pendRows .p-note').first().locator('option[value="Hủy lên lại"]').count(),1,'editable reason retained');
+          for(const scope of [reasonFilter,page.locator('#pendRows .p-note').first()])assert.equal(await scope.locator('option[value="Chốt Hủy"]').count(),1,'confirmed cancellation reason available');
           await reasonFilter.selectOption('Hủy lên lại');
           assert.equal(await page.locator('#pendRows tr[data-id]').count(),0,'no matching contracts yields empty list');
           assert.equal(await reasonFilter.inputValue(),'Hủy lên lại','selected empty reason remains available');
