@@ -86,7 +86,7 @@ function memDb(tables) {
         if (op === 'upsert') { for (const p of payload) { const ex = T.find(r => q._on.every(k => r[k] === p[k])); if (ex) { if (!q._ign) Object.assign(ex, p); } else T.push({ id: T.length + 1, ...p }); } return res({ data: payload }); }
         rows = T.filter(r => f.every(fn => fn(r)));
         if (op === 'update') { rows.forEach(r => Object.assign(r, payload)); return res({ data: single ? rows[0] : rows }); }
-        rows = rows.slice(0, lim); return res({ data: single ? rows[0] ?? null : rows });
+        rows = rows.slice(0, lim); return res({ data: single ? rows[0] ?? null : rows, count: rows.length });
       } };
     return q;
   } };
@@ -217,6 +217,21 @@ test('Tra Maps: cao ốc nhiều công ty chung số nhà → không lấy SĐT 
   const it = { title: 'CÔNG TY TNHH DDT GLOBAL', place: 'Tầng 46, Tòa nhà Bitexco Financial Tower, số 2 Hải Triều, Phường Sài Gòn, TP Hồ Chí Minh', ward: 'Phường Sài Gòn', province: 'TP-Ho-Chi-Minh' };
   assert.equal(mapsMatch(it, { name: 'Bitexco Financial Tower', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'none');
   assert.equal(mapsMatch(it, { name: 'DDT Global', address: '2 Đ. Hải Triều, Sài Gòn, Hồ Chí Minh 700000' }).level, 'high');
+});
+
+test('Tra bù Maps: chỉ chạy khi ca trong ngày đã xong, gồm DN quá 7 ngày, nhường máy đang quét, bỏ chi nhánh', async () => {
+  const { growthTick } = await import('../api/_growth.js');
+  const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T09:05:00+07:00'), old = new Date(Date.now() - 20 * 864e5).toISOString();
+  const biz = (id, info) => ({ id, kind: 'business', title: 'DN ' + id, place: '1 Lê Lợi', province: 'Ha-Noi', published_at: old, info: { branch: false, ...info } });
+  const make = (looked, status) => memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_commands: [], zm_devices: [{ id: 'd', profile_id: 'tp', last_seen: new Date().toISOString(), version: '3.9.8', name: 'GM', revoked_at: null, status: { status } }],
+    growth_items: [biz(1), biz(2, { maps: { found: false } }), biz(3, { branch: true }), biz(4)], growth_settings: [{ key: 'growth_daily', value: { date: day, slots: { '08': { queue: [], found: {}, crawled: 'x', detail: 'x', started: new Date(now).toISOString(), ...(looked ? { looked: 'x' } : {}) } } } }] });
+  const daily = db => db.tables.growth_settings.find(r => r.key === 'growth_daily').value, fetcher = async () => ({ status: 200, text: async () => '' });
+  const a = make(true, 'stopped'); await growthTick(a, { now, fetcher });
+  assert.deepEqual(a.tables.zm_commands.map(c => c.args.items.map(i => i.id)), [[1, 4]]); assert.equal(a.tables.zm_commands[0].args.auto, true); assert.equal(daily(a).backlog.left, 2);
+  Object.assign(a.tables.zm_commands[0], { status: 'queued', created_at: new Date().toISOString() }); await growthTick(a, { now, fetcher });
+  assert.equal(a.tables.zm_commands.length, 1); assert.equal(daily(a).backlog.wait, 'busy');       // lượt trước chưa xong thì không gửi chồng
+  const b = make(true, 'running'); await growthTick(b, { now, fetcher }); assert.equal(b.tables.zm_commands.length, 0); assert.equal(daily(b).backlog.wait, 'busy');
+  const c = make(false, 'stopped'); c.tables.zm_devices = []; await growthTick(c, { now, fetcher }); assert.equal(daily(c).slots['08'].looked, undefined); assert.equal(daily(c).backlog, undefined);
 });
 
 test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {

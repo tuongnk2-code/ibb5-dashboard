@@ -115,18 +115,21 @@ const verNum = v => String(v || '0').split('.').map(Number).reduce((s, x, i) => 
 export async function managerDevice(admin) {
   const mgr = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
   if (!mgr.length) return null;
-  const devs = checked(await admin.from('zm_devices').select('id,profile_id,last_seen,version').in('profile_id', mgr.map(m => m.id)).is('revoked_at', null).not('name', 'like', 'Theo dõi Top Zalo%'));
+  const devs = checked(await admin.from('zm_devices').select('id,profile_id,last_seen,version,status').in('profile_id', mgr.map(m => m.id)).is('revoked_at', null).not('name', 'like', 'Theo dõi Top Zalo%'));
   return devs.filter(d => Date.now() - Date.parse(d.last_seen || 0) < 3 * 60e3 && verNum(d.version) >= verNum('3.5.0')).sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0] || null;
 }
+// slugs = null: tra bù DN còn sót (đã quá 7 ngày hoặc lên nguồn muộn) ở mọi tỉnh, từ mới tới cũ
 async function autoLookup(admin, slugs) {
   const dev = await managerDevice(admin);
   if (!dev) return { wait: 'device' };
+  if (!slugs && ['running', 'captcha'].includes(dev.status?.status)) return { wait: 'busy' };   // tra bù nhường phiên quét đang chạy trên máy
   const busy = checked(await admin.from('zm_commands').select('id').eq('profile_id', dev.profile_id).eq('type', 'lookup').in('status', ['queued', 'claimed']).gte('created_at', new Date(Date.now() - 20 * 60e3).toISOString()));
   if (busy.length) return { wait: 'busy' };
   const last = checked(await admin.from('zm_commands').select('result,done_at').eq('profile_id', dev.profile_id).eq('type', 'lookup').eq('status', 'done').gte('done_at', new Date(Date.now() - 60 * 60e3).toISOString()).order('done_at', { ascending: false }).limit(1))[0];
   if (last && last.result?.ok === false) return { wait: 'captcha' };   // Google hỏi captcha: nghỉ 1 giờ, không tra dồn
-  const rows = checked(await admin.from('growth_items').select('id,title,place,ward,province,info').eq('kind', 'business').in('province', slugs)
-    .gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString()).is('info->maps', null).eq('info->>branch', 'false').order('published_at', { ascending: false }).limit(40));
+  let q = admin.from('growth_items').select('id,title,place,ward,province,info').eq('kind', 'business');
+  if (slugs) q = q.in('province', slugs).gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString());
+  const rows = checked(await q.is('info->maps', null).eq('info->>branch', 'false').order('published_at', { ascending: false }).limit(40));
   const todo = rows;
   if (!todo.length) return { done: true };
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, type: 'lookup', args: { items: todo.map(lookupArg), auto: true } }));
@@ -147,6 +150,12 @@ export async function recoverLookups(admin, now = Date.now()) {
     else await notifyProfile(admin, c.profile_id, `🛡 FTQ AI: còn ${left.length} doanh nghiệp chưa tra được Google Maps sau ${n} lần gửi lại. Kiểm tra máy đang mở GM Scanner rồi bấm tra lại trên dashboard.`).catch(() => false);
   }
   return stuck.length;
+}
+// Tra bù: chỉ chạy khi các ca tới giờ trong ngày đã tra xong, mỗi lượt 40 DN
+async function backlogLookup(admin) {
+  const { count, error } = await admin.from('growth_items').select('id', { count: 'exact', head: true }).eq('kind', 'business').is('info->maps', null).eq('info->>branch', 'false');
+  if (error) throw error;
+  return { left: count || 0, ...(count ? await autoLookup(admin, null) : { done: true }), at: new Date().toISOString() };
 }
 export async function growthTick(admin, { now = Date.now(), fetcher = fetch, budget = 50000, force = '' } = {}) {
   if ((await channelsOff(admin)).includes('business')) return { skip: 'off' };
@@ -209,6 +218,11 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").\n🛡 FTQ AI: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
       }
       out.push(s.key + ': ' + (r.done ? 'xong' : r.wait === 'device' ? 'đợi máy TP mở GM Scanner' : r.wait === 'captcha' ? 'Google hỏi captcha, nghỉ 1 giờ' : r.wait ? 'máy đang tra' : 'đã gửi ' + r.queued + ' DN sang GM Scanner'));
+    }
+    const dueSlots = SLOTS_DAILY.filter(s => hour >= s.hour);
+    if (dueSlots.length && dueSlots.every(s => st.slots[s.key]?.looked)) {
+      const b = await backlogLookup(admin).catch(e => { console.error('growth backlog:', e.message); return null; });
+      if (b) { st.backlog = b; if (b.queued) out.push('tra bù: đã gửi ' + b.queued + '/' + b.left + ' DN'); }
     }
   } finally { st.lock = null; await setSetting(admin, 'growth_daily', st); }
   return { ok: true, date: today, steps: out };

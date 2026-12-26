@@ -61,7 +61,12 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
         : x.queue?.length ? `đang quét ${all - x.queue.length}/${all} tỉnh` : !x.detail && x.crawled ? 'đang đọc ngành chính'
         : x.lookup?.wait === 'device' ? '⚠ đợi máy TP mở GM Scanner' : x.lookup?.wait === 'captcha' ? '⚠ Google hỏi captcha, nghỉ 1 giờ' : 'đang tra Google Maps';
       return `<span class="bz-sched${x?.looked ? ' ok' : ''}">${esc(s.label)}: <b>${txt}</b>${x?.looked ? '' : ` <button type="button" data-bz-run="${s.key}" title="Chạy ngay ca này, không đợi lịch">Chạy ngay</button>`}</span>`;
-    }).join('');
+    }).join('') + backlogLine();
+  }
+  function backlogLine() {      // DN cũ chưa tra Maps: máy tự tra bù khi các ca trong ngày đã xong
+    const b = data.daily?.date === today() ? data.daily.backlog : null; if (!b?.left) return '';
+    const why = { device: 'đợi máy TP mở GM Scanner', captcha: 'Google hỏi xác minh hoặc máy bận, nghỉ 1 giờ', busy: 'máy đang chạy' }[b.wait] || 'đang tra';
+    return `<span class="bz-sched" title="Tự tra dần từ mới đến cũ, sau khi các ca trong ngày đã xong">Tra bù Maps: <b>còn ${n(b.left)} DN · ${why}</b></span>`;
   }
   function provincePicker() {
     const c = new Map((data.counts || []).map(r => [r.province, r])), sel = new Set(f.prov);
