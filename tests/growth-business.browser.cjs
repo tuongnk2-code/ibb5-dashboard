@@ -45,10 +45,19 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         await tab('Có SĐT, chưa giao').click(); const count = Number(await tab('Có SĐT, chưa giao').locator('b').textContent()); assert.equal(await page.locator('.bz-table tbody tr').count(), Math.min(100, count));
         await page.locator('[data-bz-pick]').first().click(); await page.locator('[data-bz-pick]').nth(1).click(); await shot('assign');
         await page.locator('[data-bz-bulkowner]').selectOption('a'); await page.locator('[data-bz-bulk]').click(); await page.locator('[data-gr-msg]', { hasText: 'Đã giao 2 DN' }).waitFor();
+        // Lọc giao / cập nhật: 4 KH giao sẵn + 2 vừa giao; 1 KH đã có kết quả
+        items[0].status = 'contacted'; await page.locator('[data-bz-range]').selectOption('30');
+        await page.waitForFunction(() => /Đã cập nhật tình trạng \(1\)/.test(document.querySelector('[data-bz-prog]').textContent));
+        for (const [k, want] of [['given', 6], ['free', 124], ['waiting', 5], ['updated', 1], ['due', 0]]) {
+          await page.locator('[data-bz-prog]').selectOption(k); assert.ok((await page.locator('[data-bz-prog] option:checked').textContent()).endsWith('(' + want + ')'), k);
+          assert.equal(await tab('Tất cả').getAttribute('aria-pressed'), 'true'); assert.equal(Number(await tab('Tất cả').locator('b').textContent()), want, k);
+          assert.equal(await page.locator('.bz-table tbody tr:not(:has(.bz-empty))').count(), Math.min(100, want), k); if (k === 'waiting') await shot('progress');
+        }
+        await page.locator('[data-bz-prog]').selectOption('');
         await tab('Tất cả').click(); await page.locator('.bz-pop.bz-right summary').click(); await shot('chart'); await page.locator('[data-bz-day]').last().click(); await page.locator('[data-bz-from]').waitFor();
       } else {
         assert.equal(await page.locator('.bz-table tbody tr').count(), 4);
-        for (const s of ['[data-bz-owner]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
+        for (const s of ['[data-bz-owner]', '[data-bz-prog]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
         assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business']);
         await page.locator('[data-bz-open]').first().click(); const d = page.locator('.bz-dialog'); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn kết quả liên hệ trước khi lưu.').waitFor();
         await d.locator('[value=callback]').check(); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn ngày giờ gọi lại.').waitFor();

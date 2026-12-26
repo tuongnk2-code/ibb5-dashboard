@@ -9,6 +9,7 @@
 .bz :is(button,summary,select,input,textarea,a):focus-visible{outline:2px solid #1684e6;outline-offset:1px}
 .bz :is(select,input:not([type=checkbox],[type=radio]),textarea){font:inherit;font-size:13px;min-height:32px;padding:4px 8px;border:1px solid #c6d5e6;border-radius:8px;background:#fff;color:#172b44;max-width:100%;box-sizing:border-box}
 .bz-bar input[data-bz-q]{flex:1 1 220px;max-width:340px}
+.bz .bz-bar select.on{border-color:#0b2a5b;background:#eaf2fc;font-weight:700}
 .bz-scheds{gap:4px 18px;margin-top:2px;font-size:12.5px;color:#5b6f88}
 .bz-sched b{color:#172b44}.bz-sched.ok b{color:#187a43}.bz-sched.off{color:#c62828}
 .bz .bz-sched button{min-height:0;padding:0 4px;border:0;background:none;text-decoration:underline;font-size:12.5px}

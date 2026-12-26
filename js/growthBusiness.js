@@ -20,11 +20,22 @@ const TABS = [
   ['lost', 'Không nhu cầu / Sai số', i => i.status === 'skip' || i.status === 'wrong'],
 ];
 
+// Lọc theo việc giao / cập nhật (TP). "Đã cập nhật" = đã có kết quả liên hệ; "Chưa cập nhật" chỉ tính khách đã giao.
+const updated = i => !['new', 'assigned'].includes(i.status);
+const PROGRESS = [
+  ['', 'Giao & cập nhật: tất cả', () => true],
+  ['given', 'Đã giao', i => !!i.owner_id],
+  ['free', 'Chưa giao', i => !i.owner_id],
+  ['waiting', 'Đã giao, chưa cập nhật', i => !!i.owner_id && !updated(i)],
+  ['updated', 'Đã cập nhật tình trạng', updated],
+  ['due', 'Đến hẹn gọi lại', i => i.status === 'callback' && Date.parse(i.care_next) <= Date.now()],
+];
+
 export function createBusiness({ section, body, api, msg, esc, n, short, peopleSelect, isOpen, canLookup }) {
   let data = null, rows = [], limit = PAGE, lookupTimer = 0, searchTimer = 0, dialog = null;
   const picked = new Set(), $ = s => body.querySelector(s), today = () => vnDay(Date.now()), ago = x => vnDay(Date.now() - x * 864e5);
   let prov = []; try { prov = JSON.parse(localStorage.getItem('gr-prov') || '["Da-Nang"]').filter(s => PROVINCE_BY[s]); } catch { prov = ['Da-Nang']; }
-  const f = { q: '', tab: '', who: '', from: ago(6), to: today(), range: '7', kind: 'dn', ph: '', sort: 'phone', prov };
+  const f = { q: '', tab: '', who: '', prog: '', from: ago(6), to: today(), range: '7', kind: 'dn', ph: '', sort: 'phone', prov };
   const RANGES = [['0', 'Hôm nay', () => [today(), today()]], ['1', 'Hôm qua', () => [ago(1), ago(1)]], ['7', '7 ngày qua', () => [ago(6), today()]], ['m', 'Tháng này', () => [today().slice(0, 8) + '01', today()]], ['30', '30 ngày qua', () => [ago(29), today()]], ['x', 'Tùy chọn…', null]];
 
   const dayOf = i => i.info?.founded || vnDay(i.created_at);      // chi nhánh không có ngày: lấy ngày hệ thống ghi nhận
@@ -75,7 +86,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
   function baseRows() {
     const boss = data.isManager;
     return data.items.filter(i => (!boss || (inKind(i) && dayOf(i) >= f.from && dayOf(i) <= f.to && (!f.who || i.owner_id === f.who)
-      && (!f.ph || (f.ph === 'phone' ? !!phoneOf(i) : f.ph === 'free' ? !i.owner_id : f.ph === 'found' ? !!i.info?.maps?.found : !i.info?.maps))))
+      && (!f.ph || (f.ph === 'phone' ? !!phoneOf(i) : f.ph === 'found' ? !!i.info?.maps?.found : !i.info?.maps))))
       && (!f.q || lower([i.title, i.ext_id, i.place, i.info?.industry?.name, i.info?.maps?.name, i.note, phoneOf(i).replace(/\s/g, ''), phoneOf(i)].join(' ')).includes(lower(f.q.trim()))));
   }
   function sortRows(list) {
@@ -108,7 +119,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
 
   function draw() {
     if (!data || !isOpen()) return;
-    const boss = data.isManager, base = baseRows(), tabs = TABS.filter(t => boss || !t[3]);
+    const boss = data.isManager, all = baseRows(), base = boss ? all.filter(PROGRESS.find(p => p[0] === f.prog)[2]) : all, tabs = TABS.filter(t => boss || !t[3]);
     if (!tabs.some(t => t[0] === f.tab)) f.tab = '';
     rows = sortRows(base.filter(tabs.find(t => t[0] === f.tab)[2]));
     for (const id of [...picked]) if (!rows.some(r => r.id === id)) picked.delete(id);
@@ -120,9 +131,10 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
         ${f.range === 'x' ? `<input type="date" data-bz-from aria-label="Từ ngày" value="${f.from}" max="${today()}">–<input type="date" data-bz-to aria-label="Đến ngày" value="${f.to}" max="${today()}">` : ''}
         <input type="search" data-bz-q placeholder="Tìm tên, MST, SĐT, phường, ngành…" value="${esc(f.q)}">
         ${peopleSelect(data.people, f.who, 'data-bz-who aria-label="Nhân sự"', 'Mọi nhân sự')}
+        <select data-bz-prog class="${f.prog ? 'on' : ''}" aria-label="Lọc đã giao, chưa giao, đã cập nhật" title="Lọc theo việc giao và cập nhật tình trạng">${options(PROGRESS.map(([k, l, fn]) => [k, k ? `${l} (${n(all.filter(fn).length)})` : l]), f.prog)}</select>
         <details class="bz-pop bz-more"${openMore ? ' open' : ''}><summary>Lọc thêm${f.kind !== 'dn' || f.ph || f.sort !== 'phone' ? ' •' : ''} ▾</summary><div class="bz-pop-box">
           <label>Loại<select data-bz-kind>${options([['dn', 'Doanh nghiệp mới'], ['cn', 'Chi nhánh / địa điểm KD'], ['all', 'Tất cả']], f.kind)}</select></label>
-          <label>SĐT / Maps<select data-bz-ph>${options([['', 'Tất cả'], ['phone', 'Có SĐT (Maps)'], ['free', 'Chưa giao'], ['found', 'Đã thấy trên Maps'], ['todo', 'Chưa tra Maps']], f.ph)}</select></label>
+          <label>SĐT / Maps<select data-bz-ph>${options([['', 'Tất cả'], ['phone', 'Có SĐT (Maps)'], ['found', 'Đã thấy trên Maps'], ['todo', 'Chưa tra Maps']], f.ph)}</select></label>
           <label>Sắp xếp<select data-bz-sort>${options([['phone', 'Có SĐT lên trước'], ['day', 'Ngày mới nhất trước']], f.sort)}</select></label></div></details>
         <span class="bz-right"><button type="button" data-bz-lookup title="GM Scanner trên máy anh/chị tự tìm trên Google Maps: tên, địa chỉ, SĐT, ngành"${todo ? '' : ' disabled'}>Tra Maps (${n(Math.min(40, todo))})</button><button type="button" data-bz-csv>⬇ Xuất Excel</button></span></div>`
       : `<div class="bz-bar"><input type="search" data-bz-q placeholder="Tìm tên, SĐT, địa chỉ, ghi chú…" value="${esc(f.q)}">${dueN ? `<b class="bz-due">${n(dueN)} khách đến hẹn gọi lại</b>` : ''}${data.items.some(i => !i.info?.maps && !i.info?.branch) && canLookup ? `<button type="button" data-bz-lookup>Tra Maps</button>` : ''}</div>`}
@@ -228,6 +240,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
       if (el.matches('[data-bz-pickall]')) { rows.forEach(i => el.checked ? picked.add(i.id) : picked.delete(i.id)); return draw(); }
       if (el.matches('[data-bz-range]')) { f.range = el.value; const r = RANGES.find(x => x[0] === el.value)[2]; if (r) [f.from, f.to] = r(); return await refilter(); }
       if (el.matches('[data-bz-from],[data-bz-to]')) { f.from = $('[data-bz-from]').value || f.from; f.to = $('[data-bz-to]').value || f.to; if (f.from > f.to) [f.from, f.to] = [f.to, f.from]; return await refilter(); }
+      if (el.matches('[data-bz-prog]')) { f.prog = el.value; f.tab = ''; return await refilter(); }   // về thẻ Tất cả để không lọc chồng ra rỗng
       for (const k of ['who', 'kind', 'ph', 'sort']) if (el.matches(`[data-bz-${k}]`)) { f[k] = el.value; return await refilter(); }
     } catch (e) { msg(e.message, true); }
   });
