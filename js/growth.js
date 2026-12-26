@@ -58,7 +58,13 @@ export function renderGrowth(section, profile) {
   section.classList.remove('planned-module'); section.classList.add('panel', 'gr');   // giữ page-active: tải lại ngay trang này không bị trống
   let tab = 'radar', opened = null, map = null, layers = null, cache = {}, satellite = null;
   section.innerHTML = `<div class="gr-head"><div><small>IBB5 · KÊNH KHAI THÁC TỰ ĐỘNG</small><h2 data-gr-title>Kênh khai thác</h2></div></div><div class="gr-msg" data-gr-msg></div><div data-gr-body></div>`;
-  const $ = s => section.querySelector(s), body = $('[data-gr-body]');
+  const $ = s => section.querySelector(s), body = $('[data-gr-body]'), readOnly = !canUseDigitalWorker(profile);
+  // Nhân sự chỉ xem: bỏ nút thao tác, ô chọn đổi thành chữ (máy chủ cũng chặn lệnh ghi)
+  function lock() {
+    if (!readOnly) return;
+    body.querySelectorAll('[data-gr-refresh],[data-gr-newpartner],[data-gr-off],[data-gr-flyer],[data-gr-street],[data-gr-broadcast]').forEach(el => el.remove());
+    body.querySelectorAll('select').forEach(el => { const s = document.createElement('small'); s.textContent = el.value ? el.selectedOptions[0].textContent : 'Chưa giao'; el.replaceWith(s); });
+  }
   const msg = (t, bad) => { const m = $('[data-gr-msg]'); m.textContent = t || ''; m.className = 'gr-msg' + (bad ? ' bad' : ''); };
   const peopleSelect = (ps, val, attr, label = '— Chưa giao —') => `<select ${attr}><option value="">${label}</option>${[1, 2, 3, null].map(t => {
     const list = ps.filter(p => (p.team || null) === t); return list.length ? `<optgroup label="${t ? 'Bầy ' + t : 'Trưởng phòng / khác'}">${list.map(p => `<option value="${p.id}"${p.id === val ? ' selected' : ''}>${esc(short(p.acc))}</option>`).join('')}</optgroup>` : '';
@@ -74,7 +80,7 @@ export function renderGrowth(section, profile) {
     if (!on) return;
     if (zalo) return zalo.panel.reload();
     const box = document.createElement('div'); section.append(box);
-    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 AI Zalo') };
+    zalo = { box, panel: installOutreachPanel(box, s => box.append(s), '📨 AI Zalo', readOnly) };
   }
   // Doanh nghiệp mới: nền sáng, module riêng
   const business = createBusiness({ section, body, api, msg, esc, n, short, peopleSelect, isOpen: () => tab === 'business', canLookup: canUseDigitalWorker(profile) });
@@ -112,6 +118,7 @@ export function renderGrowth(section, profile) {
         <small>${dmy(i.published_at)} · ${esc((i.info?.tags || []).join(', '))}${i.info?.qty ? ' · ' + esc(i.info.qty) : ''}${i.place ? ' · 📍 ' + esc(i.place) : ''}</small>
         <div class="gr-act">${peopleSelect(d.people, i.owner_id, `data-gr-owner="${i.id}"`)}${statusSelect(i.status, `data-gr-status="${i.id}"`)}</div></div>`).join('') || '<p class="gr-empty">Chưa có tin phù hợp.</p>'}</div></div></div>
       <p class="gr-hint">Giao một khu cho nhân sự → Telegram gửi ngay vị trí + 5 lệnh /quet đối tác quanh khu (cửa hàng vật liệu, nhà thầu, điện nước, nội thất, môi giới). Đối tác đồng ý → tạo link ở mục "Đối tác & link" trên menu; khách họ gửi vào thẳng dashboard, áp quy tắc 5/10/15 phút.</p>`;
+    lock();
     const L = (await import('leaflet')).default; await import('leaflet/dist/leaflet.css');
     if (map) { map.remove(); map = null; }
     map = L.map($('[data-gr-map]'), { zoomControl: true }).setView([15.99, 108.2], 11);
@@ -136,6 +143,7 @@ export function renderGrowth(section, profile) {
         <td>${f ? esc(f.name.replace(/^Hàng xóm [^–]+– /, '')) : `<input data-gr-street="${esc(c.id)}" placeholder="VD: K12 Nguyễn Sinh Sắc">`}</td>
         <td>${f ? `<button type="button" data-gr-print="${esc(f.id)}">🖨 In lại</button>` : `<button type="button" class="pri" data-gr-flyer="${esc(c.id)}">＋ Tạo tờ QR</button>`}</td><td>${f ? `<b>${n(f.leads)}</b>${f.won ? ' · ' + n(f.won) + ' HĐ' : ''}` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="gr-empty">Chưa có HĐ Online trong 10 ngày qua.</td></tr>'}</tbody></table></div>
       <p class="gr-hint">Mỗi HĐ vừa Online: nhập khu/đường → in tờ (4 tờ/A4) → dán/phát cho ~10 nhà quanh đó ngay lúc kỹ thuật lắp. Hàng xóm quét QR để lại số → vào dashboard, giao đúng nhân viên, nhắc 5/10/15 phút. Bảng tính được tờ nào mang về khách.</p>`;
+    lock();
   }
 
   // ---------- CHIẾN DỊCH TỰ HỌC ----------
@@ -151,6 +159,7 @@ export function renderGrowth(section, profile) {
       <h4>Theo mẫu tin (kịch bản Chốt Care / Top Zalo)</h4><div class="gr-table"><table>${head('Mẫu tin')}<tbody>${d.templates.map(tr).join('') || '<tr><td colspan="9" class="gr-empty">Chưa có chiến dịch ghi tên mẫu tin.</td></tr>'}</tbody></table></div>
       <h4>Theo khung giờ gửi</h4><div class="gr-table"><table>${head('Khung giờ')}<tbody>${SLOTS.map(([, , k]) => d.slots.find(s => s.key === k)).filter(Boolean).map(tr).join('') || '<tr><td colspan="9" class="gr-empty">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
       <p class="gr-hint">Xếp hạng bằng "tỉ lệ chắc chắn" (cận dưới thống kê): mẫu ít tin không được xếp trên mẫu nhiều tin chỉ vì may mắn. Mẫu cần ≥ 30 tin mới được tính thắng. Dữ liệu tự cập nhật từ mọi chiến dịch của cả phòng.</p>`;
+    lock();
     section._learnText = text;
   }
 
@@ -166,6 +175,7 @@ export function renderGrowth(section, profile) {
         <td><button type="button" data-gr-copy="${esc(p.link)}">Sao chép</button> <button type="button" data-gr-print="${esc(p.id)}">🖨 QR</button></td><td><b>${n(p.leads)}</b></td><td>${n(p.won)}</td><td>${dmy(p.last)}</td>
         <td><button type="button" data-gr-off="${esc(p.id)}" data-active="${p.active ? 0 : 1}">${p.active ? 'Tắt' : 'Bật'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="gr-empty">Chưa có link nào.</td></tr>'}</tbody></table></div>
       <p class="gr-hint">Khách mở link/quét QR → để lại số → vào dashboard, giao đúng người phụ trách, Telegram báo ngay, nhắc 5/10/15 phút theo quy tắc khóa. Tính được đối tác nào mang về bao nhiêu khách và HĐ để trả hoa hồng.</p>`;
+    lock();
   }
 
   // ---------- Thao tác ----------

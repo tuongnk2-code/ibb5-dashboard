@@ -62,7 +62,8 @@ export const HERO_BOT = `<svg class="zm-hero" viewBox="0 0 120 132" width="62" h
   </g>
  </g></svg>`;
 // viewOnly: CTV chỉ xem – không có thẻ kết nối máy/Telegram, nhật ký và danh sách khách
-export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
+// canOperate = false: nhân sự chỉ xem – ẩn thẻ kết nối máy/Telegram, vẫn có danh sách và nhật ký của mình
+export function installZaloMapsOffice(root, place, { viewOnly = false, canOperate = !viewOnly } = {}) {
   const section = document.createElement('section');
   section.className = 'zm-office';
   section.innerHTML = `<div class="zm-head"><div class="zm-logo" aria-hidden="true">${HERO_BOT}</div>
@@ -78,6 +79,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
    <details class="zm-feed-wrap" open data-zm-feedbox><summary>Nhật ký hoạt động</summary><ul class="zm-feed" data-zm-feed></ul></details>`;
   place(section);
   if (viewOnly) section.querySelectorAll('[data-zm-me],[data-zm-feedbox]').forEach(el => { el.style.display = 'none'; });
+  if (!canOperate) section.querySelector('[data-zm-me]').style.display = 'none';
   const $ = s => section.querySelector(s), msg = t => { $('.zm-msg').textContent = t; };
   let data = null, loading = false, timer = null, secret = null, tab = '3d', pop = null, scanMap = null, statsData = null;
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -111,7 +113,7 @@ export function installZaloMapsOffice(root, place, { viewOnly = false } = {}) {
     const wait = desks.reduce((s, d) => s + (d.waiting || 0), 0);
     $('[data-zm-kpis]').innerHTML = [[`${on}/${desks.length}`, 'máy trực tuyến'], [n(wait), 'phản hồi đang chờ'], [n(sum('campaigns')), 'chiến dịch hôm nay'], [n(sum('phones')), 'số đã gửi'], [n(sum('replies')), 'phản hồi']]
       .map(([v, l], i) => `<button type="button" data-zm-kpi="${['devices', 'waiting', 'campaigns', 'sent', 'replies'][i]}" ${viewOnly && (i === 1 || i === 4) ? 'disabled' : 'title="Bấm để xem danh sách"'}><b>${v}</b><span>${l}</span></button>`).join('');
-    if (!viewOnly) drawMe();
+    if (canOperate) drawMe();
     draw3d(desks);
     if (pop) showPop(pop);
     $('[data-zm-feed]').innerHTML = (data.events || []).length ? data.events.map(e => `<li><time>${hhmm(e.created_at)}</time><b>${esc(e.acc || short(e.name))}</b> ${esc(e.text)}</li>`).join('') : '<li>Chưa có hoạt động.</li>';

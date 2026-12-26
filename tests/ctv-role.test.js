@@ -13,7 +13,7 @@ test('CTV is denied business APIs, allowed only the document route; manager can 
     const method = init.method || 'GET';
     const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
     if (url.pathname === '/auth/v1/user') return json({ id: 'caller' });
-    if (url.pathname === '/rest/v1/profiles' && method === 'GET') return json({ id: 'caller', role });
+    if (url.pathname === '/rest/v1/profiles' && method === 'GET') return json(url.searchParams.get('role') ? [{ id: 'caller', role }] : { id: 'caller', role });
     if (url.pathname === '/auth/v1/admin/users') return json({ id: 'created', email: 'ctv.test@username.ibb5.invalid' });
     if (url.pathname === '/rest/v1/profiles' && ['POST', 'PATCH'].includes(method)) { writes.push(JSON.parse(init.body)); return new Response(null, { status: 201 }); }
     if (url.pathname === '/rest/v1/dashboard_shared_state' && (!url.searchParams.has('key') || url.searchParams.get('key').startsWith('like.'))) return json([]);
@@ -42,6 +42,15 @@ test('CTV is denied business APIs, allowed only the document route; manager can 
     for (const [method, query] of [['POST', { mode: 'zm' }], ['GET', { mode: 'zm', view: 'contacts' }], ['GET', { mode: 'outreach' }], ['GET', { mode: 'outreach', view: 'stats' }], ['GET', { mode: 'growth', view: 'business' }], ['GET', { mode: 'growth' }], ['POST', { mode: 'growth', view: 'pipeline' }], ['GET', {}]]) {
       const out = res(); await warehouse({ ...request, method, query, body: { op: 'device-key' } }, out); assert.equal(out.code, 403, method + JSON.stringify(query));
     }
+    // Nhân viên / trưởng bầy: chỉ xem Nhân sự số, không thao tác
+    for (const r of ['staff', 'lead']) {
+      role = r;
+      for (const [method, query, body] of [['POST', { mode: 'zm' }, { op: 'device-key' }], ['POST', { mode: 'outreach' }, { action: 'suggest', id: 1 }], ['POST', { mode: 'growth' }, { op: 'partner' }], ['POST', { mode: 'growth' }, { op: 'item', id: 1 }], ['GET', { mode: 'growth', view: 'radar', refresh: '1' }], ['GET', {}]]) {
+        const out = res(); await warehouse({ ...request, method, query, body }, out); assert.equal(out.code, 403, r + method + JSON.stringify(query));
+      }
+      const seen = res(); await warehouse({ ...request, query: { mode: 'growth', view: 'khong-co' } }, seen); assert.equal(seen.code, 400); // qua được lớp quyền xem
+    }
+    role = 'ctv';
     const { default: users } = await import('../api/admin-users.js');
     const body = { username: 'ctv.test', password: 'test-password', full_name: 'CTV Test', role: 'ctv', acc: 'DNG.Vypv' };
     const denied = res(); await users({ ...request, method: 'POST', body }, denied); assert.equal(denied.code, 403);

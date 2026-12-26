@@ -1,5 +1,6 @@
 import { gmRelease } from './_zaloMapsRelease.js';
 import { teamOf } from '../js/dailyReportModel.js';
+import { canUseDigitalWorker } from '../js/digitalWorkerAccess.js';
 // AI Zalo Maps – trung tâm điều khiển Digital Worker trên dashboard.
 // • Bot Telegram chung (webhook): mỗi nhân viên liên kết Telegram với tài khoản dashboard bằng mã /lienket.
 // • Mỗi máy GM Scanner có khóa riêng (chỉ lưu SHA-256), hỏi lệnh qua hàm zm_poll trên Supabase, gửi kết quả về đây.
@@ -466,9 +467,10 @@ export async function officeData(admin, caller) {
   const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', team: teamOf({ acc: accs[c.owner_id] }), name: c.name, tool: c.tool, source: c.source || 'maps',
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-  // Nhật ký có tên khách hàng → không gửi cho CTV
+  // Nhật ký có tên khách hàng → không gửi cho CTV; người chỉ có quyền xem chỉ nhận nhật ký của chính mình
+  const seenEvents = caller.role === 'ctv' ? [] : canUseDigitalWorker(caller) ? events : events.filter(e => e.profile_id === caller.id);
   const { rows: _rows, ...gateView } = gate;
-  return { isManager, desks, campaigns, gate: gateView, events: caller.role === 'ctv' ? [] : events.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
+  return { isManager, desks, campaigns, gate: gateView, events: seenEvents.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, watch: isWatch(d), online: isWatch(d) ? watchOnline(d) : online(d) })),
     rules: REPLY_RULES_LINES,
     myTelegram: links.find(l => l.profile_id === caller.id) || null, bot: await botUsername(admin).catch(() => '') };

@@ -23,7 +23,7 @@ export function outreachStats(campaigns, contacts, includeTest = false) {
 }
 
 // place(section): chèn bảng vào trang; mặc định sau .lw-notice (Kho dữ liệu)
-export function installOutreachPanel(root, place = s => root.querySelector('.lw-notice').after(s), title = '📨 Tiếp cận Zalo – Digital Worker') {
+export function installOutreachPanel(root, place = s => root.querySelector('.lw-notice').after(s), title = '📨 Tiếp cận Zalo – Digital Worker', readOnly = false) {
   const section = document.createElement('section');
   section.className = 'or-panel';
   section.innerHTML = `<details open><summary><b>${esc(title)}</b><span data-or-sub>Chiến dịch gửi qua Chốt Care từ GM Scanner · phản hồi tự cập nhật</span>
@@ -47,8 +47,8 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     return j;
   }
   function aiBox(r) {
-    if (!r.ai_reply) return `<div class="or-ai"><button type="button" data-or-suggest="${r.id}">🤖 AI soạn gợi ý trả lời</button></div>`;
-    return `<div class="or-ai"><b>🤖 Gợi ý · ${esc((data.intents || {})[r.ai_intent] || '')}${r.ai_package ? ' · ' + esc(r.ai_package) : ''}</b><p>${esc(r.ai_reply)}</p>${r.ai_next ? `<small>➡ ${esc(r.ai_next)}</small>` : ''}<span><button type="button" data-or-copy="${r.id}">Sao chép</button><button type="button" data-or-suggest="${r.id}">Soạn lại</button></span></div>`;
+    if (!r.ai_reply) return readOnly ? '' : `<div class="or-ai"><button type="button" data-or-suggest="${r.id}">🤖 AI soạn gợi ý trả lời</button></div>`;
+    return `<div class="or-ai"><b>🤖 Gợi ý · ${esc((data.intents || {})[r.ai_intent] || '')}${r.ai_package ? ' · ' + esc(r.ai_package) : ''}</b><p>${esc(r.ai_reply)}</p>${r.ai_next ? `<small>➡ ${esc(r.ai_next)}</small>` : ''}<span><button type="button" data-or-copy="${r.id}">Sao chép</button>${readOnly ? '' : `<button type="button" data-or-suggest="${r.id}">Soạn lại</button>`}</span></div>`;
   }
   // Chốt Care: #mã kịch bản; Top Zalo: nhãn TZ. Trưởng phòng thấy thêm tên nhân viên.
   function campTag(c) {
@@ -81,7 +81,7 @@ export function installOutreachPanel(root, place = s => root.querySelector('.lw-
     const replies = data.replies.filter(r => ids.has(r.campaign_id));
     $('[data-or-replies]').innerHTML = replies.length ? replies.map(r => { const c = camp.get(r.campaign_id) || {}; return `<tr><td>${slaTag(r)}<b>${esc(r.name || r.phone)}</b><small>${esc(r.phone)} · ${SEG[c.segment] || ''}${c.is_test ? ' · thử' : ''}</small><small>${esc([r.model, r.category].filter(Boolean).join(' · '))}</small>${r.offer ? `<small>Gợi ý: ${esc(r.offer)}</small>` : ''}${r.address ? `<small>📍 ${esc(r.address)}</small>` : ''}</td>
       <td>${r.reply_text === '[chat.reaction]' ? '👍 Tin gần nhất: khách thả cảm xúc' : `“${esc(r.reply_text)}”`}<small>${time(r.last_reply_at)} · Zalo ${esc(r.zalo_account)}${r.reply_count > 1 ? ` · ${n(r.reply_count)} tin` : ''}</small><small>${campTag(c)} ${esc(c.name || '')}</small>${aiBox(r)}</td>
-      <td><select data-or-id="${r.id}">${Object.entries(data.statuses).map(([k, v]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-or-note="${r.id}" value="${esc(r.note)}" placeholder="Ghi chú" maxlength="1000"></td></tr>`; }).join('')
+      <td>${readOnly ? `<b>${esc(data.statuses[r.status] || r.status)}</b><small>${esc(r.note)}</small>` : `<select data-or-id="${r.id}">${Object.entries(data.statuses).map(([k, v]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-or-note="${r.id}" value="${esc(r.note)}" placeholder="Ghi chú" maxlength="1000">`}</td></tr>`; }).join('')
       : '<tr><td colspan="3">Chưa có phản hồi nào.</td></tr>';
     $('[data-or-camps]').innerHTML = s.camps.length ? s.camps.map(c => { const b = s.byCamp[c.id] || { contacts: 0, replied: 0 }; return `<tr><td><b>${campTag(c)}</b> ${esc(c.name)}<small>${SEG[c.segment]}${c.is_test ? ' · gửi thử' : ''} · ${time(c.started_at)}${c.created_by ? ' · ' + esc(c.created_by) : ''}</small></td><td>${n(c.phones_count || b.contacts)}</td><td>${c.sent_success == null ? '—' : n(c.sent_success)}${c.sent_failed ? `<small>lỗi ${n(c.sent_failed)}</small>` : ''}</td><td>${n(b.replied)}<small>${pct(b.replied, c.sent_success || b.contacts)}</small></td></tr>`; }).join('')
       : '<tr><td colspan="4">Chưa có chiến dịch. Ra lệnh /gui trên Telegram để bắt đầu.</td></tr>';
