@@ -42,12 +42,13 @@ test('CTV is denied business APIs, allowed only the document route; manager can 
     for (const [method, query] of [['POST', { mode: 'zm' }], ['GET', { mode: 'zm', view: 'contacts' }], ['GET', { mode: 'outreach' }], ['GET', { mode: 'outreach', view: 'stats' }], ['GET', { mode: 'growth', view: 'business' }], ['GET', { mode: 'growth' }], ['POST', { mode: 'growth', view: 'pipeline' }], ['GET', {}]]) {
       const out = res(); await warehouse({ ...request, method, query, body: { op: 'device-key' } }, out); assert.equal(out.code, 403, method + JSON.stringify(query));
     }
-    // Nhân viên / trưởng bầy: chỉ xem Nhân sự số, không thao tác
+    // Nhân viên / trưởng bầy: thao tác VP Digital Worker, chỉ xem Kênh khai thác
     for (const r of ['staff', 'lead']) {
       role = r;
-      for (const [method, query, body] of [['POST', { mode: 'zm' }, { op: 'device-key' }], ['POST', { mode: 'outreach' }, { action: 'suggest', id: 1 }], ['POST', { mode: 'growth' }, { op: 'partner' }], ['POST', { mode: 'growth' }, { op: 'item', id: 1 }], ['GET', { mode: 'growth', view: 'radar', refresh: '1' }], ['GET', {}]]) {
+      for (const [method, query, body] of [['POST', { mode: 'outreach' }, { action: 'suggest', id: 1 }], ['POST', { mode: 'growth' }, { op: 'partner' }], ['POST', { mode: 'growth' }, { op: 'item', id: 1 }], ['GET', { mode: 'growth', view: 'radar', refresh: '1' }], ['GET', {}]]) {
         const out = res(); await warehouse({ ...request, method, query, body }, out); assert.equal(out.code, 403, r + method + JSON.stringify(query));
       }
+      const office = res(); await warehouse({ ...request, method: 'POST', query: { mode: 'zm' }, body: { op: 'khong-co' } }, office); assert.equal(office.code, 400); // qua được lớp quyền thao tác VP
       const seen = res(); await warehouse({ ...request, query: { mode: 'growth', view: 'khong-co' } }, seen); assert.equal(seen.code, 400); // qua được lớp quyền xem
     }
     role = 'ctv';
