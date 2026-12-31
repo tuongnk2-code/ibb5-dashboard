@@ -234,6 +234,23 @@ test('Tra bù Maps: chỉ chạy khi ca trong ngày đã xong, gồm DN quá 7 n
   const c = make(false, 'stopped'); c.tables.zm_devices = []; await growthTick(c, { now, fetcher }); assert.equal(daily(c).slots['08'].looked, undefined); assert.equal(daily(c).backlog, undefined);
 });
 
+test('Bật máy trước 08:00: tra bù ngay phần sót, Miền Trung trước, không quét nguồn sớm', async () => {
+  const { growthTick } = await import('../api/_growth.js');
+  const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T06:30:00+07:00'), at = d => new Date(Date.now() - d * 864e5).toISOString();
+  const biz = (id, province, d) => ({ id, kind: 'business', title: 'DN ' + id, place: '1 Lê Lợi', province, published_at: at(d), info: { branch: false } });
+  const make = (seen, items, status = 'stopped') => memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_commands: [], zm_devices: [{ id: 'd', profile_id: 'tp', last_seen: seen, version: '3.9.8', name: 'GM', revoked_at: null, status: { status } }],
+    growth_items: items, growth_settings: [{ key: 'growth_daily', value: { date: '2020-01-01', slots: { '14': { queue: [] } } } }] });
+  const daily = db => db.tables.growth_settings.find(r => r.key === 'growth_daily').value, sent = db => db.tables.zm_commands.map(c => c.args.items.map(i => i.id));
+  let reads = 0; const fetcher = async () => { reads++; return { status: 200, text: async () => '' }; }, on = new Date().toISOString();
+  const a = make(on, [biz(1, 'Ha-Noi', 1), biz(2, 'Gia-Lai', 2), biz(3, 'Gia-Lai', 20)]); await growthTick(a, { now, fetcher });
+  assert.deepEqual(sent(a), [[2]]); assert.equal(daily(a).backlog.left, 3); assert.deepEqual(daily(a).slots, {}); assert.equal(reads, 0);
+  const b = make(on, [biz(1, 'Ha-Noi', 1), biz(3, 'Gia-Lai', 20)]); await growthTick(b, { now, fetcher }); assert.deepEqual(sent(b), [[1]]);
+  const c = make(on, [biz(3, 'Gia-Lai', 20)]); await growthTick(c, { now, fetcher }); assert.deepEqual(sent(c), [[3]]);
+  const off = make(at(1), [biz(2, 'Gia-Lai', 2)]); await growthTick(off, { now, fetcher }); assert.deepEqual(sent(off), []); assert.equal(daily(off).backlog.wait, 'device');
+  off.tables.zm_devices[0].last_seen = new Date().toISOString(); await growthTick(off, { now, fetcher }); assert.deepEqual(sent(off), [[2]]);   // máy vừa bật → chạy bù
+  const busy = make(on, [biz(2, 'Gia-Lai', 2)], 'running'); await growthTick(busy, { now, fetcher }); assert.deepEqual(sent(busy), []);
+});
+
 test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {
   const { growthTick, recoverLookups } = await import('../api/_growth.js');
   const { provincesOfSlot } = await import('../js/growthProvinces.js');

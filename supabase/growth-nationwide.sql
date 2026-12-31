@@ -19,8 +19,8 @@ language sql stable security definer set search_path = public as $$
 revoke all on function public.growth_province_counts(timestamptz) from public, anon, authenticated;
 grant execute on function public.growth_province_counts(timestamptz) to service_role;
 
--- Lịch: 3 phút/lần từ 08:00–23:59 giờ VN (01–16 UTC). Máy chủ tự quyết ca nào đến giờ, ca nào đã xong.
-select cron.schedule('growth-daily', '*/3 1-16 * * *', $$
+-- Lịch: 3 phút/lần cả ngày đêm (31/12/2026: máy TP bật trước 08:00 cũng phải chạy bù). Máy chủ tự quyết ca nào đến giờ, ca nào đã xong.
+select cron.schedule('growth-daily', '*/3 * * * *', $$
   select net.http_post(url := 'https://ibb5-dashboard.vercel.app/api/lead-warehouse?mode=gtick',
     headers := jsonb_build_object('Content-Type','application/json','x-growth-secret', c.secret), body := '{}'::jsonb, timeout_milliseconds := 60000)
   from public.growth_cron c where c.singleton $$);
