@@ -112,26 +112,36 @@ const verNum = v => String(v || '0').split('.').map(Number).reduce((s, x, i) => 
 // 08:00 quét Miền Trung + Tây Nguyên, 14:00 các tỉnh còn lại: đọc trang nguồn từng tỉnh (máy chủ) → gửi danh sách sang GM Scanner trên máy
 // Trưởng phòng tra Google Maps (tên, địa chỉ, SĐT, ngành) → nạp dashboard → TP phân việc (ưu tiên DN có SĐT).
 // Máy TP tắt đúng giờ: phần tra Maps đợi, máy mở lại là chạy ngay, BẤT KỂ GIỜ NÀO (pg_cron gọi 3 phút/lần cả ngày đêm; quy ước 31/12/2026).
-// Trước 08:00 chưa có ca mới: tra bù phần các ngày trước còn sót, Miền Trung + Tây Nguyên trước.
+// Thứ tự: ca trong ngày chỉ tra DN ghi nhận hôm nay; tra bù đi từ NGÀY GẦN NHẤT lùi dần đến NGÀY XA NHẤT, hết ngày này mới sang ngày trước.
 export async function managerDevice(admin) {
   const mgr = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
   if (!mgr.length) return null;
   const devs = checked(await admin.from('zm_devices').select('id,profile_id,last_seen,version,status').in('profile_id', mgr.map(m => m.id)).is('revoked_at', null).not('name', 'like', 'Theo dõi Top Zalo%'));
   return devs.filter(d => Date.now() - Date.parse(d.last_seen || 0) < 3 * 60e3 && verNum(d.version) >= verNum('3.5.0')).sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0] || null;
 }
-// slugs = null: tra bù DN còn sót (đã quá 7 ngày hoặc lên nguồn muộn) ở mọi tỉnh, từ mới tới cũ
-async function autoLookup(admin, slugs, catchUp = !slugs) {
+const vnDayStart = t => new Date(Math.floor((t + 7 * 3600e3) / 864e5) * 864e5 - 7 * 3600e3).toISOString();
+// slugs = tỉnh của ca: chỉ DN ghi nhận hôm nay. slugs = null: tra bù mọi tỉnh, ngày gần nhất trước; cùng một ngày thì Miền Trung + Tây Nguyên trước
+async function autoLookup(admin, slugs, now = Date.now()) {
   const dev = await managerDevice(admin);
   if (!dev) return { wait: 'device' };
-  if (catchUp && ['running', 'captcha'].includes(dev.status?.status)) return { wait: 'busy' };   // tra bù nhường phiên quét đang chạy trên máy
+  if (!slugs && ['running', 'captcha'].includes(dev.status?.status)) return { wait: 'busy' };   // tra bù nhường phiên quét đang chạy trên máy
   const busy = checked(await admin.from('zm_commands').select('id').eq('profile_id', dev.profile_id).eq('type', 'lookup').in('status', ['queued', 'claimed']).gte('created_at', new Date(Date.now() - 20 * 60e3).toISOString()));
   if (busy.length) return { wait: 'busy' };
   const last = checked(await admin.from('zm_commands').select('result,done_at').eq('profile_id', dev.profile_id).eq('type', 'lookup').eq('status', 'done').gte('done_at', new Date(Date.now() - 60 * 60e3).toISOString()).order('done_at', { ascending: false }).limit(1))[0];
   if (last && last.result?.ok === false) return { wait: 'captcha' };   // Google hỏi captcha: nghỉ 1 giờ, không tra dồn
-  let q = admin.from('growth_items').select('id,title,place,ward,province,info').eq('kind', 'business');
-  if (slugs) q = q.in('province', slugs).gte('published_at', new Date(Date.now() - 7 * 864e5).toISOString());
-  const rows = checked(await q.is('info->maps', null).eq('info->>branch', 'false').order('published_at', { ascending: false }).limit(40));
-  const todo = rows;
+  const SIZE = 40, pick = async (n, narrow = q => q) => checked(await narrow(admin.from('growth_items').select('id,title,place,ward,province,info,published_at').eq('kind', 'business').is('info->maps', null).eq('info->>branch', 'false'))
+    .order('published_at', { ascending: false, nullsFirst: false }).limit(n));
+  let todo = [];
+  if (slugs) todo = await pick(SIZE, q => q.in('province', slugs).gte('published_at', vnDayStart(now)));
+  else {
+    const newest = (await pick(1))[0];
+    if (newest?.published_at) {
+      const day = vnDayStart(Date.parse(newest.published_at));
+      for (const s of SLOTS_DAILY) if (todo.length < SIZE) todo.push(...await pick(SIZE - todo.length, q => q.in('province', provincesOfSlot(s.key).map(p => p.slug)).gte('published_at', day)));
+      if (todo.length < SIZE) todo.push(...await pick(SIZE - todo.length, q => q.lt('published_at', day)));   // ngày này sắp hết: lấy tiếp ngày trước cho đủ lượt
+    }
+    if (!todo.length) todo = await pick(SIZE);      // DN thiếu ngày hoặc thiếu tỉnh
+  }
   if (!todo.length) return { done: true };
   checked(await admin.from('zm_commands').insert({ profile_id: dev.profile_id, type: 'lookup', args: { items: todo.map(lookupArg), auto: true } }));
   return { queued: todo.length };
@@ -152,13 +162,11 @@ export async function recoverLookups(admin, now = Date.now()) {
   }
   return stuck.length;
 }
-// Tra bù, mỗi lượt 40 DN: sau 08:00 chạy khi các ca tới giờ đã tra xong; trước 08:00 (early) chạy ngay, theo thứ tự ưu tiên của các ca rồi mới tới DN cũ
-async function backlogLookup(admin, early = false) {
+// Tra bù, mỗi lượt 40 DN: sau 08:00 chạy khi các ca tới giờ đã tra xong; trước 08:00 chạy ngay
+async function backlogLookup(admin) {
   const { count, error } = await admin.from('growth_items').select('id', { count: 'exact', head: true }).eq('kind', 'business').is('info->maps', null).eq('info->>branch', 'false');
   if (error) throw error;
-  let r = { done: true };
-  if (count) for (const slugs of [...(early ? SLOTS_DAILY.map(s => provincesOfSlot(s.key).map(p => p.slug)) : []), null]) { r = await autoLookup(admin, slugs, true); if (!r.done) break; }
-  return { left: count || 0, ...r, at: new Date().toISOString() };
+  return { left: count || 0, ...(count ? await autoLookup(admin, null) : { done: true }), at: new Date().toISOString() };
 }
 export async function growthTick(admin, { now = Date.now(), fetcher = fetch, budget = 50000, force = '' } = {}) {
   if ((await channelsOff(admin)).includes('business')) return { skip: 'off' };
@@ -211,7 +219,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
         if (!ok) await bot({ job_id: `auto-${s.key}-${today}`, result: 'alert', total: slugs.length, blocked: 0, others: 0, passed: slugs.length, over: 0, reason: 'chưa đọc hết ngành chính của DN mới sau 20 lượt' });
       }
       if (x.looked) continue;
-      const r = await autoLookup(admin, slugs);
+      const r = await autoLookup(admin, slugs, now);
       x.lookup = { ...r, at: new Date().toISOString() };
       if (r.done) {
         x.looked = new Date().toISOString();
@@ -224,7 +232,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
     }
     const dueSlots = SLOTS_DAILY.filter(s => hour >= s.hour);
     if ((dueSlots.length || !force) && dueSlots.every(s => st.slots[s.key]?.looked)) {      // chưa ca nào tới giờ (trước 08:00) cũng tra bù
-      const b = await backlogLookup(admin, !dueSlots.length).catch(e => { console.error('growth backlog:', e.message); return null; });
+      const b = await backlogLookup(admin).catch(e => { console.error('growth backlog:', e.message); return null; });
       if (b) { st.backlog = b; if (b.queued) out.push('tra bù: đã gửi ' + b.queued + '/' + b.left + ' DN'); }
     }
   } finally { st.lock = null; await setSetting(admin, 'growth_daily', st); }

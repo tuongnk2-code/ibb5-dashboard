@@ -74,9 +74,10 @@ function memDb(tables) {
   return { tables, rpc: async () => ({ data: [] }), from(name) {
     const T = (tables[name] ||= []); let rows = null, f = [], op = 'select', payload, lim = Infinity, single = false;
     const q = {
-      select() { return q; }, order() { return q; }, limit(n) { lim = n; return q; },
+      select() { return q; }, order(k, o = {}) { (q._ord ||= []).push([k, o.ascending === false ? -1 : 1]); return q; }, limit(n) { lim = n; return q; },
       eq(k, v) { f.push(r => get(r, k) === v); return q; }, in(k, vs) { f.push(r => vs.includes(get(r, k))); return q; },
       is(k, v) { f.push(r => (get(r, k) ?? null) === v); return q; }, not(k, o, v) { f.push(r => !String(get(r, k) ?? '').startsWith(v.replace('%', ''))); return q; },
+      lt(k, v) { f.push(r => get(r, k) != null && String(get(r, k)) < v); return q; },
       gte(k, v) { f.push(r => String(get(r, k) ?? '') >= v); return q; },
       maybeSingle() { single = true; return q; }, single() { single = true; return q; },
       insert(p) { op = 'insert'; payload = [].concat(p); return q; }, update(p) { op = 'update'; payload = p; return q; },
@@ -86,6 +87,7 @@ function memDb(tables) {
         if (op === 'upsert') { for (const p of payload) { const ex = T.find(r => q._on.every(k => r[k] === p[k])); if (ex) { if (!q._ign) Object.assign(ex, p); } else T.push({ id: T.length + 1, ...p }); } return res({ data: payload }); }
         rows = T.filter(r => f.every(fn => fn(r)));
         if (op === 'update') { rows.forEach(r => Object.assign(r, payload)); return res({ data: single ? rows[0] : rows }); }
+        if (q._ord) rows = [...rows].sort((a, b) => { for (const [k, d] of q._ord) { const x = get(a, k), y = get(b, k); if (x === y) continue; if (x == null) return 1; if (y == null) return -1; return x < y ? -d : d; } return 0; });
         rows = rows.slice(0, lim); return res({ data: single ? rows[0] ?? null : rows, count: rows.length });
       } };
     return q;
@@ -234,7 +236,7 @@ test('Tra bù Maps: chỉ chạy khi ca trong ngày đã xong, gồm DN quá 7 n
   const c = make(false, 'stopped'); c.tables.zm_devices = []; await growthTick(c, { now, fetcher }); assert.equal(daily(c).slots['08'].looked, undefined); assert.equal(daily(c).backlog, undefined);
 });
 
-test('Bật máy trước 08:00: tra bù ngay phần sót, Miền Trung trước, không quét nguồn sớm', async () => {
+test('Bật máy trước 08:00: tra bù ngay từ ngày gần nhất đến ngày xa nhất, không quét nguồn sớm', async () => {
   const { growthTick } = await import('../api/_growth.js');
   const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T06:30:00+07:00'), at = d => new Date(Date.now() - d * 864e5).toISOString();
   const biz = (id, province, d) => ({ id, kind: 'business', title: 'DN ' + id, place: '1 Lê Lợi', province, published_at: at(d), info: { branch: false } });
@@ -243,12 +245,26 @@ test('Bật máy trước 08:00: tra bù ngay phần sót, Miền Trung trước
   const daily = db => db.tables.growth_settings.find(r => r.key === 'growth_daily').value, sent = db => db.tables.zm_commands.map(c => c.args.items.map(i => i.id));
   let reads = 0; const fetcher = async () => { reads++; return { status: 200, text: async () => '' }; }, on = new Date().toISOString();
   const a = make(on, [biz(1, 'Ha-Noi', 1), biz(2, 'Gia-Lai', 2), biz(3, 'Gia-Lai', 20)]); await growthTick(a, { now, fetcher });
-  assert.deepEqual(sent(a), [[2]]); assert.equal(daily(a).backlog.left, 3); assert.deepEqual(daily(a).slots, {}); assert.equal(reads, 0);
-  const b = make(on, [biz(1, 'Ha-Noi', 1), biz(3, 'Gia-Lai', 20)]); await growthTick(b, { now, fetcher }); assert.deepEqual(sent(b), [[1]]);
+  assert.deepEqual(sent(a), [[1, 2, 3]]); assert.equal(daily(a).backlog.left, 3); assert.deepEqual(daily(a).slots, {}); assert.equal(reads, 0);
+  const many = (from, n, prov, d) => Array.from({ length: n }, (_, i) => biz(from + i, prov, d));       // hết ngày gần nhất mới sang ngày trước, dù ngày trước là Miền Trung
+  const b = make(on, [...many(200, 50, 'Gia-Lai', 2), ...many(100, 30, 'Ha-Noi', 1), ...many(1, 20, 'Gia-Lai', 1)]); await growthTick(b, { now, fetcher });
+  assert.ok(sent(b)[0].length === 40 && sent(b)[0].every(id => id < 200)); assert.deepEqual(sent(b)[0].slice(0, 20).sort((x, y) => x - y), Array.from({ length: 20 }, (_, i) => i + 1));
   const c = make(on, [biz(3, 'Gia-Lai', 20)]); await growthTick(c, { now, fetcher }); assert.deepEqual(sent(c), [[3]]);
   const off = make(at(1), [biz(2, 'Gia-Lai', 2)]); await growthTick(off, { now, fetcher }); assert.deepEqual(sent(off), []); assert.equal(daily(off).backlog.wait, 'device');
   off.tables.zm_devices[0].last_seen = new Date().toISOString(); await growthTick(off, { now, fetcher }); assert.deepEqual(sent(off), [[2]]);   // máy vừa bật → chạy bù
   const busy = make(on, [biz(2, 'Gia-Lai', 2)], 'running'); await growthTick(busy, { now, fetcher }); assert.deepEqual(sent(busy), []);
+});
+
+test('Ca trong ngày chỉ tra DN ghi nhận hôm nay; DN hôm qua để tra bù theo ngày', async () => {
+  const { growthTick } = await import('../api/_growth.js');
+  const day = new Date().toISOString().slice(0, 10), now = Date.parse(day + 'T09:05:00+07:00'), slot = { queue: [], found: {}, crawled: 'x', detail: 'x', started: new Date(now).toISOString() };
+  const biz = (id, province, t) => ({ id, kind: 'business', title: 'DN ' + id, place: '1 Lê Lợi', province, published_at: new Date(t).toISOString(), info: { branch: false } });
+  const db = memDb({ profiles: [{ id: 'tp', role: 'manager' }], zm_commands: [], zm_devices: [{ id: 'd', profile_id: 'tp', last_seen: new Date().toISOString(), version: '3.9.8', name: 'GM', revoked_at: null }],
+    growth_items: [biz(1, 'Gia-Lai', now - 864e5), biz(2, 'Gia-Lai', Date.parse(day + 'T00:00:00+07:00')), biz(3, 'Ha-Noi', now - 2 * 864e5)], growth_settings: [{ key: 'growth_daily', value: { date: day, slots: { '08': slot } } }] });
+  const fetcher = async () => ({ status: 200, text: async () => '' }), sent = () => db.tables.zm_commands.map(c => c.args.items.map(i => i.id));
+  await growthTick(db, { now, fetcher }); assert.deepEqual(sent(), [[2]]);
+  db.tables.growth_items[1].info.maps = { found: false }; db.tables.zm_commands[0].status = 'done';
+  await growthTick(db, { now, fetcher }); assert.deepEqual(sent(), [[2], [1, 3]]);
 });
 
 test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra Maps treo được gửi lại phần còn thiếu', async () => {

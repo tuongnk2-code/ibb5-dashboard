@@ -66,7 +66,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
   function backlogLine() {      // DN cũ chưa tra Maps: máy tự tra bù khi các ca trong ngày đã xong
     const b = data.daily?.date === today() ? data.daily.backlog : null; if (!b?.left) return '';
     const why = { device: 'đợi máy TP mở GM Scanner', captcha: 'Google hỏi xác minh hoặc máy bận, nghỉ 1 giờ', busy: 'máy đang chạy' }[b.wait] || 'đang tra';
-    return `<span class="bz-sched" title="Máy bật là tự tra bù phần còn sót, kể cả trước 08:00; từ 08:00 thì tra sau khi các ca trong ngày đã xong">Tra bù Maps: <b>còn ${n(b.left)} DN · ${why}</b></span>`;
+    return `<span class="bz-sched" title="Máy bật là tự tra bù, từ ngày gần nhất lùi dần đến ngày xa nhất, kể cả trước 08:00; từ 08:00 thì tra sau khi các ca trong ngày đã xong">Tra bù Maps: <b>còn ${n(b.left)} DN · ${why}</b></span>`;
   }
   function provincePicker() {
     const c = new Map((data.counts || []).map(r => [r.province, r])), sel = new Set(f.prov);
