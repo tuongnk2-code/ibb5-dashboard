@@ -44,3 +44,6 @@ dialog.ny-greeting{--u:min(2.1vw,1.05vh)}
 @media(max-aspect-ratio:1/1){.ny-greeting .ny-sign{width:min(98vw,60dvh);top:7.4dvh}.ny-greeting .ny-stage{padding-top:16.5dvh;gap:1.6dvh}.ny-greeting .ny-frame{height:min(47dvh,112vw)}.ny-greeting.is-team .ny-frame{width:min(93vw,72dvh);height:auto}.ny-greeting .ny-text{width:min(92vw,60dvh)}.ny-greeting .ny-text svg{width:46%}.ny-greeting .ny-wish{font-size:clamp(14px,1.9dvh,22px);margin-top:.5em}}
 @media(max-aspect-ratio:1/2){.ny-greeting .ny-frame{height:min(53dvh,112vw)}}
 .ny-greeting.silent .ny-mute .w{display:none}.ny-greeting.silent .ny-mute .o{display:block}.ny-greeting.silent .ny-mute{animation:ny-tap 1.2s ease-in-out infinite}
+
+/* Chưa phát được tiếng (trình duyệt chặn): nhắc chạm màn hình để bật nhạc */
+.ny-greeting.silent .ny-mute::after{content:'Chạm để bật nhạc';position:absolute;top:calc(100% + 8px);right:-4px;white-space:nowrap;font-size:12px;font-weight:700;color:#ffe7a3;background:#1a1405d9;border:1px solid #ffd16699;border-radius:999px;padding:3px 10px;pointer-events:none}

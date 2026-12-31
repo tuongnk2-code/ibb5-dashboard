@@ -43,13 +43,16 @@ export function showNewYearGreeting(day,acc,name,{src=id=>`/newyear/${id}.${id==
   if(t>1.1){const w=frame.offsetWidth,h=frame.offsetHeight,m=new DOMMatrix(getComputedStyle(frame).transform),cx=frame.offsetLeft+w/2,cy=frame.offsetTop+h/2,P=2*(w+h);for(const o of[0,.5]){let d=((t*.13+o)%1)*P,x,y;if(d<w){x=d;y=0;}else if((d-=w)<h){x=w;y=d;}else if((d-=h)<w){x=w-d;y=h;}else{x=0;y=h-(d-w);}const q=m.transformPoint(new DOMPoint(x-w/2,y-h/2)),X=cx+q.x,Y=cy+q.y,g=fg.createRadialGradient(X,Y,0,X,Y,20);g.addColorStop(0,'rgba(255,250,225,1)');g.addColorStop(.25,'rgba(255,190,80,.7)');g.addColorStop(1,'rgba(255,120,30,0)');fg.fillStyle=g;fg.fillRect(X-20,Y-20,40,40);spray(X,Y,3,130);}}
   glitter=paint(fg,glitter,dt,2.6,190,.05,1.5);
   sg.globalCompositeOperation=fg.globalCompositeOperation='source-over';raf=requestAnimationFrame(tick);};
- // Thiệp và nhạc tự chạy; trình duyệt chặn tiếng thì bật ở lần chạm/gõ phím đầu tiên.
- let first=false;try{au.unlock();au.play().catch(()=>{});const st=()=>dialog.classList.toggle('silent',au.c.state!=='running');au.c.onstatechange=st;st();}catch{}
- const wake=e=>{if(!dialog.classList.contains('silent'))return;first=!!e.target.closest?.('.ny-mute');au.c?.resume();};
- for(const t of['pointerdown','pointerup','keydown'])document.addEventListener(t,wake,true);
+ // Nhạc bật mặc định khi mở thiệp. Trình duyệt (nhất là iPhone) chặn tiếng nếu chưa chạm màn hình → tự bật ở lần chạm/cuộn/gõ phím đầu tiên.
+ // iPhone để chế độ im lặng vẫn phát (audioSession 'playback', iOS 17+).
+ let first=false;try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
+ try{au.unlock();au.play().catch(()=>{});const st=()=>dialog.classList.toggle('silent',au.c.state!=='running');au.c.onstatechange=st;st();}catch{}
+ const WAKE=['pointerdown','pointerup','touchstart','touchend','click','keydown'];
+ const wake=e=>{if(!dialog.classList.contains('silent'))return;first=!!e.target.closest?.('.ny-mute');if(au.muted)au.mute(false);au.c?.resume().catch(()=>{});};
+ for(const t of WAKE)document.addEventListener(t,wake,{capture:true,passive:true});
  last=performance.now();raf=requestAnimationFrame(tick);
  $('.ny-mute').onclick=e=>{if(first){first=false;return}const m=!au.muted,b=e.currentTarget;au.mute(m);b.setAttribute('aria-pressed',m);b.setAttribute('aria-label',m?'Bật nhạc':'Tắt nhạc');};
  $('.ny-x').onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>{cancelAnimationFrame(raf);for(const t of['pointerdown','pointerup','keydown'])document.removeEventListener(t,wake,true);au.stop();removeEventListener('resize',size);dialog.remove();},{once:true});
+ dialog.addEventListener('close',()=>{cancelAnimationFrame(raf);for(const t of WAKE)document.removeEventListener(t,wake,true);au.stop();removeEventListener('resize',size);dialog.remove();},{once:true});
  return true;
 }
