@@ -13,6 +13,7 @@ import { renderChannelShareChart } from './channelShareChart.js';
 import { installContactDirectory } from './contactDirectory.js';
 import { showStaffEncouragement } from './staffEncouragement.js';
 import { showNoelGreeting } from './noelGreeting.js';
+import { showNewYearGreeting } from './newYearGreeting.js';
 import { installOverviewCards } from './overviewCards.js';
 import { compareChannelSources } from './channelSourceComparison.js';
 import { pendingFollowupContracts, pendingFollowupFilled, agedFollowupContracts } from './pendingInventory.js';
@@ -1239,6 +1240,7 @@ document.addEventListener('ibb5-shared-updated',()=>{commitDB=window.IBB5_SHARED
 window.IBB5_MONTHLY_TARGET=(month,acc)=>getCommit(month,'__ALL__').staff[acc]??null;
 export function showDailyEncouragement(profile,noel=true){
  const person=PERSONNEL.find(person=>String(person.acc).trim().toLowerCase()===String(profile?.acc||'').trim().toLowerCase());
+ if(showNewYearGreeting(reportDay(),profile?.acc,person?.name||profile?.full_name||profile?.acc))return true;
  if(noel&&showNoelGreeting(reportDay(),person?.name||profile?.full_name||profile?.acc,()=>showDailyEncouragement(profile,false)))return true;
  if(person){const day=reportDay();return showStaffEncouragement({profile,name:person.name,data:operationalData(),day,notes:IBB_CALC.notes(),target:getCommit(day.slice(0,7),'__ALL__').staff[person.acc]??null});}
  return false;
