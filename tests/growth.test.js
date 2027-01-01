@@ -70,13 +70,13 @@ test('Tra Maps: lưu kết quả GM Scanner, địa điểm không khớp ghi "k
 
 // Cơ sở dữ liệu giả trong bộ nhớ (đủ cho các truy vấn của lịch quét)
 function memDb(tables) {
-  const get = (o, k) => k.includes('->>') ? (v => v == null ? null : String(v))(k.split('->>').reduce((v, p) => v?.[p], o)) : k.includes('->') ? k.split('->').reduce((v, p) => v?.[p], o) : o[k];
+  const get = (o, k) => k.includes('->>') ? (v => v == null ? null : String(v))(k.split(/->>?/).reduce((v, p) => v?.[p], o)) : k.includes('->') ? k.split('->').reduce((v, p) => v?.[p], o) : o[k];
   return { tables, rpc: async () => ({ data: [] }), from(name) {
     const T = (tables[name] ||= []); let rows = null, f = [], op = 'select', payload, lim = Infinity, single = false;
     const q = {
       select() { return q; }, order(k, o = {}) { (q._ord ||= []).push([k, o.ascending === false ? -1 : 1]); return q; }, limit(n) { lim = n; return q; },
       eq(k, v) { f.push(r => get(r, k) === v); return q; }, in(k, vs) { f.push(r => vs.includes(get(r, k))); return q; },
-      is(k, v) { f.push(r => (get(r, k) ?? null) === v); return q; }, not(k, o, v) { f.push(r => !String(get(r, k) ?? '').startsWith(v.replace('%', ''))); return q; },
+      is(k, v) { f.push(r => (get(r, k) ?? null) === v); return q; }, not(k, o, v) { if (o === 'is') f.push(r => (get(r, k) ?? null) !== v); else if (o === 'in') f.push(r => !v.slice(1, -1).split(',').includes(get(r, k))); else f.push(r => !String(get(r, k) ?? '').startsWith(v.replace('%', ''))); return q; },
       lt(k, v) { f.push(r => get(r, k) != null && String(get(r, k)) < v); return q; },
       gte(k, v) { f.push(r => String(get(r, k) ?? '') >= v); return q; },
       maybeSingle() { single = true; return q; }, single() { single = true; return q; },
@@ -283,6 +283,19 @@ test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra 
   assert.equal(await recoverLookups(d2), 2);
   assert.deepEqual(d2.tables.zm_commands.map(c => c.status), ['expired', 'expired', undefined]);
   assert.deepEqual(d2.tables.zm_commands[2].args, { items: [{ id: 2 }], redo: 1 });
+});
+
+test('Doanh nghiệp mới: nguồn vượt giới hạn tải vẫn đủ KH đã giao, đã cập nhật, có SĐT', async () => {
+  const { businessItems } = await import('../api/_growth.js');
+  const biz = (id, x = {}) => ({ id, kind: 'business', province: 'Ha-Noi', published_at: new Date(Date.UTC(2026, 11, 1) + id * 1000).toISOString(), owner_id: null, status: 'new', info: {}, ...x });
+  const db = memDb({ growth_items: [biz(1, { owner_id: 'a', status: 'skip' }), biz(2, { owner_id: 'a', status: 'assigned' }), biz(3, { status: 'noanswer' }), biz(4, { info: { maps: { phone: '0901' } } }), ...Array.from({ length: 2500 }, (_, k) => biz(k + 5))] });
+  const from = db.from; db.from = name => { const q = from(name), then = q.then; let r = null; q.range = (a, b) => { r = [a, b + 1]; return q; }; q.then = res => then(o => res(r ? { ...o, data: o.data.slice(...r) } : o)); return q; };
+  const since = '2026-12-01T00:00:00.000Z', ids = r => r.items.map(i => i.id);
+  const cut = await businessItems(db, { from: since, max: 1500 });
+  assert.equal(cut.total, 2504); assert.equal(cut.items.length, 1504); assert.equal(new Set(ids(cut)).size, 1504); assert.ok([1, 2, 3, 4, 2504].every(i => ids(cut).includes(i)));
+  const full = await businessItems(db, { from: since }); assert.equal(full.items.length, full.total);
+  const tiny = await businessItems(db, { from: since, maxBytes: 10 }); assert.deepEqual(ids(tiny).sort(), [1, 2, 3]);   // chật dung lượng: việc đã giao/cập nhật không bị bỏ
+  assert.equal((await businessItems(db, { from: since, provinces: ['Da-Nang'] })).total, 0);
 });
 
 test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và cập nhật KH được giao', async () => {

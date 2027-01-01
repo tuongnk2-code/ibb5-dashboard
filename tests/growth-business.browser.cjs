@@ -14,7 +14,7 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
   const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
   try {
     await Promise.all([['tp', 1600], ['tp', 1280], ['tp', 390], ['a', 1600], ['a', 390], ['c', 1440]].map(async ([who, width]) => {
-      const me = people.find(p => p.id === who), items = Array.from({ length: 130 }, (_, i) => make(i + 1)), posts = [], errors = [];
+      const me = people.find(p => p.id === who), items = Array.from({ length: 130 }, (_, i) => make(i + 1)), posts = [], errors = []; let extra = 0;
       const page = await browser.newPage({ viewport: { width, height: 950 } }); page.setDefaultTimeout(8000); page.on('console', m => { if (process.env.DEBUG && m.type() === 'error') console.log(who, width, m.text().slice(0, 300)); }); page.on('pageerror', e => { errors.push(e.message); if (process.env.DEBUG) console.log('pageerror', e.stack.slice(0, 400)); });
       const shot = name => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${who}-${width}-${name}.png` }) : null;
       await page.route('https://**/*', r => r.abort());
@@ -24,7 +24,7 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
       if (who !== 'c') await page.route('**/js/app-gate.js', r => r.fulfill({ contentType: 'application/javascript', body: `window.IBB5_CURRENT_PROFILE=${JSON.stringify(me)};document.getElementById("loginScreen").style.display="none";document.getElementById("appShell").style.display="";await import("/js/main.js");` }));
       await page.route('**/api/lead-warehouse?mode=growth*', r => {
         const req = r.request();
-        if (req.method() === 'GET') return r.fulfill({ json: who === 'tp' ? { items, people, canAssign: true, isManager: true, me: who, counts: [], daily: null, off: [] } : { items: items.filter(i => i.owner_id === who), people: [me], canAssign: false, isManager: false, me: who, counts: [], daily: null, off: [] } });
+        if (req.method() === 'GET') return r.fulfill({ json: who === 'tp' ? { items, people, canAssign: true, isManager: true, me: who, counts: [], daily: null, off: [], total: items.length + extra } : { items: items.filter(i => i.owner_id === who), people: [me], canAssign: false, isManager: false, me: who, counts: [], daily: null, off: [] } });
         const b = req.postDataJSON(), it = items.find(i => i.id === b.id); posts.push(b);
         if (b.op === 'item') Object.assign(it, { owner_id: b.owner, status: b.owner ? 'assigned' : 'new' });
         if (b.op === 'care') { const p = carePatch(it, b, who); if (p.error) return r.fulfill({ status: 400, json: p }); Object.assign(it, p.patch); }
@@ -46,19 +46,21 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         await page.locator('[data-bz-pick]').first().click(); await page.locator('[data-bz-pick]').nth(1).click(); await shot('assign');
         await page.locator('[data-bz-bulkowner]').selectOption('a'); await page.locator('[data-bz-bulk]').click(); await page.locator('[data-gr-msg]', { hasText: 'Đã giao 2 DN' }).waitFor();
         // Lọc giao / cập nhật: 4 KH giao sẵn + 2 vừa giao; 1 KH đã có kết quả
-        items[0].status = 'contacted'; await page.locator('[data-bz-range]').selectOption('30');
+        assert.equal(await page.locator('[data-bz-part]').count(), 0);
+        items[0].status = 'contacted'; extra = 13726; await page.locator('[data-bz-range]').selectOption('30');
         await page.waitForFunction(() => /Đã cập nhật tình trạng \(1\)/.test(document.querySelector('[data-bz-prog]').textContent));
         for (const [k, want] of [['given', 6], ['free', 124], ['waiting', 5], ['updated', 1], ['due', 0]]) {
           await page.locator('[data-bz-prog]').selectOption(k); assert.ok((await page.locator('[data-bz-prog] option:checked').textContent()).endsWith('(' + want + ')'), k);
           assert.equal(await tab('Tất cả').getAttribute('aria-pressed'), 'true'); assert.equal(Number(await tab('Tất cả').locator('b').textContent()), want, k);
           assert.equal(await page.locator('.bz-table tbody tr:not(:has(.bz-empty))').count(), Math.min(100, want), k); if (k === 'waiting') await shot('progress');
         }
+        assert.match(await page.locator('[data-bz-part]').textContent(), /13\.856 dòng.*đang tải 130/); assert.match(await page.locator('.bz-pop.bz-right summary').textContent(), /chưa đủ/); await page.locator('[data-bz-prog]').selectOption('updated'); await shot('part');
         await page.locator('[data-bz-prog]').selectOption('');
         await tab('Tất cả').click(); await page.locator('.bz-pop.bz-right summary').click(); await shot('chart'); await page.locator('[data-bz-day]').last().click(); await page.locator('[data-bz-from]').waitFor();
       } else {
         assert.equal(await page.locator('.bz-table tbody tr').count(), 4);
         for (const s of ['[data-bz-owner]', '[data-bz-prog]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
-        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business']);
+        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business', '#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // từ 26/12/2026 nhân sự được xem Nhân Sự Số
         await page.locator('[data-bz-open]').first().click(); const d = page.locator('.bz-dialog'); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn kết quả liên hệ trước khi lưu.').waitFor();
         await d.locator('[value=callback]').check(); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn ngày giờ gọi lại.').waitFor();
         await d.locator('[name=next]').fill('2026-01-02T09:30'); await d.locator('[name=note]').fill('Đang dùng mạng khác, hết hạn tháng sau'); await shot('dialog');
@@ -66,7 +68,6 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         assert.equal(posts.at(-1).next, '2026-01-02T09:30:00+07:00'); await page.getByText('1 khách đến hẹn gọi lại').waitFor();
         assert.match(await page.locator('.bz-table tbody tr').first().innerText(), /Đến hẹn: 09:30 02\/01[\s\S]*Đang dùng mạng khác/);
         await tab('Hẹn gọi lại').click(); assert.equal(await page.locator('.bz-table tbody tr').count(), 1); await page.locator('[data-bz-open]').click(); await page.locator('.bz-dialog').getByText('Lịch sử cập nhật (1)').waitFor(); await shot('history'); await page.locator('[data-bz-close]').click();
-        await page.evaluate(() => { location.hash = '#channels/radar'; }); await page.waitForFunction(() => location.hash === '#channels/business');
       }
       assert.deepEqual(errors, []); await page.close();
     }));

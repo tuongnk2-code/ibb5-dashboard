@@ -20,6 +20,26 @@ const ORIGIN = process.env.PUBLIC_ORIGIN || 'https://ibb5-dashboard.vercel.app';
 const UA = { 'User-Agent': 'Mozilla/5.0 (IBB5-Dashboard; noi bo FPT Telecom Da Nang)' };
 const REFRESH_MS = 6 * 3600e3;
 
+// Doanh nghiệp mới (màn Trưởng phòng): nguồn lên 4.000+ DN/ngày nên không gửi hết được (máy chủ giới hạn ~4,5 MB/lượt).
+// KH đã giao, đã cập nhật tình trạng, có SĐT luôn lấy ĐỦ; phần còn lại lấy từ mới nhất tới khi đầy, kèm tổng số thật để màn hình báo rõ.
+const BIZ_COLS = 'id,ext_id,title,place,ward,province,score,info,owner_id,status,note,care_log,care_at,care_next,created_at';
+export async function businessItems(admin, { from, provinces = [], max = 6000, maxBytes = 4e6 }) {
+  const base = (cols, opt) => { let q = admin.from('growth_items').select(cols, opt).eq('kind', 'business').gte('published_at', from); if (provinces.length) q = q.in('province', provinces); return q; };
+  const read = async (only, cap) => { const rows = [];
+    for (let at = 0; at < cap; at += 1000) { const part = checked(await only(base(BIZ_COLS)).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(at, Math.min(at + 1000, cap) - 1)); rows.push(...part); if (part.length < 1000) break; }
+    return rows; };
+  const [owned, done, phones, newest, count] = await Promise.all([read(q => q.not('owner_id', 'is', null), 20000), read(q => q.not('status', 'in', '(new,assigned)'), 20000),
+    read(q => q.not('info->maps->>phone', 'is', null), 20000), read(q => q, max), base('id', { count: 'exact', head: true })]);
+  if (count.error) throw count.error;
+  const seen = new Set(), items = []; let bytes = 0;
+  for (const [must, list] of [[true, owned], [true, done], [false, phones], [false, newest]]) for (const i of list) {
+    if (seen.has(i.id)) continue;
+    bytes += Buffer.byteLength(JSON.stringify(i)) + 1; if (!must && bytes > maxBytes) break;
+    seen.add(i.id); items.push(i);
+  }
+  return { items, total: Math.max(count.count || 0, items.length) };
+}
+
 async function staleSince(admin, key) {
   const r = checked(await admin.from('growth_settings').select('value').eq('key', key).maybeSingle());
   return Date.now() - Date.parse(r?.value?.at || 0);
@@ -293,23 +313,17 @@ export async function growthUser(req, res, admin, caller) {
       const off = await channelsOff(admin), prov = String(req.query?.province || '');
       if (view === 'radar' && !off.includes('radar') && (await staleSince(admin, key) > REFRESH_MS || req.query?.refresh)) await refreshNews(admin).catch(e => console.error('growth refresh:', e.message));
       if (view === 'business' && req.query?.refresh && caller.role === 'manager' && PROVINCE_BY[prov]) await refreshBusinesses(admin, fetch, { province: prov, deep: req.query.refresh === 'backfill', deadline: Date.now() + 40000 }).catch(e => console.error('growth refresh:', e.message));
-      const kinds = view === 'radar' ? ['news', 'satellite'] : ['business'];
-      let q = admin.from('growth_items').select('*').in('kind', kinds).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false });
+      const q = admin.from('growth_items').select('*').in('kind', ['news', 'satellite']).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false });
       if (view === 'business') {
         const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query?.from || '') ? req.query.from : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-        q = q.gte('published_at', new Date(from + 'T00:00:00+07:00').toISOString());
-        const list = prov.split(',').filter(s => PROVINCE_BY[s]);
-        if (list.length) q = q.in('province', list);
-      }
-      const items = [];                                      // máy chủ dữ liệu trả tối đa 1.000 dòng/lần → đọc nối trang, không để thiếu DN khi xem toàn quốc
-      for (let at = 0, max = view === 'radar' ? 200 : 6000; at < max; at += 1000) { const part = checked(await q.range(at, Math.min(at + 1000, max) - 1)); items.push(...part); if (part.length < 1000) break; }
-      for (const i of items) if (i.kind === 'news') i.place = newsPlace(i.title) || null;   // tính lại từ tiêu đề: tin cũ lưu sai tên khu cũng hiện đúng
-      if (view === 'business') {
+        const { items, total } = await businessItems(admin, { from: new Date(from + 'T00:00:00+07:00').toISOString(), provinces: prov.split(',').filter(s => PROVINCE_BY[s]) });
         const counts = checked(await admin.rpc('growth_province_counts', { p_since: new Date(Date.now() - 30 * 864e5).toISOString() }).then(r => r, () => ({ data: [] }))) || [];
         const daily = (await getSetting(admin, 'growth_daily')) || null;
-        return res.status(200).json({ items, people: ppl, canAssign: boss, me: caller.id, isManager: boss, counts, daily, off });
+        return res.status(200).json({ items, people: ppl, canAssign: boss, me: caller.id, isManager: boss, counts, daily, off, total });
       }
-      const partners = view === 'radar' ? await partnersOf(admin, caller, 'partner') : [];
+      const items = checked(await q.range(0, 199));
+      for (const i of items) if (i.kind === 'news') i.place = newsPlace(i.title) || null;   // tính lại từ tiêu đề: tin cũ lưu sai tên khu cũng hiện đúng
+      const partners = await partnersOf(admin, caller, 'partner');
       return res.status(200).json({ items, people: ppl, partners, canAssign: canAssign(caller), keywords: RADAR_PARTNER_KEYWORDS, me: caller.id });
     }
     if (view === 'pipeline') {                 // trạng thái các kênh tự động cho VP 3D

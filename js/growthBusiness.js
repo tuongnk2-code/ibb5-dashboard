@@ -129,6 +129,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     rows = sortRows(base.filter(tabs.find(t => t[0] === f.tab)[2]));
     for (const id of [...picked]) if (!rows.some(r => r.id === id)) picked.delete(id);
     const ready = rows.filter(i => phoneOf(i) && !i.owner_id).length, c = boss ? chart() : null, openMore = $('.bz-more')?.open, dueN = base.filter(due).length;
+    const part = boss && data.total > data.items.length;      // nguồn quá nhiều: máy chủ chỉ gửi phần mới nhất + đủ KH đã giao/cập nhật/có SĐT
     const todo = rows.filter(i => !i.info?.maps && !i.info?.branch).length;
     body.innerHTML = `${boss ? `<div class="bz-bar bz-scheds">${scheduleLine()}</div>
       <div class="bz-bar">${provincePicker()}
@@ -143,10 +144,11 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
           <label>Sắp xếp<select data-bz-sort>${options([['phone', 'Có SĐT lên trước'], ['day', 'Ngày mới nhất trước']], f.sort)}</select></label></div></details>
         <span class="bz-right"><button type="button" data-bz-lookup title="GM Scanner trên máy anh/chị tự tìm trên Google Maps: tên, địa chỉ, SĐT, ngành"${todo ? '' : ' disabled'}>Tra Maps (${n(Math.min(40, todo))})</button><button type="button" data-bz-csv>⬇ Xuất Excel</button></span></div>`
       : `<div class="bz-bar"><input type="search" data-bz-q placeholder="Tìm tên, SĐT, địa chỉ, ghi chú…" value="${esc(f.q)}">${dueN ? `<b class="bz-due">${n(dueN)} khách đến hẹn gọi lại</b>` : ''}${data.items.some(i => !i.info?.maps && !i.info?.branch) && canLookup ? `<button type="button" data-bz-lookup>Tra Maps</button>` : ''}</div>`}
+      ${part ? `<div class="bz-bar"><small class="bz-warn" data-bz-part>Khoảng lọc này có ${n(data.total)} dòng (gồm chi nhánh), đang tải ${n(data.items.length)}. KH đã giao và đã cập nhật luôn đủ; DN chưa giao và biểu đồ chỉ tính phần mới nhất. Chọn ít tỉnh hoặc ít ngày hơn để xem đủ.</small></div>` : ''}
       <div class="bz-tabs" role="group" aria-label="Lọc theo tình trạng">${tabs.map(([k, l, fn]) => `<button type="button" data-bz-tab="${k}" aria-pressed="${k === f.tab}">${l} <b>${n(base.filter(fn).length)}</b></button>`).join('')}</div>
       ${boss ? `<div class="bz-bar bz-assign">${picked.size ? `<b>Đã chọn ${n(picked.size)} → giao cho</b>${peopleSelect(data.people, '', 'data-bz-bulkowner aria-label="Nhân sự nhận việc"', '— Chọn nhân sự —')}<button type="button" class="pri" data-bz-bulk>Giao</button><button type="button" data-bz-clear>Bỏ chọn</button>`
         : `<button type="button" data-bz-pickready${ready ? '' : ' disabled'}>☑ Chọn ${n(ready)} DN có SĐT chưa giao</button><small>hoặc tích từng dòng để giao nhiều khách một lần</small>`}
-        <details class="bz-pop bz-right"><summary>📊 ${n(c.total)} đăng ký · TB ${c.avg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}/ngày ▾</summary><div class="bz-pop-box end">${c.html}</div></details></div>` : ''}
+        <details class="bz-pop bz-right"><summary>📊 ${n(c.total)} đăng ký${part ? ' (chưa đủ)' : ` · TB ${c.avg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}/ngày`} ▾</summary><div class="bz-pop-box end">${c.html}</div></details></div>` : ''}
       <div class="bz-table"><table class="${boss ? 'boss' : 'sale'}"><thead><tr>${boss ? `<th class="bz-c"><input type="checkbox" data-bz-pickall aria-label="Chọn tất cả dòng đang lọc" title="Chọn tất cả ${n(rows.length)} dòng đang lọc"${rows.length && picked.size === rows.length ? ' checked' : ''}></th>` : ''}<th>Doanh nghiệp</th><th>Liên hệ</th><th>Địa chỉ</th>${boss ? '<th>Giao cho</th>' : ''}<th>Tình trạng</th><th></th></tr></thead>
         <tbody>${rows.slice(0, limit).map(row).join('') || `<tr><td colspan="${boss ? 7 : 5}" class="bz-empty">${boss ? 'Không có doanh nghiệp phù hợp bộ lọc.' : data.items.length ? 'Không có khách ở mục này.' : 'Anh/chị chưa được giao khách nào.'}</td></tr>`}</tbody></table></div>
       ${rows.length > limit ? `<div class="bz-bar bz-pages"><span>Đang hiện ${n(limit)}/${n(rows.length)} dòng</span><button type="button" data-bz-next>Xem thêm ${n(Math.min(PAGE, rows.length - limit))}</button></div>` : ''}
