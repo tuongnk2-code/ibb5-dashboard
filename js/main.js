@@ -1,6 +1,6 @@
 import { installExpectedDateFilter } from './pendingExpectedFilter.js';
 import { installTableZoom } from './tableZoom.js';
-import { canUseDigitalWorker, canViewDigitalWorker, canUseAssignedBusiness } from './digitalWorkerAccess.js';
+import { canViewDigitalWorker } from './digitalWorkerAccess.js';
 import { installSidebarGroups } from './sidebarGroups.js';
 import { metricProgressMarkup } from './metricProgressModel.js';
 import { installMetricProgress } from './metricProgress.js';
@@ -343,11 +343,9 @@ document.querySelectorAll('.sidebar .nav a').forEach(a=>a.addEventListener('clic
 // ---- Original script 5 id="single-page-navigation-script" ----
 (function(){
 // Nhóm Nhân Sự Số (VP Digital Worker, Kênh khai thác): toàn bộ nhân sự xem; thao tác theo js/digitalWorkerAccess.js
-// Người chỉ xem: "Doanh nghiệp mới" nằm ở mục "DN mới được giao" trong nhóm Bán hàng (chỉ KH của mình).
-{const me=window.IBB5_CURRENT_PROFILE,full=canUseDigitalWorker(me),own=!full&&canUseAssignedBusiness(me);
-if(!canViewDigitalWorker(me)){document.querySelector('[data-nav-group="care"]')?.remove();document.getElementById('digitalWorker')?.remove();document.getElementById('channels')?.remove();}
-if(own)document.querySelector('[data-nav-group="care"] a[href="#channels/business"]')?.remove();
-if(own)document.querySelector('[data-nav-group="sales"] .nav-folder-links')?.insertAdjacentHTML('beforeend','<a href="#channels/business">DN mới được giao</a>');}
+// "Doanh nghiệp mới" nằm trong Kênh khai thác cho mọi vai trò (01/01/2027); máy chủ chỉ trả KH được giao cho chính người xem, trừ Trưởng phòng.
+{const me=window.IBB5_CURRENT_PROFILE;
+if(!canViewDigitalWorker(me)){document.querySelector('[data-nav-group="care"]')?.remove();document.getElementById('digitalWorker')?.remove();document.getElementById('channels')?.remove();}}
 const links=[...document.querySelectorAll('.sidebar .nav a[href^="#"]')];
 const sections=[...document.querySelectorAll('.content > section.panel[id]')];
 const title=document.querySelector('header.top h1');

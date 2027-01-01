@@ -9,7 +9,6 @@ const digital = { digitalWorker: 'VP Digital Worker', channels: 'Kênh khai thá
 export async function renderCtvView() {
   const nav = document.querySelector('#dashboardSidebar .nav');
   const care = nav.querySelector('[data-nav-group="care"]');
-  const assigned = care?.querySelector('a[href="#channels/business"]'); if (assigned) assigned.textContent = '🏢 DN mới được giao';
   nav.replaceChildren();
   const links = document.createElement('div');
   links.className = 'nav-main';

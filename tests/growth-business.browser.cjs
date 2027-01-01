@@ -71,7 +71,8 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         const mine = who === 'a' ? 4 : 2, rowsN = () => page.locator('.bz-table tbody tr:not(:has(.bz-empty))').count(), bar = s => page.locator('.bz-bar ' + s);
         assert.equal(await page.locator('.bz-table tbody tr').count(), mine);
         for (const s of ['[data-bz-owner]', '.bz-bar [data-bz-who]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
-        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), who === 'a' ? ['#channels/business', '#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/neighbor', '#channels/learn', '#channels/partners'] : ['#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/business', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // từ 26/12/2026 nhân sự được xem Nhân Sự Số
+        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/business', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // cùng một vị trí, một tên cho nhân viên và CTV (01/01/2027)
+        assert.equal((await page.locator('.nav a[href="#channels/business"]').textContent()).trim(), '🏢 Doanh nghiệp mới');
         // Hàng lọc trên cùng: mặc định thấy đủ mọi khách được giao
         assert.equal(await bar('[data-bz-range]').inputValue(), 'all'); assert.equal(await bar('[data-bz-prog] option').count(), 4);
         assert.equal(await bar('[data-bz-place] option').count(), 2); await bar('[data-bz-place]').selectOption('Da-Nang'); assert.equal(await rowsN(), mine); await shot('filters');
