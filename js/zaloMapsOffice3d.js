@@ -273,7 +273,8 @@ export function uSeats(staff) {
   }
   row(back, zBack);
   zone(back, 0, zBack, Math.max(0, back.length - 1) * BACK + 2.8, 2.4);
-  row(by[0], zBack + 4.6);                                 // người chưa thuộc bầy nào: hàng riêng trong lòng chữ U
+  // CTV / người chưa thuộc bầy nào: đứng hai bên trong lòng chữ U, chừa giữa cho TP và cổng FTQ AI
+  by[0].forEach((d, i) => seats.push({ d, x: (i % 2 ? 1 : -1) * 5.4, z: zBack + 3.4 + Math.floor(i / 2) * 2, rot: 0 }));
   return { seats, zones, armX: armX + COL / 2, zBack, front: FRONT };
 }
 

@@ -19,7 +19,7 @@ begin
       exists(select 1 from outreach_campaigns c where c.owner_id = p.id and not c.is_test and c.tool = 'top_zalo' and c.started_at >= greatest(v_day, now() - interval '4 hours')) as camp_tz,
       exists(select 1 from outreach_campaigns c where c.owner_id = p.id and not c.is_test and c.tool = 'chot_care' and c.started_at >= greatest(v_day, now() - interval '4 hours')) as camp_cc
     from profiles p left join zm_telegram_links l on l.profile_id = p.id
-    where p.role in ('manager', 'lead', 'staff')
+    where p.role in ('manager', 'lead', 'staff', 'ctv')
   loop
     v_miss := concat_ws(' · ',
       case when (r.camp_tz or (r.tool = 'top_zalo' and r.camp_cc)) and (r.tz_seen is null or r.tz_seen < now() - interval '12 minutes')

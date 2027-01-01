@@ -6,7 +6,7 @@ import './digitalWorkerMobile.css';
 // API digital-worker và bảng worker_* vẫn giữ. Kết quả chiến dịch + phản hồi nằm ở Kênh khai thác → AI Zalo.
 export function renderDigitalWorker(root, me) {
   // Tiêu đề trang nằm ngay trong khung văn phòng, cạnh robot (anh Tường chốt 23/12/2026)
-  root.innerHTML = me.role === 'ctv' ? '<div class="dw-heading"><div><span class="dw-eyebrow">IBB5 · ĐIỀU HÀNH TỪ XA</span><h2>VP Digital Worker</h2></div></div>' : '';
-  // Mọi nhân sự (trừ CTV) xem văn phòng cả phòng và tự kết nối máy/Telegram của mình
-  if (me.role !== 'ctv') installZaloMapsOffice(root, section => root.append(section), { canOperate: canOperateDigitalOffice(me) });
+  root.innerHTML = '';
+  // Mọi nhân sự và CTV xem văn phòng cả phòng và tự kết nối máy/Telegram của mình
+  installZaloMapsOffice(root, section => root.append(section), { canOperate: canOperateDigitalOffice(me) });
 }

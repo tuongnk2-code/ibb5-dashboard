@@ -1,5 +1,5 @@
 // KÊNH TĂNG TRƯỞNG – máy chủ (anh Tường duyệt 18/12/2026)
-// GET  ?mode=growth&view=radar|business|neighbor|learn|partners   (đăng nhập, trừ CTV)
+// GET  ?mode=growth&view=radar|business|neighbor|learn|partners   (đăng nhập; CTV như nhân viên)
 // POST ?mode=growth {op}                                           (giao việc, cập nhật trạng thái, tạo link, gửi mẫu thắng)
 // GET/POST ?mode=gt                                                (công khai: trang khách để lại số qua link/QR)
 import { createHash, randomBytes } from 'node:crypto';
@@ -11,6 +11,7 @@ import { flowLog, assignCheck, radarCheck, leadCheck } from './_zaloMapsGateFlow
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, newsPlace, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
   PARTNER_KIND, ITEM_STATUS, carePatch, isMobile, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
+import { DIGITAL_ROLES } from '../js/digitalWorkerAccess.js';
 import { REPLY_RULES } from '../js/zaloMapsRules.js';
 
 const checked = r => { if (r.error) throw r.error; return r.data; };
@@ -285,15 +286,15 @@ export async function growthCron(req, res, run) {
 }
 
 async function people(admin, caller) {
-  let ps = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff'])).sort(byTeamOrder);
-  return ps.map(p => ({ id: p.id, acc: p.acc || p.full_name, name: p.full_name, team: teamOf(p), role: p.role }));
+  let ps = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', DIGITAL_ROLES)).sort(byTeamOrder);
+  return ps.map(p => ({ id: p.id, acc: p.acc || p.full_name + (p.role === 'ctv' ? ' (CTV)' : ''), name: p.full_name, team: teamOf(p), role: p.role }));
 }
 const canAssign = caller => caller.role === 'manager' || caller.role === 'lead';
 
 async function partnersOf(admin, caller, kind) {
   let q = admin.from('growth_partners').select('id,code,owner_id,kind,name,phone,note,item_id,ref,active,created_at').order('created_at', { ascending: false }).limit(500);
   if (kind) q = q.eq('kind', kind);
-  if (caller.role === 'staff') q = q.eq('owner_id', caller.id);
+  if (!canAssign(caller)) q = q.eq('owner_id', caller.id);      // nhân viên, CTV: chỉ link của mình
   const list = checked(await q);
   const leads = list.length ? checked(await admin.from('growth_leads').select('partner_id,contact_id,created_at').in('partner_id', list.map(p => p.id)).limit(5000)) : [];
   const contacts = leads.filter(l => l.contact_id).length ? checked(await admin.from('outreach_contacts').select('id,status').in('id', leads.filter(l => l.contact_id).map(l => l.contact_id))) : [];
@@ -306,7 +307,6 @@ async function partnersOf(admin, caller, kind) {
 
 export async function growthUser(req, res, admin, caller) {
   const fail = (s, error) => res.status(s).json({ error });
-  if (caller.role === 'ctv' && !(req.method === 'GET' && req.query?.view === 'pipeline')) return fail(403, 'CTV không dùng mục này.');
   if (req.method === 'GET') {
     const view = String(req.query?.view || 'radar'), ppl = await people(admin, caller);
     if (view === 'radar' || view === 'business') {
@@ -357,7 +357,7 @@ export async function growthUser(req, res, admin, caller) {
       const snap = checked(await admin.from('dashboard_shared_state').select('data').eq('key', 'snapshot').maybeSingle());
       const since = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10), me = ppl.find(p => p.id === caller.id);
       let rows = (snap?.data?.data || []).filter(r => r.type === 'Internet' && r.date && r.date >= since && r.status === 'Bình thường');
-      if (caller.role === 'staff') rows = rows.filter(r => r.staff === me?.acc);
+      if (!canAssign(caller)) rows = rows.filter(r => caller.acc && r.staff === caller.acc);   // CTV không có Acc → không thấy HĐ nào
       else if (caller.role === 'lead') rows = rows.filter(r => teamOf({ acc: r.staff }) === me?.team);
       const flyers = await partnersOf(admin, caller, 'neighbor');
       return res.status(200).json({ contracts: rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 300).map(r => ({ id: r.id, date: r.date, staff: r.staff, customer: r.customer, team: teamOf({ acc: r.staff }) })),

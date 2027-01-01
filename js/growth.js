@@ -54,7 +54,7 @@ async function printFlyer(p, kind) {
 }
 
 export function renderGrowth(section, profile) {
-  if (!section || profile?.role === 'ctv') return;
+  if (!section) return;
   section.classList.remove('planned-module'); section.classList.add('panel', 'gr');   // giữ page-active: tải lại ngay trang này không bị trống
   let tab = 'radar', opened = null, map = null, layers = null, cache = {}, satellite = null;
   section.innerHTML = `<div class="gr-head"><div><small>IBB5 · KÊNH KHAI THÁC TỰ ĐỘNG</small><h2 data-gr-title>Kênh khai thác</h2></div></div><div class="gr-msg" data-gr-msg></div><div data-gr-body></div>`;
@@ -120,6 +120,7 @@ export function renderGrowth(section, profile) {
       <p class="gr-hint">Giao một khu cho nhân sự → Telegram gửi ngay vị trí + 5 lệnh /quet đối tác quanh khu (cửa hàng vật liệu, nhà thầu, điện nước, nội thất, môi giới). Đối tác đồng ý → tạo link ở mục "Đối tác & link" trên menu; khách họ gửi vào thẳng dashboard, áp quy tắc 5/10/15 phút.</p>`;
     lock();
     const L = (await import('leaflet')).default; await import('leaflet/dist/leaflet.css');
+    if (tab !== 'radar' || !$('[data-gr-map]')) return;   // đã chuyển kênh trong lúc tải bản đồ
     if (map) { map.remove(); map = null; }
     map = L.map($('[data-gr-map]'), { zoomControl: true }).setView([15.99, 108.2], 11);
     const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });

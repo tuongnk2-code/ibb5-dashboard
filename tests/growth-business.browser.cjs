@@ -13,8 +13,8 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
   const server = await createServer({ server: { host: '127.0.0.1', port: 5296, strictPort: true } }); await server.listen();
   const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
   try {
-    await Promise.all([['tp', 1600], ['tp', 1280], ['tp', 390], ['a', 1600], ['a', 390], ['c', 1440]].map(async ([who, width]) => {
-      const me = people.find(p => p.id === who), items = Array.from({ length: 195 }, (_, i) => make(i + 1)), posts = [], errors = []; let extra = 0;
+    await Promise.all([['tp', 1600], ['tp', 1280], ['tp', 390], ['a', 1600], ['a', 390], ['c', 1440], ['c', 390]].map(async ([who, width]) => {
+      const me = people.find(p => p.id === who), items = Array.from({ length: 195 }, (_, i) => make(i + 1)), posts = [], errors = []; let extra = 0; if (who === 'c') for (const i of items.slice(4, 6)) Object.assign(i, { owner_id: 'c', status: 'assigned' });
       const page = await browser.newPage({ viewport: { width, height: 950 } }); page.setDefaultTimeout(8000); page.on('console', m => { if (process.env.DEBUG && m.type() === 'error') console.log(who, width, m.text().slice(0, 300)); }); page.on('pageerror', e => { errors.push(e.message); if (process.env.DEBUG) console.log('pageerror', e.stack.slice(0, 400)); });
       const shot = name => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${who}-${width}-${name}.png` }) : null;
       await page.route('https://**/*', r => r.abort());
@@ -31,9 +31,8 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         if (b.op === 'assign-many') items.filter(i => b.ids.includes(i.id)).forEach(i => Object.assign(i, { owner_id: b.owner, status: 'assigned' }));
         return r.fulfill({ json: { item: it, assigned: b.ids?.length } });
       });
-      await page.goto('http://127.0.0.1:5296/#channels/business');
-      if (who === 'c') { await page.waitForTimeout(1500); assert.equal(await page.locator('.bz-table').count(), 0); await page.close(); return; }
-      await page.locator('.bz-table tbody tr').first().waitFor({ timeout: 12000 }).catch(async e => { await shot('fail'); throw Error(e.message + JSON.stringify(errors) + (await page.locator('body').innerText()).slice(0, 500)); });
+      await page.goto('http://127.0.0.1:5296/#channels/business', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.locator('.bz-table tbody tr').first().waitFor({ timeout: 30000 }).catch(async e => { await shot('fail'); throw Error(e.message + JSON.stringify(errors) + (await page.locator('body').innerText()).slice(0, 500)); });
       await page.addStyleTag({ content: '.se-overlay,.se-dialog{display:none!important}' });
       const tab = name => page.locator('.bz-tabs button', { hasText: name });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'cuộn ngang ' + width);
@@ -69,9 +68,17 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         }
         await tab('Tất cả').click(); await page.locator('.bz-pop.bz-right summary').click(); await shot('chart'); await page.locator('[data-bz-day]').last().click(); await page.locator('[data-bz-from]').waitFor();
       } else {
-        assert.equal(await page.locator('.bz-table tbody tr').count(), 4);
-        for (const s of ['[data-bz-owner]', '[data-bz-prog]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
-        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business', '#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // từ 26/12/2026 nhân sự được xem Nhân Sự Số
+        const mine = who === 'a' ? 4 : 2, rowsN = () => page.locator('.bz-table tbody tr:not(:has(.bz-empty))').count(), bar = s => page.locator('.bz-bar ' + s);
+        assert.equal(await page.locator('.bz-table tbody tr').count(), mine);
+        for (const s of ['[data-bz-owner]', '.bz-bar [data-bz-who]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
+        assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), who === 'a' ? ['#channels/business', '#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/neighbor', '#channels/learn', '#channels/partners'] : ['#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/business', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // từ 26/12/2026 nhân sự được xem Nhân Sự Số
+        // Hàng lọc trên cùng: mặc định thấy đủ mọi khách được giao
+        assert.equal(await bar('[data-bz-range]').inputValue(), 'all'); assert.equal(await bar('[data-bz-prog] option').count(), 4);
+        assert.equal(await bar('[data-bz-place] option').count(), 2); await bar('[data-bz-place]').selectOption('Da-Nang'); assert.equal(await rowsN(), mine); await shot('filters');
+        await bar('[data-bz-prog]').selectOption('updated'); assert.equal(await rowsN(), 0); await bar('[data-bz-prog]').selectOption('waiting'); assert.equal(await rowsN(), mine);
+        await bar('[data-bz-reset]').click(); assert.equal(await bar('[data-bz-reset]').count(), 0); await bar('[data-bz-range]').selectOption('x');
+        const d1 = day(1); await bar('[data-bz-from]').fill(d1); await bar('[data-bz-to]').fill(d1); assert.equal(await rowsN(), items.filter(i => i.owner_id === who && i.info.founded === d1).length); await bar('[data-bz-reset]').click(); assert.equal(await rowsN(), mine);
+        await bar('[data-bz-ph]').selectOption('todo'); assert.equal(await rowsN(), items.filter(i => i.owner_id === who && !i.info.maps).length); await bar('[data-bz-reset]').click(); await bar('[data-bz-sort]').selectOption('day'); await bar('[data-bz-sort]').selectOption('care');
         if (width > 760) { await page.locator('.bz-hf [data-bz-st]').selectOption('won'); assert.equal(await page.locator('.bz-table .bz-empty').count(), 1); await shot('header'); await page.locator('[data-bz-hclear]').click(); assert.equal(await page.locator('.bz-hf [data-bz-who]').count(), 0); }
         await page.locator('[data-bz-open]').first().click(); const d = page.locator('.bz-dialog'); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn kết quả liên hệ trước khi lưu.').waitFor();
         await d.locator('[value=callback]').check(); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn ngày giờ gọi lại.').waitFor();
@@ -83,6 +90,6 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
       }
       assert.deepEqual(errors, []); await page.close();
     }));
-    console.log('PASS: TP giao việc, sale chỉ thấy KH của mình và cập nhật tình trạng, CTV không vào được, không cuộn ngang');
+    console.log('PASS: TP giao việc, sale chỉ thấy KH của mình và cập nhật tình trạng, CTV dùng như nhân viên, không cuộn ngang');
   } finally { await browser.close(); await server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

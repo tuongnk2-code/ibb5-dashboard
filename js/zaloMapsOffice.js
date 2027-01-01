@@ -223,25 +223,26 @@ export function installZaloMapsOffice(root, place, { viewOnly = false, canOperat
   async function openList(k) {
     const box = $('[data-zm-list-box]'), body = $('[data-zm-list-body]'), title = $('[data-zm-list-title]');
     const desks = data?.desks || [], camps = data?.campaigns || [];
+    const teamTag = (team, acc) => team ? 'Bầy ' + team : desks.some(d => d.role === 'ctv' && (d.acc || d.name) === acc) ? 'CTV' : 'TP';
     box.hidden = false; body.innerHTML = '<p class="zm-list-empty">Đang tải…</p>';
     try {
       if (k === 'devices') {
         const rows = [...desks].sort((a, b) => (a.team || 9) - (b.team || 9) || String(a.acc).localeCompare(String(b.acc)));   // theo cấu trúc bầy dashboard
         title.textContent = `Máy GM Scanner · ${desks.filter(d => d.device?.online).length}/${desks.length} trực tuyến`;
         body.innerHTML = table(['Bầy', 'Nhân sự', 'Trạng thái', 'Công cụ', 'Phiên bản', 'Lần cuối', 'Telegram'], rows.map(d => [
-          d.team ? 'Bầy ' + d.team : 'TP', `<b>${esc(d.acc || d.name)}</b>`, d.device ? (d.device.online ? '<span class="ok">● Trực tuyến</span>' : '<span class="off">● Mất kết nối</span>') : '<span class="off">Chưa kết nối máy</span>',
+          teamTag(d.team, d.acc || d.name), `<b>${esc(d.acc || d.name)}</b>`, d.device ? (d.device.online ? '<span class="ok">● Trực tuyến</span>' : '<span class="off">● Mất kết nối</span>') : '<span class="off">Chưa kết nối máy</span>',
           esc(TOOL_SHORT[d.device?.tool] || '—'), esc(d.device?.version || '—'), d.device?.last_seen ? ago(d.device.last_seen) : '—', d.telegram ? '✔' : '—']));
       } else if (k === 'campaigns' || k === 'sent') {
         const rows = k === 'sent' ? [...camps].sort((a, b) => (b.sent || 0) - (a.sent || 0)) : camps;
         title.textContent = k === 'sent' ? 'Số đã nạp / đã gửi theo chiến dịch hôm nay' : `Chiến dịch hôm nay · ${camps.length}`;
         body.innerHTML = table(['Giờ', 'Bầy', 'Nhân sự', 'Chiến dịch', 'Nguồn', 'Công cụ', 'Số nạp', 'Gửi OK', 'Lỗi', 'Phản hồi'], rows.map(c => [
-          hhmm(c.started_at), c.team ? 'Bầy ' + c.team : 'TP', `<b>${esc(c.acc)}</b>`, esc(c.name), SRC[c.source] || esc(c.source), esc(TOOL_SHORT[c.tool] || c.tool), n(c.phones), c.sent == null ? '—' : n(c.sent), c.failed ? n(c.failed) : '—', n(c.replies)]));
+          hhmm(c.started_at), teamTag(c.team, c.acc), `<b>${esc(c.acc)}</b>`, esc(c.name), SRC[c.source] || esc(c.source), esc(TOOL_SHORT[c.tool] || c.tool), n(c.phones), c.sent == null ? '—' : n(c.sent), c.failed ? n(c.failed) : '—', n(c.replies)]));
       } else {
         title.textContent = k === 'waiting' ? 'Khách trả lời đang chờ xử lý' : 'Khách đã phản hồi (chiến dịch hôm nay)';
         const { rows } = await api(null, '&view=contacts&k=' + (k === 'waiting' ? 'waiting' : 'replies'));
         title.textContent += ` · ${rows.length}`;
         body.innerHTML = table(['Giờ', 'Bầy', 'Nhân sự', 'Khách', 'SĐT', 'Trạng thái', 'Nội dung trả lời', 'Chiến dịch'], rows.map(r => [
-          r.at ? hhmm(r.at) : "—", r.team ? 'Bầy ' + r.team : 'TP', `<b>${esc(r.acc)}</b>`, esc(r.name || '—'), esc(r.phone), (r.late ? '<span class="late">🚨 Quá 15p</span> ' : '') + esc(STATUS[r.status] || r.status || ''),
+          r.at ? hhmm(r.at) : "—", teamTag(r.team, r.acc), `<b>${esc(r.acc)}</b>`, esc(r.name || '—'), esc(r.phone), (r.late ? '<span class="late">🚨 Quá 15p</span> ' : '') + esc(STATUS[r.status] || r.status || ''),
           r.mine ? esc(r.text || '—') : '<small>Khách của nhân sự khác</small>', esc(r.campaign)]));
       }
     } catch (e) { body.innerHTML = `<p class="zm-list-empty">${esc(e.message || 'Chưa tải được danh sách.')}</p>`; }

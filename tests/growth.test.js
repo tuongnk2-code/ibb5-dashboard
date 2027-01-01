@@ -316,20 +316,23 @@ test('Doanh nghiệp mới: chi nhánh và DN đã bỏ không lưu lại khi qu
 test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và cập nhật KH được giao', async () => {
   const { growthUser } = await import('../api/_growth.js');
   const { canUseAssignedBusiness } = await import('../js/digitalWorkerAccess.js');
-  const people = [{ id: 'tp', role: 'manager', full_name: 'TP' }, { id: 'tb', role: 'lead', acc: 'DNG.HoaNTB6' }, { id: 'a', role: 'staff', acc: 'DNG.A' }, { id: 'b', role: 'staff', acc: 'DNG.B' }];
+  const people = [{ id: 'tp', role: 'manager', full_name: 'TP' }, { id: 'tb', role: 'lead', acc: 'DNG.HoaNTB6' }, { id: 'a', role: 'staff', acc: 'DNG.A' }, { id: 'b', role: 'staff', acc: 'DNG.B' }, { id: 'c', role: 'ctv', acc: null, full_name: 'CTV C' }];
   const biz = (id, owner_id, status = 'assigned') => ({ id, kind: 'business', ext_id: String(id), title: 'DN ' + id, province: 'Ha-Noi', published_at: '2026-01-02T00:00:00Z', owner_id, status, info: {}, care_log: [] });
-  const db = memDb({ profiles: people, zm_devices: [], zm_commands: [], growth_settings: [], growth_items: [biz(1, 'a'), biz(2, 'b'), biz(3, null, 'new'), biz(4, 'tb')] });
+  const db = memDb({ profiles: people, zm_devices: [], zm_commands: [], growth_settings: [], growth_items: [biz(1, 'a'), biz(2, 'b'), biz(3, null, 'new'), biz(4, 'tb'), biz(5, 'c')] });
   const from = db.from; db.from = name => { const q = from(name); q.range = () => q; return q; };
   const call = async (id, method, extra) => { let out; const res = { status: code => ({ json: body => (out = { code, body }) }) }; await growthUser({ method, query: {}, ...extra }, res, db, people.find(p => p.id === id)); return out; };
   const list = id => call(id, 'GET', { query: { view: 'business', province: 'Da-Nang', from: '2026-12-01' } }), post = (id, body) => call(id, 'POST', { body });
-  for (const [id, want] of [['a', [1]], ['b', [2]], ['tb', [4]]]) { const r = await list(id); assert.deepEqual(r.body.items.map(i => i.id), want); assert.equal(r.body.canAssign, false); assert.deepEqual(r.body.people.map(p => p.id), [id]); }
+  for (const [id, want] of [['a', [1]], ['b', [2]], ['tb', [4]], ['c', [5]]]) { const r = await list(id); assert.deepEqual(r.body.items.map(i => i.id), want); assert.equal(r.body.canAssign, false); assert.deepEqual(r.body.people.map(p => p.id), [id]); }
   // không ai ngoài TP được giao, tự nhận hay trả khách
-  for (const id of ['a', 'tb']) {
+  for (const id of ['a', 'tb', 'c']) {
     for (const body of [{ op: 'item', id: 3, owner: id }, { op: 'item', id: 1, owner: null }, { op: 'item', id: 1, note: 'x' }, { op: 'assign-many', ids: [3], owner: id }]) assert.equal((await post(id, body)).code, 403, JSON.stringify(body));
   }
   assert.equal((await post('tp', { op: 'item', id: 3, owner: 'tp' })).body.item.status, 'assigned');
   assert.equal((await post('tp', { op: 'item', id: 3, owner: null })).body.item.status, 'new');
   assert.equal((await post('tp', { op: 'care', id: 3, status: 'won' })).code, 400);           // chưa giao thì chưa có tình trạng
+  // CTV nhận khách và cập nhật như nhân viên (01/01/2027), không đụng được khách người khác
+  assert.equal((await post('tp', { op: 'item', id: 3, owner: 'c' })).body.item.owner_id, 'c'); assert.equal((await post('tp', { op: 'item', id: 3, owner: null })).code, 200);
+  assert.equal((await post('c', { op: 'care', id: 1, status: 'won' })).code, 404); assert.equal((await post('c', { op: 'care', id: 5, status: 'won' })).body.item.status, 'won');
   // cập nhật tình trạng
   assert.equal((await post('b', { op: 'care', id: 1, status: 'won' })).code, 404);
   assert.equal((await post('tb', { op: 'care', id: 1, status: 'won' })).code, 404);
@@ -339,5 +342,5 @@ test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và c�
   assert.equal(first.care_next, '2026-12-24T07:00:00.000Z'); assert.equal(first.note, 'Gọi lại chiều');
   const second = (await post('a', { op: 'care', id: 1, status: 'won', note: '' })).body.item;
   assert.equal(second.care_next, null); assert.deepEqual(second.care_log.map(x => [x.status, x.by]), [['callback', 'a'], ['won', 'a']]);
-  assert.ok(canUseAssignedBusiness({ role: 'staff' })); assert.ok(!canUseAssignedBusiness({ role: 'ctv' }));
+  assert.ok(canUseAssignedBusiness({ role: 'staff' })); assert.ok(canUseAssignedBusiness({ role: 'ctv' })); assert.ok(!canUseAssignedBusiness({ role: 'khac' }));
 });

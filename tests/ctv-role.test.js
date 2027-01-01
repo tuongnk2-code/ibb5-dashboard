@@ -37,13 +37,13 @@ test('CTV is denied business APIs, allowed only the document route; manager can 
     assert.equal(output.code, 200); assert.deepEqual(reads, ['eq.qms:2-SEL.0.0.1-QT/KD/HDCV/FTEL']);
     const library=res();await sync({...request,query:{document:'sales-channels'}},library);assert.equal(library.code,200);assert.equal(library.body.canUpload,false);
     const uploadDenied=res();await sync({...request,method:'POST',body:{kind:'channel-document',action:'prepare'}},uploadDenied);assert.equal(uploadDenied.code,403);
-    // Nhân sự số: CTV không thao tác, không xem danh sách khách / mục khác
+    // Nhân Sự Số: CTV dùng như nhân viên (01/01/2027); kho dữ liệu, kho kịch bản vẫn khóa
     const { default: warehouse } = await import('../api/lead-warehouse.js');
-    for (const [method, query] of [['POST', { mode: 'zm' }], ['GET', { mode: 'zm', view: 'contacts' }], ['GET', { mode: 'outreach' }], ['GET', { mode: 'outreach', view: 'stats' }], ['GET', { mode: 'growth', view: 'business' }], ['GET', { mode: 'growth' }], ['POST', { mode: 'growth', view: 'pipeline' }], ['GET', {}]]) {
+    for (const [method, query] of [['GET', { mode: 'scripts' }], ['POST', { mode: 'scripts' }], ['POST', {}], ['GET', {}]]) {
       const out = res(); await warehouse({ ...request, method, query, body: { op: 'device-key' } }, out); assert.equal(out.code, 403, method + JSON.stringify(query));
     }
-    // Nhân viên / trưởng bầy: thao tác VP Digital Worker, chỉ xem Kênh khai thác
-    for (const r of ['staff', 'lead']) {
+    // Nhân viên / trưởng bầy / CTV: thao tác VP Digital Worker, chỉ xem Kênh khai thác
+    for (const r of ['staff', 'lead', 'ctv']) {
       role = r;
       for (const [method, query, body] of [['POST', { mode: 'outreach' }, { action: 'suggest', id: 1 }], ['POST', { mode: 'growth' }, { op: 'partner' }], ['POST', { mode: 'growth' }, { op: 'item', id: 1 }], ['GET', { mode: 'growth', view: 'radar', refresh: '1' }], ['GET', {}]]) {
         const out = res(); await warehouse({ ...request, method, query, body }, out); assert.equal(out.code, 403, r + method + JSON.stringify(query));

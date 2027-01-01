@@ -1,6 +1,6 @@
 import { gmRelease } from './_zaloMapsRelease.js';
 import { teamOf } from '../js/dailyReportModel.js';
-import { canOperateDigitalOffice } from '../js/digitalWorkerAccess.js';
+import { canOperateDigitalOffice, DIGITAL_ROLES } from '../js/digitalWorkerAccess.js';
 // AI Zalo Maps – trung tâm điều khiển Digital Worker trên dashboard.
 // • Bot Telegram chung (webhook): mỗi nhân viên liên kết Telegram với tài khoản dashboard bằng mã /lienket.
 // • Mỗi máy GM Scanner có khóa riêng (chỉ lưu SHA-256), hỏi lệnh qua hàm zm_poll trên Supabase, gửi kết quả về đây.
@@ -378,8 +378,7 @@ export const maskPhone = p => { const s = String(p || ''); return s.length > 3 ?
 // Danh sách khách khi bấm chỉ số: k=waiting (đang chờ xử lý) | k=replies (đã trả lời, chiến dịch hôm nay)
 // TP và chính nhân sự phụ trách thấy đủ SĐT + nội dung; người khác chỉ thấy 3 số cuối, không thấy nội dung.
 export async function contactList(admin, caller, q) {
-  if (caller.role === 'ctv') return { rows: [] };
-  const people = checked(await admin.from('profiles').select('id,acc,full_name').in('role', ['manager', 'lead', 'staff']));
+  const people = checked(await admin.from('profiles').select('id,acc,full_name').in('role', DIGITAL_ROLES));
   const accOf = new Map(people.map(p => [p.id, p.acc || p.full_name]));
   const cols = 'campaign_id,phone,name,status,reply_text,first_reply_at,last_reply_at,sla_start,sla_level,handled_at';
   let rows;
@@ -420,8 +419,8 @@ export function selfRunning(c, watch, now = Date.now()) {
 export const gatePassed = (rows, c) => (rows || []).some(r => ['send', 'file'].includes(r.stage) && r.result === 'pass' && r.profile_id === c.owner_id && r.tool === c.tool && Math.abs(Date.parse(r.created_at) - Date.parse(c.started_at)) < 10 * 60e3);
 export async function officeData(admin, caller) {
   const isManager = caller.role === 'manager';
-  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
-  // Toàn bộ nhân sự và CTV (chỉ xem) được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
+  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', DIGITAL_ROLES).order('acc')).sort(byTeamOrder);
+  // Toàn bộ nhân sự và CTV được xem văn phòng cả phòng; thao tác máy vẫn theo quyền riêng
   const ids = profiles.map(p => p.id);
   const [devices, links, camps, events, gate] = await Promise.all([
     admin.from('zm_devices').select('id,profile_id,name,tool,last_seen,status,version,created_at,revoked_at,bot_seen,bot_status').in('profile_id', ids).is('revoked_at', null).then(checked),
@@ -467,8 +466,8 @@ export async function officeData(admin, caller) {
   const campaigns = realCamps.map(c => ({ id: c.id, owner_id: c.owner_id, acc: accs[c.owner_id] || '', team: teamOf({ acc: accs[c.owner_id] }), name: c.name, tool: c.tool, source: c.source || 'maps',
     phones: c.phones_count || 0, sent: c.sent_success, failed: c.sent_failed, replies: replies.filter(r => r.campaign_id === c.id).length, started_at: c.started_at }))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-  // Nhật ký có tên khách hàng → không gửi cho CTV; nhân sự thao tác được VP thì xem nhật ký cả phòng
-  const seenEvents = caller.role === 'ctv' ? [] : canOperateDigitalOffice(caller) ? events : events.filter(e => e.profile_id === caller.id);
+  // Ai thao tác được VP (nhân sự, CTV) thì xem nhật ký cả phòng
+  const seenEvents = canOperateDigitalOffice(caller) ? events : events.filter(e => e.profile_id === caller.id);
   const { rows: _rows, ...gateView } = gate;
   return { isManager, desks, campaigns, gate: gateView, events: seenEvents.map(e => ({ ...e, name: names[e.profile_id] || '', acc: accs[e.profile_id] || '' })),
     myDevices: devices.filter(d => d.profile_id === caller.id).map(d => ({ id: d.id, name: d.name, tool: d.tool, last_seen: d.last_seen, version: d.version, watch: isWatch(d), online: isWatch(d) ? watchOnline(d) : online(d) })),
@@ -662,7 +661,7 @@ export function rangeOf(q = {}) {
   return { from, to, start: new Date(a).toISOString(), end: new Date(z).toISOString() };
 }
 async function scopeProfiles(admin, caller, q) {
-  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', ['manager', 'lead', 'staff']).order('acc')).sort(byTeamOrder);
+  let profiles = checked(await admin.from('profiles').select('id,role,full_name,acc').in('role', DIGITAL_ROLES).order('acc')).sort(byTeamOrder);
   if (/^team:\d$/.test(String(q.who || ''))) { const n = Number(String(q.who).slice(5)); profiles = profiles.filter(p => teamOf(p) === n); }   // 1 bầy
   else if (q.who) profiles = profiles.filter(p => p.id === String(q.who));
   return profiles;
