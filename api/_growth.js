@@ -90,12 +90,15 @@ export async function refreshBusinesses(admin, fetcher = fetch, { maxPages = 40,
     if (Date.now() > deadline) throw new Error('hết giờ, lượt sau đọc tiếp');
     const list = parseBusinessList(await get('https://infodoanhnghiep.com/' + province + '/' + (p > 1 ? 'trang-' + p + '/' : '')));
     if (!list.length) { if (p === 1) throw new Error('trang nguồn trống'); break; }
-    const have = new Set(checked(await admin.from('growth_items').select('ext_id').eq('kind', 'business').in('ext_id', list.map(b => b.mst))).map(r => r.ext_id));
+    const mst = list.map(b => b.mst), have = new Set([...checked(await admin.from('growth_items').select('ext_id').eq('kind', 'business').in('ext_id', mst)), ...checked(await admin.from('growth_skip').select('ext_id').in('ext_id', mst))].map(r => r.ext_id));
     const add = [...new Map(list.filter(b => !have.has(b.mst) && (!b.founded || b.founded >= cutoff)).map(b => [b.mst, b])).values()];
     if (add.length) {
       if (full && !added) await setSetting(admin, key, { full: false, at: new Date().toISOString() });   // dở dang cho tới khi đọc xong
-      // nguồn không ghi ngày thành lập (chi nhánh, DN vừa lên): lấy ngày hệ thống ghi nhận để vẫn hiện trong danh sách và được tra Maps
-      checked(await admin.from('growth_items').upsert(add.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
+      // chi nhánh không tra được SĐT: chỉ nhớ MST để lần sau bỏ qua, không lưu hồ sơ
+      const branches = add.filter(b => b.branch), keep = add.filter(b => !b.branch);
+      if (branches.length) checked(await admin.from('growth_skip').upsert(branches.map(b => ({ ext_id: b.mst, reason: 'branch' })), { onConflict: 'ext_id', ignoreDuplicates: true }));
+      // nguồn không ghi ngày thành lập (DN vừa lên): lấy ngày hệ thống ghi nhận để vẫn hiện trong danh sách và được tra Maps
+      if (keep.length) checked(await admin.from('growth_items').upsert(keep.map(b => ({ kind: 'business', ext_id: b.mst, title: str(b.name, 200), url: b.url, place: str(b.address, 300), ward: str(b.ward, 80) || null,
         province, score: businessPriority(b), info: { industry: null, founded: b.founded, branch: b.branch }, published_at: b.founded ? new Date(b.founded + 'T00:00:00+07:00').toISOString() : new Date().toISOString() })), { onConflict: 'kind,ext_id', ignoreDuplicates: true }));
       added += add.length;
     }
@@ -189,6 +192,8 @@ async function backlogLookup(admin) {
   if (error) throw error;
   return { left: count || 0, ...(count ? await autoLookup(admin, null) : { done: true }), at: new Date().toISOString() };
 }
+// DN đã tra Maps mà không có SĐT di động: xóa hồ sơ, chỉ nhớ MST. Đợi 30 phút sau khi tra để FTQ AI soát và cho tra lại nếu máy lỗi.
+export const purgeNoMobile = async (admin, now = Date.now()) => checked(await admin.rpc('growth_purge', { p_before: new Date(now - 30 * 60e3).toISOString() }));
 export async function growthTick(admin, { now = Date.now(), fetcher = fetch, budget = 50000, force = '' } = {}) {
   if ((await channelsOff(admin)).includes('business')) return { skip: 'off' };
   const today = vnShift(now).toISOString().slice(0, 10), hour = vnShift(now).getUTCHours();
@@ -200,6 +205,7 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
   const bot = async r => { const m = checked(await admin.from('profiles').select('id').eq('role', 'manager'))[0]; if (m) await recordScan(admin, { profile_id: m.id, stage: 'scan', tool: 'chot_care', source: 'maps', block_total: 0, ...r }); };
   try {
     await recoverLookups(admin, now).catch(e => console.error('gate lookup:', e.message));
+    await purgeNoMobile(admin, now).catch(e => console.error('growth purge:', e.message));
     for (const s of SLOTS_DAILY) {
       if (hour < s.hour && force !== s.key) continue;
       const slugs = provincesOfSlot(s.key).map(p => p.slug);
@@ -334,14 +340,16 @@ export async function growthUser(req, res, admin, caller) {
       const biz = touched.filter(i => i.kind === 'business'), assignedTo = new Map();
       for (const i of touched) if (i.owner_id && i.status !== 'new') assignedTo.set(i.owner_id, (assignedTo.get(i.owner_id) || 0) + 1);
       const looked = biz.filter(i => (i.info?.maps?.at || '') >= since);
-      const [crawled, news, links, leads, dev] = await Promise.all([
+      const [crawled, news, links, leads, dev, skipSeen, skipLooked] = await Promise.all([
         cnt(admin.from('growth_items').select('id', { count: 'exact', head: true }).eq('kind', 'business').gte('created_at', since)),
         cnt(admin.from('growth_items').select('id', { count: 'exact', head: true }).eq('kind', 'news').gte('created_at', since)),
         cnt(admin.from('growth_partners').select('id', { count: 'exact', head: true }).eq('active', true)),
         cnt(admin.from('growth_leads').select('id', { count: 'exact', head: true }).gte('created_at', since)),
-        managerDevice(admin)]);
+        managerDevice(admin),
+        cnt(admin.from('growth_skip').select('ext_id', { count: 'exact', head: true }).gte('first_seen', since)),      // DN đã bỏ vẫn tính vào số đã quét / đã tra trong ngày
+        cnt(admin.from('growth_skip').select('ext_id', { count: 'exact', head: true }).eq('reason', 'phone').gte('at', since))]);
       return res.status(200).json({ off: await channelsOff(admin), isManager: caller.role === 'manager', daily: await getSetting(admin, 'growth_daily'), tpOnline: !!dev,
-        biz: { crawled, looked: looked.length, phones: looked.filter(i => isMobile(i.info?.maps?.phone)).length, assigned: [...assignedTo.values()].reduce((s, v) => s + v, 0) },
+        biz: { crawled: crawled + skipSeen, looked: looked.length + skipLooked, phones: looked.filter(i => isMobile(i.info?.maps?.phone)).length, assigned: [...assignedTo.values()].reduce((s, v) => s + v, 0) },
         assignedTo: [...assignedTo].map(([id, n]) => ({ id, n })), radar: { today: news, at: (await getSetting(admin, 'growth_refresh_news'))?.at || null }, partners: { active: links, leads } });
     }
     if (view === 'partners') return res.status(200).json({ partners: await partnersOf(admin, caller), people: ppl, canAssign: canAssign(caller), me: caller.id });

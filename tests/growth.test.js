@@ -301,6 +301,18 @@ test('Doanh nghiệp mới: chỉ lấy DN có SĐT di động và KH đã giao 
   for (const p of ['', null, '028 3742 2411', '+84 236 3825 755', '1900 9696', '1800 6229', '+33 619049603', '0905 456']) assert.ok(!isMobile(p), String(p));
 });
 
+test('Doanh nghiệp mới: chi nhánh và DN đã bỏ không lưu lại khi quét', async () => {
+  const { refreshBusinesses, purgeNoMobile } = await import('../api/_growth.js');
+  const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/');
+  const item = (mst, name) => `<div class="company-item"><h3 class="company-name"><a href="https://infodoanhnghiep.com/thong-tin/C-${mst}.html" title="x">${name}</a></h3><p class="description"><i></i> x <i class="icon-clock-o"></i> ${day}</p><p>Mã số thuế: ${mst}</p><p>Địa chỉ: 1 Lê Lợi, Phường Hải Châu, Đà Nẵng</p></div>`;
+  const html = item('0402370001', 'CÔNG TY TNHH MỚI') + item('0402370002', 'CÔNG TY TNHH ĐÃ BỎ') + item('0402370003-001', 'CHI NHÁNH CÔNG TY TNHH ABC');
+  const db = memDb({ growth_items: [], growth_settings: [], growth_skip: [{ ext_id: '0402370002', reason: 'phone' }] }), run = () => refreshBusinesses(db, async url => ({ text: async () => url.includes('trang-') ? '' : html }));
+  await run(); await run();
+  assert.deepEqual(db.tables.growth_items.map(i => i.ext_id), ['0402370001']);
+  assert.deepEqual(db.tables.growth_skip.map(i => [i.ext_id, i.reason]), [['0402370002', 'phone'], ['0402370003-001', 'branch']]);
+  let call; await purgeNoMobile({ rpc: async (...a) => (call = a, { data: [] }) }, Date.parse('2027-01-01T08:00:00Z')); assert.deepEqual(call, ['growth_purge', { p_before: '2027-01-01T07:30:00.000Z' }]);
+});
+
 test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và cập nhật KH được giao', async () => {
   const { growthUser } = await import('../api/_growth.js');
   const { canUseAssignedBusiness } = await import('../js/digitalWorkerAccess.js');
