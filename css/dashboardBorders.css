@@ -24,3 +24,14 @@
     font-variant-numeric:tabular-nums;
   }
 }
+
+/* Rê chuột tới hàng nào thì phủ lớp xanh mờ lên hàng đó, ở mọi bảng.
+   Phủ bằng background-image để giữ nguyên màu cảnh báo (đỏ/vàng/xanh) của từng ô.
+   Bảng nền tối của văn phòng số (.zm-*, .zt-*) dùng hiệu ứng riêng trong zaloMapsOffice.css. */
+@layer dashboard-boundaries {
+  @media (hover:hover) {
+    table:not([class*="zm-"],[class*="zt-"]) > :is(tbody,tfoot) > tr:hover:not(:has(table)) > :is(td,th) {
+      background-image: linear-gradient(#1670d214,#1670d214) !important;
+    }
+  }
+}
