@@ -56,11 +56,23 @@ const make = i => ({ id: i, kind: 'business', ext_id: '03198378' + i, title: nam
         }
         assert.match(await page.locator('[data-bz-part]').textContent(), /13\.856 dòng.*đang tải 130/); assert.match(await page.locator('.bz-pop.bz-right summary').textContent(), /chưa đủ/); await page.locator('[data-bz-prog]').selectOption('updated'); await shot('part');
         await page.locator('[data-bz-prog]').selectOption('');
+        if (width > 760) {      // ô lọc dưới tiêu đề cột
+          const total = async () => Number(await tab('Tất cả').locator('b').textContent()), all = await total(), h = s => page.locator('.bz-hf ' + s);
+          await h('[data-bz-h=name]').pressSequentially('dai hoc uef'); await page.waitForFunction(n => +document.querySelector('.bz-tabs b').textContent < n, all);
+          const named = await total(); assert.ok(named > 0); assert.ok((await page.locator('.bz-table tbody .bz-name').allTextContents()).every(t => t.includes('ĐẠI HỌC UEF')));
+          assert.equal(await page.evaluate(() => document.activeElement.dataset.bzH), 'name'); await h('[data-bz-hclear]').click(); assert.equal(await total(), all); assert.equal(await h('[data-bz-hclear]').count(), 0);
+          await h('[data-bz-h=addr]').fill('cat lai'); await h('[data-bz-hclear]').waitFor(); assert.equal(await total(), all); await h('[data-bz-hclear]').click();
+          await h('[data-bz-who]').selectOption('none'); assert.equal(await total(), all - 6); assert.equal(await page.locator('.bz-bar [data-bz-who]').first().inputValue(), 'none');
+          await h('[data-bz-ph]').selectOption('todo'); assert.ok(await page.locator('.bz-table tbody .bz-phone').count() === 0); await h('[data-bz-hclear]').click();
+          await h('[data-bz-st]').selectOption('contacted'); assert.equal(await total(), 1); await shot('header'); await h('[data-bz-hclear]').click(); assert.equal(await total(), all);
+          assert.equal(await page.evaluate(() => { const t = document.querySelector('.bz-table'); return t.scrollWidth > t.clientWidth + 1; }), false, 'ô lọc làm bảng cuộn ngang');
+        }
         await tab('Tất cả').click(); await page.locator('.bz-pop.bz-right summary').click(); await shot('chart'); await page.locator('[data-bz-day]').last().click(); await page.locator('[data-bz-from]').waitFor();
       } else {
         assert.equal(await page.locator('.bz-table tbody tr').count(), 4);
         for (const s of ['[data-bz-owner]', '[data-bz-prog]', '[data-bz-bulk]', '[data-bz-pick]', '[data-bz-csv]', '[data-bz-run]']) assert.equal(await page.locator(s).count(), 0, s);
         assert.deepEqual(await page.locator('.nav a[href^="#channels"],.nav a[href="#digitalWorker"]').evaluateAll(a => a.map(x => x.getAttribute('href'))), ['#channels/business', '#digitalWorker', '#channels/zalo', '#channels/radar', '#channels/neighbor', '#channels/learn', '#channels/partners']);   // từ 26/12/2026 nhân sự được xem Nhân Sự Số
+        if (width > 760) { await page.locator('.bz-hf [data-bz-st]').selectOption('won'); assert.equal(await page.locator('.bz-table .bz-empty').count(), 1); await shot('header'); await page.locator('[data-bz-hclear]').click(); assert.equal(await page.locator('.bz-hf [data-bz-who]').count(), 0); }
         await page.locator('[data-bz-open]').first().click(); const d = page.locator('.bz-dialog'); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn kết quả liên hệ trước khi lưu.').waitFor();
         await d.locator('[value=callback]').check(); await d.locator('[data-bz-save]').click(); await d.getByText('Chọn ngày giờ gọi lại.').waitFor();
         await d.locator('[name=next]').fill('2026-01-02T09:30'); await d.locator('[name=note]').fill('Đang dùng mạng khác, hết hạn tháng sau'); await shot('dialog');

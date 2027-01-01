@@ -30,6 +30,8 @@
 .bz-table{border:1px solid #dbe5f0;border-radius:10px;overflow-x:auto}
 .bz-table table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
 .bz-table th{padding:8px 10px;background:#eef4fb;color:#23405f;font-size:12.5px;text-align:left}
+.bz-table .bz-hf th{padding:0 10px 8px}.bz .bz-hf :is(input,select){width:100%;min-height:30px;padding:3px 7px;font-size:12.5px;font-weight:400}
+.bz .bz-hf .on,.bz .bz-bar select[data-bz-who].on{border-color:#0b2a5b;background:#fff8dc;font-weight:700}.bz .bz-hf button{min-height:30px;padding:3px 8px;font-size:12.5px}
 .bz-table td{padding:8px 10px;border-top:1px solid #e6ecf3;vertical-align:top;white-space:normal;overflow-wrap:anywhere;background:#fff;color:#172b44}
 .bz-table tbody tr:hover td{background:#f6faff}
 .bz-table td small{display:block;margin-top:2px;color:#5b6f88;font-size:12px;line-height:1.35}
