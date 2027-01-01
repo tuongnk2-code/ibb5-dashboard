@@ -9,7 +9,7 @@ import { notifyProfile, byTeamOrder } from './_zaloMaps.js';
 import { redoSlot, wrongProvince, recordScan, MAX_REDO } from './_zaloMapsGateScan.js';
 import { flowLog, assignCheck, radarCheck, leadCheck } from './_zaloMapsGateFlow.js';
 import { NEWS_QUERIES, newsUrl, parseRss, newsSignal, newsPlace, parseBusinessList, parseIndustry, businessPriority, learnStats, cleanPhone, leadLink,
-  PARTNER_KIND, ITEM_STATUS, carePatch, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
+  PARTNER_KIND, ITEM_STATUS, carePatch, isMobile, RADAR_PARTNER_KEYWORDS, coreName, mapsMatch, houseAddr, MATCH_LABEL, CHANNELS } from '../js/growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from '../js/growthProvinces.js';
 import { REPLY_RULES } from '../js/zaloMapsRules.js';
 
@@ -20,24 +20,25 @@ const ORIGIN = process.env.PUBLIC_ORIGIN || 'https://ibb5-dashboard.vercel.app';
 const UA = { 'User-Agent': 'Mozilla/5.0 (IBB5-Dashboard; noi bo FPT Telecom Da Nang)' };
 const REFRESH_MS = 6 * 3600e3;
 
-// Doanh nghiệp mới (màn Trưởng phòng): nguồn lên 4.000+ DN/ngày nên không gửi hết được (máy chủ giới hạn ~4,5 MB/lượt).
-// KH đã giao, đã cập nhật tình trạng, có SĐT luôn lấy ĐỦ; phần còn lại lấy từ mới nhất tới khi đầy, kèm tổng số thật để màn hình báo rõ.
+// Doanh nghiệp mới (màn Trưởng phòng): chỉ DN có SĐT di động + KH đã giao / đã cập nhật tình trạng (luôn đủ).
+// DN không SĐT hoặc chỉ có số bàn không vào danh sách, không thống kê. todo = xem thêm DN đang chờ tra Maps (mới nhất trước, máy chủ giới hạn ~4,5 MB/lượt).
 const BIZ_COLS = 'id,ext_id,title,place,ward,province,score,info,owner_id,status,note,care_log,care_at,care_next,created_at';
-export async function businessItems(admin, { from, provinces = [], max = 6000, maxBytes = 4e6 }) {
+export async function businessItems(admin, { from, provinces = [], todo = false, max = 2000, maxBytes = 4e6 }) {
   const base = (cols, opt) => { let q = admin.from('growth_items').select(cols, opt).eq('kind', 'business').gte('published_at', from); if (provinces.length) q = q.in('province', provinces); return q; };
-  const read = async (only, cap) => { const rows = [];
+  const waiting = q => q.is('info->maps', null).eq('info->>branch', 'false');
+  const read = async (only, cap = 20000) => { const rows = [];
     for (let at = 0; at < cap; at += 1000) { const part = checked(await only(base(BIZ_COLS)).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(at, Math.min(at + 1000, cap) - 1)); rows.push(...part); if (part.length < 1000) break; }
     return rows; };
-  const [owned, done, phones, newest, count] = await Promise.all([read(q => q.not('owner_id', 'is', null), 20000), read(q => q.not('status', 'in', '(new,assigned)'), 20000),
-    read(q => q.not('info->maps->>phone', 'is', null), 20000), read(q => q, max), base('id', { count: 'exact', head: true })]);
+  const [owned, done, phones, queue, count] = await Promise.all([read(q => q.not('owner_id', 'is', null)), read(q => q.not('status', 'in', '(new,assigned)')),
+    read(q => q.not('info->maps->>phone', 'is', null)), todo ? read(waiting, max) : [], todo ? waiting(base('id', { count: 'exact', head: true })) : { count: 0 }]);
   if (count.error) throw count.error;
   const seen = new Set(), items = []; let bytes = 0;
-  for (const [must, list] of [[true, owned], [true, done], [false, phones], [false, newest]]) for (const i of list) {
+  for (const [must, list] of [[true, owned], [true, done], [true, phones.filter(i => isMobile(i.info.maps.phone))], [false, queue]]) for (const i of list) {
     if (seen.has(i.id)) continue;
     bytes += Buffer.byteLength(JSON.stringify(i)) + 1; if (!must && bytes > maxBytes) break;
     seen.add(i.id); items.push(i);
   }
-  return { items, total: Math.max(count.count || 0, items.length) };
+  return { items, waiting: count.count || 0 };
 }
 
 async function staleSince(admin, key) {
@@ -244,9 +245,9 @@ export async function growthTick(admin, { now = Date.now(), fetcher = fetch, bud
       if (r.done) {
         x.looked = new Date().toISOString();
         const items = checked(await admin.from('growth_items').select('info').eq('kind', 'business').in('province', slugs).gte('created_at', x.started));
-        x.total = items.length; x.phones = items.filter(i => i.info?.maps?.phone).length;
+        x.total = items.length; x.phones = items.filter(i => isMobile(i.info?.maps?.phone)).length;
         const mgr = checked(await admin.from('profiles').select('id').eq('role', 'manager'));
-        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN mới nạp vào dashboard: ${x.total} · có SĐT: ${x.phones}\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (lọc "Có SĐT").\n🛡 FTQ AI: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
+        for (const m of mgr) await notifyProfile(admin, m.id, `🏢 CA ${s.label}: xong\nDN có SĐT di động: ${x.phones} (đã bỏ DN không SĐT, số bàn)\nPhân việc: dashboard → Kênh khai thác → Doanh nghiệp mới (thẻ "Có SĐT, chưa giao").\n🛡 FTQ AI: ${x.missing?.length ? `CHƯA ĐỦ – nguồn lỗi ở ${x.missing.map(provinceName).join(', ')} (đã quét lại ${x.redo || 0} lần)` : `ĐẠT – đủ ${slugs.length} tỉnh, đúng địa bàn${x.redo ? ` (sau ${x.redo} lần quét lại)` : ''}`}.`).catch(() => false);
       }
       out.push(s.key + ': ' + (r.done ? 'xong' : r.wait === 'device' ? 'đợi máy TP mở GM Scanner' : r.wait === 'captcha' ? 'Google hỏi captcha, nghỉ 1 giờ' : r.wait ? 'máy đang tra' : 'đã gửi ' + r.queued + ' DN sang GM Scanner'));
     }
@@ -316,10 +317,10 @@ export async function growthUser(req, res, admin, caller) {
       const q = admin.from('growth_items').select('*').in('kind', ['news', 'satellite']).order('published_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false });
       if (view === 'business') {
         const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query?.from || '') ? req.query.from : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-        const { items, total } = await businessItems(admin, { from: new Date(from + 'T00:00:00+07:00').toISOString(), provinces: prov.split(',').filter(s => PROVINCE_BY[s]) });
+        const { items, waiting } = await businessItems(admin, { todo: !!req.query?.todo, from: new Date(from + 'T00:00:00+07:00').toISOString(), provinces: prov.split(',').filter(s => PROVINCE_BY[s]) });
         const counts = checked(await admin.rpc('growth_province_counts', { p_since: new Date(Date.now() - 30 * 864e5).toISOString() }).then(r => r, () => ({ data: [] }))) || [];
         const daily = (await getSetting(admin, 'growth_daily')) || null;
-        return res.status(200).json({ items, people: ppl, canAssign: boss, me: caller.id, isManager: boss, counts, daily, off, total });
+        return res.status(200).json({ items, people: ppl, canAssign: boss, me: caller.id, isManager: boss, counts, daily, off, waiting });
       }
       const items = checked(await q.range(0, 199));
       for (const i of items) if (i.kind === 'news') i.place = newsPlace(i.title) || null;   // tính lại từ tiêu đề: tin cũ lưu sai tên khu cũng hiện đúng
@@ -340,7 +341,7 @@ export async function growthUser(req, res, admin, caller) {
         cnt(admin.from('growth_leads').select('id', { count: 'exact', head: true }).gte('created_at', since)),
         managerDevice(admin)]);
       return res.status(200).json({ off: await channelsOff(admin), isManager: caller.role === 'manager', daily: await getSetting(admin, 'growth_daily'), tpOnline: !!dev,
-        biz: { crawled, looked: looked.length, phones: looked.filter(i => i.info?.maps?.phone).length, assigned: [...assignedTo.values()].reduce((s, v) => s + v, 0) },
+        biz: { crawled, looked: looked.length, phones: looked.filter(i => isMobile(i.info?.maps?.phone)).length, assigned: [...assignedTo.values()].reduce((s, v) => s + v, 0) },
         assignedTo: [...assignedTo].map(([id, n]) => ({ id, n })), radar: { today: news, at: (await getSetting(admin, 'growth_refresh_news'))?.at || null }, partners: { active: links, leads } });
     }
     if (view === 'partners') return res.status(200).json({ partners: await partnersOf(admin, caller), people: ppl, canAssign: canAssign(caller), me: caller.id });

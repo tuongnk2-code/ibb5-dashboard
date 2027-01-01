@@ -1,6 +1,6 @@
 // DOANH NGHIỆP MỚI – Trưởng phòng: lọc, giao việc, theo dõi. Nhân sự: chỉ KH được giao, cập nhật tình trạng sau khi gọi.
 import './growthBusiness.css';
-import { BIZ_STATUS, CARE_CHOICES, MATCH_LABEL, localPhone, careRank, toKey } from './growthModel.js';
+import { BIZ_STATUS, CARE_CHOICES, MATCH_LABEL, localPhone, careRank, toKey, isMobile } from './growthModel.js';
 import { PROVINCES, PROVINCE_BY, SLOTS_DAILY, provincesOfSlot, provinceName } from './growthProvinces.js';
 
 const PAGE = 100;
@@ -34,31 +34,29 @@ const PROGRESS = [
 // Lọc cột "Liên hệ" (dùng chung với ô SĐT / Maps trong "Lọc thêm")
 const CONTACT = [
   ['', 'Tất cả', () => true],
-  ['phone', 'Có SĐT (Maps)', i => !!phoneOf(i)],
-  ['nophone', 'Đã tra, không có SĐT', i => !!i.info?.maps && !phoneOf(i)],
-  ['found', 'Đã thấy trên Maps', i => !!i.info?.maps?.found],
-  ['todo', 'Chưa tra Maps', i => !i.info?.maps],
+  ['todo', 'Đang chờ tra Maps', i => !i.info?.maps],
   ...['high', 'addr', 'medium', 'low'].map(k => [k, MATCH_LABEL[k], i => !!i.info?.maps?.found && i.info.maps.level === k]),
 ];
+// Chỉ giữ DN có SĐT di động hoặc khách đã giao / đã cập nhật; không SĐT và số bàn thì bỏ khỏi danh sách, thống kê
+const keep = i => !!i.owner_id || updated(i) || isMobile(i.info?.maps?.phone);
 
 export function createBusiness({ section, body, api, msg, esc, n, short, peopleSelect, isOpen, canLookup }) {
   let data = null, rows = [], limit = PAGE, lookupTimer = 0, searchTimer = 0, dialog = null;
   const picked = new Set(), $ = s => body.querySelector(s), today = () => vnDay(Date.now()), ago = x => vnDay(Date.now() - x * 864e5);
   let prov = []; try { prov = JSON.parse(localStorage.getItem('gr-prov') || '["Da-Nang"]').filter(s => PROVINCE_BY[s]); } catch { prov = ['Da-Nang']; }
-  const f = { q: '', tab: '', who: '', prog: '', from: ago(6), to: today(), range: '7', kind: 'dn', ph: '', sort: 'phone', prov, name: '', addr: '', st: '' };   // name, addr, st: ô lọc dưới tiêu đề cột
+  const f = { q: '', tab: '', who: '', prog: '', from: ago(6), to: today(), range: '7', ph: '', sort: 'phone', prov, name: '', addr: '', st: '' };   // name, addr, st: ô lọc dưới tiêu đề cột
   const RANGES = [['0', 'Hôm nay', () => [today(), today()]], ['1', 'Hôm qua', () => [ago(1), ago(1)]], ['7', '7 ngày qua', () => [ago(6), today()]], ['m', 'Tháng này', () => [today().slice(0, 8) + '01', today()]], ['30', '30 ngày qua', () => [ago(29), today()]], ['x', 'Tùy chọn…', null]];
 
   const dayOf = i => i.info?.founded || vnDay(i.created_at);      // chi nhánh không có ngày: lấy ngày hệ thống ghi nhận
-  const inKind = i => f.kind === 'all' || (f.kind === 'cn') === !!i.info?.branch;
   const accOf = id => short(data.people.find(p => p.id === id)?.acc);
   const mapsUrl = i => i.info?.maps?.url || 'https://www.google.com/maps/search/' + encodeURIComponent(i.title + ' ' + (i.place || provinceName(i.province)));
   const statusOf = i => i.owner_id && i.status === 'new' ? 'assigned' : i.status;
   const due = i => i.status === 'callback' && Date.parse(i.care_next) <= Date.now();
 
   async function load() {
-    const from = f.from, key = f.prov.join(',');
-    const d = await api('business&province=' + encodeURIComponent(key) + '&from=' + from);
-    data = Object.assign(d, { _from: from, _prov: key });
+    const from = f.from, key = f.prov.join(','), todo = f.ph === 'todo';
+    const d = await api('business&province=' + encodeURIComponent(key) + '&from=' + from + (todo ? '&todo=1' : ''));
+    data = Object.assign(d, { _from: from, _prov: key, _todo: todo });
   }
   async function reload() { msg('Đang tải…'); await load(); msg(''); draw(); }
 
@@ -67,7 +65,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     const hr = new Date(Date.now() + 7 * 3600e3).getUTCHours();
     return SLOTS_DAILY.map(s => {
       const x = data.daily?.date === today() ? data.daily.slots?.[s.key] : null, all = provincesOfSlot(s.key).length;
-      const txt = !x ? (hr < s.hour ? 'chưa tới giờ' : 'đang chờ lượt chạy') : x.looked ? `xong · ${n(x.total)} DN · ${n(x.phones)} SĐT`
+      const txt = !x ? (hr < s.hour ? 'chưa tới giờ' : 'đang chờ lượt chạy') : x.looked ? `xong · ${n(x.phones)} SĐT`
         : x.queue?.length ? `đang quét ${all - x.queue.length}/${all} tỉnh` : !x.detail && x.crawled ? 'đang đọc ngành chính'
         : x.lookup?.wait === 'device' ? '⚠ đợi máy TP mở GM Scanner' : x.lookup?.wait === 'captcha' ? '⚠ Google hỏi captcha, nghỉ 1 giờ' : 'đang tra Google Maps';
       return `<span class="bz-sched${x?.looked ? ' ok' : ''}">${esc(s.label)}: <b>${txt}</b>${x?.looked ? '' : ` <button type="button" data-bz-run="${s.key}" title="Chạy ngay ca này, không đợi lịch">Chạy ngay</button>`}</span>`;
@@ -82,9 +80,9 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     const c = new Map((data.counts || []).map(r => [r.province, r])), sel = new Set(f.prov);
     const label = !sel.size ? 'Toàn quốc' : sel.size === 1 ? provinceName(f.prov[0]) : sel.size + ' tỉnh/thành';
     const box = (title, region) => `<fieldset><legend>${title} <button type="button" data-bz-pall="${region}">chọn cả vùng</button></legend>${PROVINCES.filter(p => p.region === region).map(p => { const r = c.get(p.slug);
-      return `<label><input type="checkbox" data-bz-prov="${p.slug}"${sel.has(p.slug) ? ' checked' : ''}>${esc(p.name)}${r ? ` <small>${n(r.total)}${Number(r.phones) ? ' · 📞' + n(r.phones) : ''}</small>` : ''}</label>`; }).join('')}</fieldset>`;
+      return `<label><input type="checkbox" data-bz-prov="${p.slug}"${sel.has(p.slug) ? ' checked' : ''}>${esc(p.name)}${Number(r?.phones) ? ` <small>📞 ${n(r.phones)}</small>` : ''}</label>`; }).join('')}</fieldset>`;
     return `<details class="bz-pop"><summary>📍 ${esc(label)} ▾</summary><div class="bz-pop-box wide">${box('Miền Trung – Tây Nguyên (ca 8h)', 'mt')}${box('Các tỉnh còn lại (ca 14h)', 'other')}
-      <div class="bz-pop-foot"><small>Số DN 30 ngày qua · 📞 có SĐT</small><button type="button" data-bz-pnone>Bỏ chọn (toàn quốc)</button><button type="button" class="pri" data-bz-papply>Xem</button></div></div></details>`;
+      <div class="bz-pop-foot"><small>📞 Số DN có SĐT di động, 30 ngày qua</small><button type="button" data-bz-pnone>Bỏ chọn (toàn quốc)</button><button type="button" class="pri" data-bz-papply>Xem</button></div></div></details>`;
   }
   const options = (list, val) => list.map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('');
 
@@ -104,15 +102,15 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     const days = [];
     for (let t = Date.parse(f.to + 'T00:00:00Z'); t >= Date.parse(f.from + 'T00:00:00Z') && days.length < 62; t -= 864e5) days.unshift(new Date(t).toISOString().slice(0, 10));
     const per = new Map(days.map(x => [x, 0]));
-    for (const i of data.items) if (inKind(i) && per.has(dayOf(i))) per.set(dayOf(i), per.get(dayOf(i)) + 1);
+    for (const i of data.items) if (keep(i) && per.has(dayOf(i))) per.set(dayOf(i), per.get(dayOf(i)) + 1);
     const max = Math.max(1, ...per.values()), total = [...per.values()].reduce((a, b) => a + b, 0);
-    return { total, avg: total / Math.max(1, days.length), html: `<div class="bz-days">${days.map(x => `<button type="button" data-bz-day="${x}" title="${dm(x)}: ${per.get(x)} đăng ký – bấm để xem riêng ngày này"><b>${per.get(x)}</b><i style="height:${Math.round(per.get(x) / max * 44)}px"></i><small>${dm(x)}</small></button>`).join('')}</div>` };
+    return { total, avg: total / Math.max(1, days.length), html: `<div class="bz-days">${days.map(x => `<button type="button" data-bz-day="${x}" title="${dm(x)}: ${per.get(x)} DN có SĐT – bấm để xem riêng ngày này"><b>${per.get(x)}</b><i style="height:${Math.round(per.get(x) / max * 44)}px"></i><small>${dm(x)}</small></button>`).join('')}</div>` };
   }
 
   // Danh sách trước khi áp thẻ tình trạng (để số trên thẻ khớp đúng danh sách khi bấm)
   function baseRows() {
     const boss = data.isManager, name = toKey(f.name), where = toKey(f.addr), contactOk = CONTACT.find(c => c[0] === f.ph)[2];
-    return data.items.filter(i => (!boss || (inKind(i) && dayOf(i) >= f.from && dayOf(i) <= f.to && (!f.who || (f.who === 'none' ? !i.owner_id : i.owner_id === f.who))))
+    return data.items.filter(i => (!boss || ((f.ph === 'todo' || keep(i)) && dayOf(i) >= f.from && dayOf(i) <= f.to && (!f.who || (f.who === 'none' ? !i.owner_id : i.owner_id === f.who))))
       && contactOk(i) && (!f.st || statusOf(i) === f.st)
       && (!name || toKey([i.title, i.ext_id, i.info?.industry?.name].join(' ')).includes(name)) && (!where || toKey([i.ward, i.place, provinceName(i.province)].join(' ')).includes(where))
       && (!f.q || lower([i.title, i.ext_id, i.place, i.info?.industry?.name, i.info?.maps?.name, i.note, phoneOf(i).replace(/\s/g, ''), phoneOf(i)].join(' ')).includes(lower(f.q.trim()))));
@@ -152,7 +150,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     rows = sortRows(base.filter(tabs.find(t => t[0] === f.tab)[2]));
     for (const id of [...picked]) if (!rows.some(r => r.id === id)) picked.delete(id);
     const ready = rows.filter(i => phoneOf(i) && !i.owner_id).length, c = boss ? chart() : null, openMore = $('.bz-more')?.open, dueN = base.filter(due).length;
-    const part = boss && data.total > data.items.length;      // nguồn quá nhiều: máy chủ chỉ gửi phần mới nhất + đủ KH đã giao/cập nhật/có SĐT
+    const queued = boss && f.ph === 'todo' ? data.items.filter(i => !i.info?.maps && !i.info?.branch).length : 0;
     const todo = rows.filter(i => !i.info?.maps && !i.info?.branch).length;
     body.innerHTML = `${boss ? `<div class="bz-bar bz-scheds">${scheduleLine()}</div>
       <div class="bz-bar">${provincePicker()}
@@ -161,21 +159,20 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
         <input type="search" data-bz-q placeholder="Tìm tên, MST, SĐT, phường, ngành…" value="${esc(f.q)}">
         ${whoSelect('Mọi nhân sự')}
         <select data-bz-prog class="${f.prog ? 'on' : ''}" aria-label="Lọc đã giao, chưa giao, đã cập nhật" title="Lọc theo việc giao và cập nhật tình trạng">${options(PROGRESS.map(([k, l, fn]) => [k, k ? `${l} (${n(all.filter(fn).length)})` : l]), f.prog)}</select>
-        <details class="bz-pop bz-more"${openMore ? ' open' : ''}><summary>Lọc thêm${f.kind !== 'dn' || f.ph || f.sort !== 'phone' ? ' •' : ''} ▾</summary><div class="bz-pop-box">
-          <label>Loại<select data-bz-kind>${options([['dn', 'Doanh nghiệp mới'], ['cn', 'Chi nhánh / địa điểm KD'], ['all', 'Tất cả']], f.kind)}</select></label>
-          <label>SĐT / Maps<select data-bz-ph>${options(CONTACT, f.ph)}</select></label>
+        <details class="bz-pop bz-more"${openMore ? ' open' : ''}><summary>Lọc thêm${f.ph || f.sort !== 'phone' ? ' •' : ''} ▾</summary><div class="bz-pop-box">
+          <label>Liên hệ / Maps<select data-bz-ph>${options(CONTACT, f.ph)}</select></label>
           <label>Sắp xếp<select data-bz-sort>${options([['phone', 'Có SĐT lên trước'], ['day', 'Ngày mới nhất trước']], f.sort)}</select></label></div></details>
-        <span class="bz-right"><button type="button" data-bz-lookup title="GM Scanner trên máy anh/chị tự tìm trên Google Maps: tên, địa chỉ, SĐT, ngành"${todo ? '' : ' disabled'}>Tra Maps (${n(Math.min(40, todo))})</button><button type="button" data-bz-csv>⬇ Xuất Excel</button></span></div>`
+        <span class="bz-right"><button type="button" data-bz-lookup title="Máy tự tra lần lượt. Muốn tra tay: cột Liên hệ chọn Đang chờ tra Maps rồi bấm nút này"${todo ? '' : ' disabled'}>Tra Maps (${n(Math.min(40, todo))})</button><button type="button" data-bz-csv>⬇ Xuất Excel</button></span></div>`
       : `<div class="bz-bar"><input type="search" data-bz-q placeholder="Tìm tên, SĐT, địa chỉ, ghi chú…" value="${esc(f.q)}">${dueN ? `<b class="bz-due">${n(dueN)} khách đến hẹn gọi lại</b>` : ''}${data.items.some(i => !i.info?.maps && !i.info?.branch) && canLookup ? `<button type="button" data-bz-lookup>Tra Maps</button>` : ''}</div>`}
-      ${part ? `<div class="bz-bar"><small class="bz-warn" data-bz-part>Khoảng lọc này có ${n(data.total)} dòng (gồm chi nhánh), đang tải ${n(data.items.length)}. KH đã giao và đã cập nhật luôn đủ; DN chưa giao và biểu đồ chỉ tính phần mới nhất. Chọn ít tỉnh hoặc ít ngày hơn để xem đủ.</small></div>` : ''}
+      ${queued && data.waiting > queued ? `<div class="bz-bar"><small class="bz-warn" data-bz-part>Đang chờ tra Maps: ${n(data.waiting)} DN, hiện ${n(queued)} DN mới nhất. Tra xong, DN nào có SĐT di động mới vào danh sách.</small></div>` : ''}
       <div class="bz-tabs" role="group" aria-label="Lọc theo tình trạng">${tabs.map(([k, l, fn]) => `<button type="button" data-bz-tab="${k}" aria-pressed="${k === f.tab}">${l} <b>${n(base.filter(fn).length)}</b></button>`).join('')}</div>
       ${boss ? `<div class="bz-bar bz-assign">${picked.size ? `<b>Đã chọn ${n(picked.size)} → giao cho</b>${peopleSelect(data.people, '', 'data-bz-bulkowner aria-label="Nhân sự nhận việc"', '— Chọn nhân sự —')}<button type="button" class="pri" data-bz-bulk>Giao</button><button type="button" data-bz-clear>Bỏ chọn</button>`
         : `<button type="button" data-bz-pickready${ready ? '' : ' disabled'}>☑ Chọn ${n(ready)} DN có SĐT chưa giao</button><small>hoặc tích từng dòng để giao nhiều khách một lần</small>`}
-        <details class="bz-pop bz-right"><summary>📊 ${n(c.total)} đăng ký${part ? ' (chưa đủ)' : ` · TB ${c.avg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}/ngày`} ▾</summary><div class="bz-pop-box end">${c.html}</div></details></div>` : ''}
+        <details class="bz-pop bz-right"><summary>📊 ${n(c.total)} DN có SĐT · TB ${c.avg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}/ngày ▾</summary><div class="bz-pop-box end">${c.html}</div></details></div>` : ''}
       <div class="bz-table"><table class="${boss ? 'boss' : 'sale'}"><thead><tr>${boss ? `<th class="bz-c"><input type="checkbox" data-bz-pickall aria-label="Chọn tất cả dòng đang lọc" title="Chọn tất cả ${n(rows.length)} dòng đang lọc"${rows.length && picked.size === rows.length ? ' checked' : ''}></th>` : ''}<th>Doanh nghiệp</th><th>Liên hệ</th><th>Địa chỉ</th>${boss ? '<th>Giao cho</th>' : ''}<th>Tình trạng</th><th></th></tr>${headFilters(boss)}</thead>
         <tbody>${rows.slice(0, limit).map(row).join('') || `<tr><td colspan="${boss ? 7 : 5}" class="bz-empty">${boss ? 'Không có doanh nghiệp phù hợp bộ lọc.' : data.items.length ? 'Không có khách ở mục này.' : 'Anh/chị chưa được giao khách nào.'}</td></tr>`}</tbody></table></div>
       ${rows.length > limit ? `<div class="bz-bar bz-pages"><span>Đang hiện ${n(limit)}/${n(rows.length)} dòng</span><button type="button" data-bz-next>Xem thêm ${n(Math.min(PAGE, rows.length - limit))}</button></div>` : ''}
-      ${boss ? `<details class="bz-help"><summary>Nguồn dữ liệu và cách đọc</summary><p>Nguồn: infodoanhnghiep.com (đăng lại dữ liệu mã số thuế từ cơ quan thuế), 34 tỉnh/thành; trang nguồn không đăng đủ 100% DN mỗi ngày. Mỗi ngày 08:00 quét Miền Trung – Tây Nguyên, 14:00 các tỉnh còn lại, rồi GM Scanner trên máy Trưởng phòng tra Google Maps; máy tắt đúng giờ thì chạy bù ngay khi bật máy lại, bất kể giờ nào (khoảng 3 phút sau khi GM Scanner kết nối). "Khớp chắc" = đúng tên, cùng phường/đường. "Đúng địa chỉ" = đúng số nhà, đường, phường nhưng biển hiệu khác tên đăng ký, cần hỏi lại khi gọi.</p></details>` : ''}`;
+      ${boss ? `<details class="bz-help"><summary>Nguồn dữ liệu và cách đọc</summary><p>Nguồn: infodoanhnghiep.com (đăng lại dữ liệu mã số thuế từ cơ quan thuế), 34 tỉnh/thành; trang nguồn không đăng đủ 100% DN mỗi ngày. Mỗi ngày 08:00 quét Miền Trung – Tây Nguyên, 14:00 các tỉnh còn lại, rồi GM Scanner trên máy Trưởng phòng tra Google Maps; máy tắt đúng giờ thì chạy bù ngay khi bật máy lại, bất kể giờ nào (khoảng 3 phút sau khi GM Scanner kết nối). "Khớp chắc" = đúng tên, cùng phường/đường. "Đúng địa chỉ" = đúng số nhà, đường, phường nhưng biển hiệu khác tên đăng ký, cần hỏi lại khi gọi. Danh sách và thống kê chỉ tính DN có SĐT di động; DN không có SĐT, chỉ có số bàn hoặc tổng đài 1800/1900 bị loại, trừ khách đã giao.</p></details>` : ''}`;
   }
 
   // ---- Cửa sổ chi tiết + cập nhật tình trạng ----
@@ -218,7 +215,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
     msg(`Đã xuất ${n(rows.length)} dòng (mở bằng Excel).`);
   }
   // khoảng ngày lùi trước mốc đã tải hoặc đổi tỉnh → tải lại; còn lại lọc tại chỗ
-  const refilter = () => { limit = PAGE; return data.isManager && (f.from < data._from || f.prov.join(',') !== data._prov) ? reload() : draw(); };
+  const refilter = () => { limit = PAGE; return data.isManager && (f.from < data._from || f.prov.join(',') !== data._prov || (f.ph === 'todo' && !data._todo)) ? reload() : draw(); };
 
   section.addEventListener('click', async ev => {
     if (!isOpen()) return;
@@ -272,7 +269,7 @@ export function createBusiness({ section, body, api, msg, esc, n, short, peopleS
       if (el.matches('[data-bz-range]')) { f.range = el.value; const r = RANGES.find(x => x[0] === el.value)[2]; if (r) [f.from, f.to] = r(); return await refilter(); }
       if (el.matches('[data-bz-from],[data-bz-to]')) { f.from = $('[data-bz-from]').value || f.from; f.to = $('[data-bz-to]').value || f.to; if (f.from > f.to) [f.from, f.to] = [f.to, f.from]; return await refilter(); }
       if (el.matches('[data-bz-prog]')) { f.prog = el.value; f.tab = ''; return await refilter(); }   // về thẻ Tất cả để không lọc chồng ra rỗng
-      for (const k of ['who', 'kind', 'ph', 'sort', 'st']) if (el.matches(`[data-bz-${k}]`)) { f[k] = el.value; return await refilter(); }
+      for (const k of ['who', 'ph', 'sort', 'st']) if (el.matches(`[data-bz-${k}]`)) { f[k] = el.value; return await refilter(); }
     } catch (e) { msg(e.message, true); }
   });
   section.addEventListener('input', ev => {

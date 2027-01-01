@@ -13,7 +13,7 @@ insert into public.growth_cron default values on conflict do nothing;
 create or replace function public.growth_province_counts(p_since timestamptz)
 returns table(province text, total bigint, phones bigint, unassigned bigint, todo bigint)
 language sql stable security definer set search_path = public as $$
-  select province, count(*), count(*) filter (where info->'maps'->>'phone' <> ''),
+  select province, count(*), count(*) filter (where regexp_replace(regexp_replace(coalesce(info->'maps'->>'phone',''),'[^0-9+]','','g'),'^(\+84|84)0?','0') ~ '^0[35789][0-9]{8}$'),   -- chỉ di động (01/01/2027)
          count(*) filter (where owner_id is null), count(*) filter (where info->'maps' is null and coalesce((info->>'branch')::boolean,false) = false)
   from growth_items where kind = 'business' and published_at >= p_since group by province $$;
 revoke all on function public.growth_province_counts(timestamptz) from public, anon, authenticated;

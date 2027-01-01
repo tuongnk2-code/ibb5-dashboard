@@ -285,17 +285,20 @@ test('FTQ AI: tỉnh lỗi hẳn thì ca tự động đọc lại; lượt tra 
   assert.deepEqual(d2.tables.zm_commands[2].args, { items: [{ id: 2 }], redo: 1 });
 });
 
-test('Doanh nghiệp mới: nguồn vượt giới hạn tải vẫn đủ KH đã giao, đã cập nhật, có SĐT', async () => {
+test('Doanh nghiệp mới: chỉ lấy DN có SĐT di động và KH đã giao / cập nhật; DN chờ tra chỉ khi hỏi riêng', async () => {
   const { businessItems } = await import('../api/_growth.js');
-  const biz = (id, x = {}) => ({ id, kind: 'business', province: 'Ha-Noi', published_at: new Date(Date.UTC(2026, 11, 1) + id * 1000).toISOString(), owner_id: null, status: 'new', info: {}, ...x });
-  const db = memDb({ growth_items: [biz(1, { owner_id: 'a', status: 'skip' }), biz(2, { owner_id: 'a', status: 'assigned' }), biz(3, { status: 'noanswer' }), biz(4, { info: { maps: { phone: '0901' } } }), ...Array.from({ length: 2500 }, (_, k) => biz(k + 5))] });
+  const biz = (id, x = {}) => ({ id, kind: 'business', province: 'Ha-Noi', published_at: new Date(Date.UTC(2026, 11, 1) + id * 1000).toISOString(), owner_id: null, status: 'new', info: { branch: false }, ...x }), tel = phone => ({ info: { branch: false, maps: { found: true, phone } } });
+  const db = memDb({ growth_items: [biz(1, { owner_id: 'a', status: 'skip' }), biz(2, { owner_id: 'a', status: 'assigned' }), biz(3, { status: 'noanswer' }), biz(4, tel('+84 905 456 005')), biz(5, tel('+84 236 3825 755')), biz(6, tel('+84 1900 999972')), biz(7, { info: { branch: false, maps: { found: false } } }), biz(8, { info: { branch: true } }), ...Array.from({ length: 2500 }, (_, k) => biz(k + 9))] });
   const from = db.from; db.from = name => { const q = from(name), then = q.then; let r = null; q.range = (a, b) => { r = [a, b + 1]; return q; }; q.then = res => then(o => res(r ? { ...o, data: o.data.slice(...r) } : o)); return q; };
   const since = '2026-12-01T00:00:00.000Z', ids = r => r.items.map(i => i.id);
-  const cut = await businessItems(db, { from: since, max: 1500 });
-  assert.equal(cut.total, 2504); assert.equal(cut.items.length, 1504); assert.equal(new Set(ids(cut)).size, 1504); assert.ok([1, 2, 3, 4, 2504].every(i => ids(cut).includes(i)));
-  const full = await businessItems(db, { from: since }); assert.equal(full.items.length, full.total);
-  const tiny = await businessItems(db, { from: since, maxBytes: 10 }); assert.deepEqual(ids(tiny).sort(), [1, 2, 3]);   // chật dung lượng: việc đã giao/cập nhật không bị bỏ
-  assert.equal((await businessItems(db, { from: since, provinces: ['Da-Nang'] })).total, 0);
+  assert.deepEqual(ids(await businessItems(db, { from: since })).sort(), [1, 2, 3, 4]);      // bỏ số bàn, tổng đài, không SĐT, chi nhánh, chưa tra
+  const todo = await businessItems(db, { from: since, todo: true, max: 1500 });
+  assert.equal(todo.waiting, 2503); assert.equal(todo.items.length, 1504); assert.ok([1, 2, 3, 4, 2508].every(i => ids(todo).includes(i))); assert.ok(![5, 6, 7, 8].some(i => ids(todo).includes(i)));
+  assert.deepEqual(ids(await businessItems(db, { from: since, todo: true, maxBytes: 10 })).sort(), [1, 2, 3, 4]);   // chật dung lượng: khách có SĐT, đã giao không bị bỏ
+  assert.equal((await businessItems(db, { from: since, provinces: ['Da-Nang'] })).items.length, 0);
+  const { isMobile } = await import('../js/growthModel.js');
+  for (const p of ['0905 456 005', '+84 905 456 005', '84905456005', '+84 (0)905456005']) assert.ok(isMobile(p), p);
+  for (const p of ['', null, '028 3742 2411', '+84 236 3825 755', '1900 9696', '1800 6229', '+33 619049603', '0905 456']) assert.ok(!isMobile(p), String(p));
 });
 
 test('Doanh nghiệp mới: chỉ TP giao việc; nhân sự chỉ thấy và cập nhật KH được giao', async () => {

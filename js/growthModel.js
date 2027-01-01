@@ -14,6 +14,8 @@ export const ITEM_STATUS = { new: 'Mới', assigned: 'Đã giao', contacted: 'Đ
 export const BIZ_STATUS = { new: 'Chưa giao', assigned: 'Chưa gọi', noanswer: 'Không nghe máy', callback: 'Hẹn gọi lại', contacted: 'Đang tư vấn', won: 'Ra HĐ', skip: 'Không nhu cầu', wrong: 'Sai số' };
 export const CARE_CHOICES = ['noanswer', 'callback', 'contacted', 'won', 'skip', 'wrong'];   // sale chọn sau khi liên hệ
 export const localPhone = v => String(v || '').trim().replace(/^\+84\s*/, '0');
+// SĐT di động VN. Số bàn, tổng đài 1800/1900, số nước ngoài không tính (anh Tường chốt 01/01/2027: chỉ giữ DN có di động).
+export const isMobile = v => /^0[35789]\d{8}$/.test(String(v || '').replace(/[^\d+]/g, '').replace(/^(\+84|84)0?/, '0'));
 // Ghi một lần cập nhật tình trạng: trả về phần cần lưu, hoặc { error }
 export function carePatch(item, { status, note, next }, by, now = new Date().toISOString()) {
   const st = status || item.status;
