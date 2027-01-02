@@ -1,0 +1,28 @@
+.nav-collapse{display:none}
+@media(min-width:1001px){
+#appShell #dashboardSidebar{padding-bottom:0!important}
+#dashboardSidebar .nav-collapse{display:flex;flex:none;align-items:center;gap:14px;margin:8px -10px 0;padding:0 20px;min-height:48px;border:0;border-top:1px solid #ffffff2e;border-radius:0;background:#ffffff1f;color:#fff;font:inherit;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
+#dashboardSidebar .nav-collapse:hover{background:#ffffff33}
+#dashboardSidebar .nav-collapse:focus-visible{outline:2px solid #9acaff;outline-offset:-3px}
+#dashboardSidebar .nav-collapse svg{flex:none}
+body.nav-collapsed #dashboardSidebar .nav-collapse svg{transform:scaleX(-1)}
+
+/* Thu gọn: chỉ còn dải biểu tượng 64px */
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar{width:64px!important;min-width:64px!important;flex-basis:64px!important}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .logo{font-size:0!important;text-align:center;padding:4px 0 15px!important}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .logo>*{display:none!important}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .logo::before{content:'◈';font-size:24px;line-height:1}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar :is(.nav-shortcuts,.nav-main)>a{display:flex!important;align-items:center;justify-content:center;padding:0!important;font-size:0!important}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar :is(.nav-shortcuts,.nav-main)>a::before{content:attr(data-ico);font-size:17px;line-height:1}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder>summary{justify-content:center;gap:0;padding:0;font-size:0}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder>summary>span{display:none}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder>summary::after{content:none}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder>summary::before{content:attr(data-ico);font-size:18px;line-height:1}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder.has-active>summary{background:#087eff}
+body.nav-collapsed:not(.nav-peek) #appShell #dashboardSidebar .nav-folder-links{display:none!important}
+body.nav-collapsed:not(.nav-peek) #dashboardSidebar .nav-collapse{justify-content:center;padding:0}
+body.nav-collapsed:not(.nav-peek) #dashboardSidebar .nav-collapse span{display:none}
+
+/* Mở tạm: đè lên trang, nội dung không bị xô */
+body.nav-collapsed.nav-peek #appShell #dashboardSidebar{margin-right:-176px!important;z-index:1000;box-shadow:8px 0 28px #0a295055!important}
+}

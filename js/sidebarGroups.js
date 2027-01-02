@@ -1,4 +1,5 @@
 import './sidebarGroups.css';
+import { installSidebarCollapse } from './sidebarCollapse.js';
 
 export function installSidebarGroups() {
   const sidebar = document.getElementById('dashboardSidebar');
@@ -25,5 +26,6 @@ export function installSidebarGroups() {
   groups.forEach(group => group.addEventListener('toggle', () => {
     if (group.open) groups.forEach(other => { if (other !== group) other.open = false; });
   }));
+  installSidebarCollapse(sidebar);
   return { sync };
 }
